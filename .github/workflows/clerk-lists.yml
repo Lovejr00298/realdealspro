@@ -101,7 +101,12 @@ jobs:
            page.locator('#discoveryResults').get_by_role('button', name='Get phone and email').click()
            expect(page.locator('#discoveryResults')).to_contain_text('Records for JOHN DOE: (813) 555-0101 Mobile (Do Not Call) · doe@example.com')
            expect(page.locator('#discoveryResults')).to_contain_text("can't find DOE JOHN from here")
-           page.get_by_label('Former owner mailing address').fill('1 Main St, Tampa, FL, 33602')
+           expect(page.get_by_role('button', name='Look up at this mailing address')).to_be_disabled()
+           assert page.evaluate("middleCheck('ELIZABETH A WILLIAMS', 'ELIZABETH M WILLIAMS')") == 'conflict'
+           assert page.evaluate("middleCheck('ELIZABETH A WILLIAMS', 'WILLIAMS ELIZABETH')") == 'missing'
+           assert page.evaluate("middleCheck('GEORGE R FORSBERG', 'FORSBERG GEORGE R')") == ''
+           assert page.evaluate("splitMailing('1 Main St, Tampa, FL 33602').length") == 4
+           page.get_by_label('Former owner mailing address').fill('1 Main St, Tampa, FL 33602')
            page.once('dialog', lambda d: d.accept())
            page.get_by_role('button', name='Look up at this mailing address').click()
            expect(page.locator('#discoveryResults .skipResult')).to_have_count(2)

@@ -274,7 +274,7 @@ async function psOwnerLookup(county, parcelId, ownerName) {
   const kept = cut < 0 ? all : all.slice(0, cut);
   const and = kept.findIndex(w => w === 'AND' || w === '&');
   const words = and > 0 ? kept.slice(0, and) : kept;
-  const long = words.filter(w => w.length > 1 && !/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|TR|TRUSTEE|DECEASED|DEC|MRS?|DR)$/.test(w));
+  const long = words.filter(w => w.length > 1 && !/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|OF|THE|HEIRS|LIFE|TR|TRUSTEE|DECEASED|DEC|MRS?|DR)$/.test(w));
   const required = long.length >= 2 ? [...new Set([long[0], long.at(-1)])] : [];
   const names = required;
   const like = field => '(' + names.map(w => field + " LIKE '" + psQuote(w) + " %'").join(' OR ') + ')' + required.map(w => ' AND ' + field + " LIKE '%" + psQuote(w) + "%'").join('');

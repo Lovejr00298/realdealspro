@@ -1496,13 +1496,32 @@ async function loadSurplusNames(){
  if(cloudSession&&!privateLists){try{await cloudRefresh();privateLists ||= await openPrivateLists();}catch{}}
  showCountyDiscovery();
 }
+const NAME_FILLER=/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|OF|THE|HEIRS|LIFE|TR|TRUSTEE|DECEASED|DEC|MRS?|DR|LLC|INC)$/;
+const nameWords=name=>String(name||'').toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z']+/).filter(w=>w&&!NAME_FILLER.test(w));
+// 'conflict' when the other name has a different middle name or initial, 'missing' when it has none to compare.
+function middleCheck(expected,other){
+ const want=nameWords(expected),have=nameWords(other);
+ const initials=want.filter(w=>w.length===1);
+ if(!initials.length)return '';
+ const long=new Set(want.filter(w=>w.length>1));
+ const extra=have.filter(w=>!long.has(w));
+ if(!extra.length)return 'missing';
+ return initials.some(i=>extra.some(w=>w[0]===i))?'':'conflict';
+}
+function splitMailing(text){
+ const parts=String(text||'').split(',').map(part=>part.trim()).filter(Boolean);
+ const last=parts.at(-1)?.match(/^([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
+ if(last)parts.splice(-1,1,last[1],last[2]);
+ return parts;
+}
 async function skipTraceOwner(button){
  const out=button.nextElementSibling?.classList.contains('skipResult')?button.nextElementSibling:Object.assign(document.createElement('div'),{className:'skipResult'});
  button.after(out);
- const parts=button.dataset.mail.split(',').map(part=>part.trim()).filter(Boolean);
+ const parts=splitMailing(button.dataset.mail);
+ const expected=button.dataset.expect||button.dataset.owner;
  try{
   if(!cloudSession)throw Error('Sign in under Settings first.');
-  if(parts.length<4)throw Error('This mailing address is incomplete.');
+  if(parts.length<4)throw Error('Enter the full address: street, city, state and ZIP, for example 123 Main St, Ocala, FL 34470.');
   if(!confirm('Look up phone and email for '+button.dataset.owner+'? BatchData charges about $0.07 per lookup. You can see your spending in your BatchData account.'))return;
   button.disabled=true;
   out.textContent='Looking up…';
@@ -1512,9 +1531,12 @@ async function skipTraceOwner(button){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Lookup failed.');
   const found=[...data.phones.map(phone=>phone.number.replace(/(\d{3})(\d{3})(\d{4})/,'($1) $2-$3')+(phone.type?' '+phone.type:'')+(phone.dnc?' (Do Not Call)':'')),...data.emails];
-  const want=button.dataset.owner.toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z']+/).filter(w=>w.length>1);
-  const wrong=data.names?.length&&!data.names.some(n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length));
-  out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+button.dataset.owner+'. Don\'t contact them. ':'')+(data.names?.length&&!wrong?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
+  const want=nameWords(expected).filter(w=>w.length>1);
+  const sameName=n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length);
+  const wrong=data.names?.length&&!data.names.some(sameName);
+  const differs=!wrong&&data.names?.length&&data.names.filter(sameName).every(n=>middleCheck(expected,n)==='conflict');
+  out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+expected+'. Don\'t contact them. ':'')
+   +(differs?'CAUTION: the middle initial doesn\'t match '+expected+', so this may be a different person. Confirm before contacting. ':'')+(data.names?.length&&!wrong?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
  }catch(error){out.textContent=error.message;button.disabled=false;}
 }
 async function findSurplusOwner(button){
@@ -1527,14 +1549,19 @@ async function findSurplusOwner(button){
   const rows=[];
   if(result.parcel)rows.push(['Property record now lists '+result.parcel.owner+' · Mailing: '+(result.parcel.mail||'none listed')+'. After a tax-deed sale this is often the new buyer.',result.parcel.source]);
   if(result.parcel&&owner)rows.push(['Phone lookups by this property\'s address return whoever owns it now, so they can\'t find '+owner+' from here. Use an owner-name match below, or enter their mailing address at the bottom.']);
-  for(const p of result.matches)rows.push([(result.wider?'Owner-name match elsewhere in the state: ':'Owner-name match: ')+p.owner+' · Property: '+p.address+(p.city?', '+p.city:'')+' · Mailing: '+(p.mail||'none listed'),p.source,p]);
+  if(/\b(ESTATE|HEIRS|DECEASED)\b/i.test(owner||''))rows.push(['This owner has died. The money goes to the heirs or the estate\'s personal representative. Search the county\'s probate court records for the estate case to find who they are, then look them up by name.']);
+  for(const p of result.matches){
+   const middle=middleCheck(owner,p.owner);
+   rows.push([(result.wider?'Owner-name match elsewhere in the state: ':'Owner-name match: ')+p.owner+' · Property: '+p.address+(p.city?', '+p.city:'')+' · Mailing: '+(p.mail||'none listed')
+    +(middle==='conflict'?' · Different middle initial, so this is probably a different person.':middle==='missing'?' · No middle initial on this record, so it could be a different person with the same name.':''),p.source,p]);
+  }
   if(!rows.length)rows.push([result.supported?'No property records found for this parcel or owner name.':'Owner lookup is not available for this county yet.']);
   rows.push(['Get phone and email runs a paid skip-tracing lookup. Check the names it returns to confirm you have the right person, and check Do Not Call status before calling.']);
   out.replaceChildren(...rows.map(([text,href,match])=>{
    const line=document.createElement('div');
    line.textContent=text+' ';
    if(href&&/^https:/.test(href)){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Record';line.append(a);}
-   if(match?.mail){const get=Object.assign(document.createElement('button'),{type:'button',className:'btn ghost',textContent:match.label||'Get phone and email'});get.dataset.owner=match.owner;get.dataset.mail=match.mail;get.addEventListener('click',()=>skipTraceOwner(get));line.append(' ',get);}
+   if(match?.mail){const get=Object.assign(document.createElement('button'),{type:'button',className:'btn ghost',textContent:match.label||'Get phone and email'});get.dataset.owner=match.owner;get.dataset.expect=owner||match.owner;get.dataset.mail=match.mail;get.addEventListener('click',()=>skipTraceOwner(get));line.append(' ',get);}
    return line;
   }));
   const manual=document.createElement('div');
@@ -1542,9 +1569,10 @@ async function findSurplusOwner(button){
   field.setAttribute('aria-label','Former owner mailing address');
   const get=Object.assign(document.createElement('button'),{type:'button',className:'btn ghost',textContent:'Look up at this mailing address'});
   get.dataset.owner=owner||'';
-  field.addEventListener('input',()=>{get.disabled=false;});
+  get.disabled=true;
+  field.addEventListener('input',()=>{get.disabled=!field.value.trim();});
   get.addEventListener('click',()=>{get.dataset.mail=field.value;skipTraceOwner(get);});
-  manual.append('Have '+(owner||'the former owner')+"'s mailing address from the clerk report, a court filing or a returned letter? Enter it to look them up there: ",field,get);
+  manual.append('Have '+(owner||'the former owner')+"'s newer mailing address from a court filing, a returned letter or another record? Enter it to look them up there: ",field,get);
   out.append(manual);
  }catch(error){out.textContent=error.message||'Property records are unavailable right now.';}
  finally{button.disabled=false;}
