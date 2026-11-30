@@ -70,6 +70,9 @@ jobs:
            assert '1 new' in second, second
            assert page.evaluate("psResults[0].id+psResults[0].isNew+psResults[1].isNew")=='btruefalse'
            expect(page.locator('#psSaved')).to_contain_text('last run')
+           page.evaluate("go('settings')")
+           expect(page.locator('#alertForm')).to_be_visible()
+           expect(page.locator('#alertMsg')).to_contain_text('Sign in')
            assert not errors,errors
            print('Mobile browser checks passed')
           PY

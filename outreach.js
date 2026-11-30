@@ -296,3 +296,42 @@ function outreachShown() {
   orRender();
   orSyncCloud().then(orRender);
 }
+
+function orAlertCounties() {
+  const names = [...Object.keys(countyDiscovery?.counties || {}), ...Object.keys(countyDiscovery?.foreclosureSales || {})];
+  return [...new Set(names)].sort();
+}
+
+async function orAlertsShown() {
+  const form = document.getElementById('alertForm'), msg = document.getElementById('alertMsg');
+  if (!form) return;
+  if (!countyDiscovery) await loadCountyDiscovery().catch(() => {});
+  let row = null;
+  if (cloudSession) {
+    try { [row] = await cloudRequest('/rest/v1/alert_settings?select=counties,min_surplus,foreclosures,enabled&user_id=eq.' + encodeURIComponent(cloudSession.user.id)); }
+    catch (error) { msg.textContent = error.message; }
+  } else msg.textContent = 'Sign in under Storage & Connections to turn on alerts.';
+  const chosen = new Set(row?.counties || []);
+  document.getElementById('alertCounties').innerHTML = orAlertCounties().map(c =>
+    `<label style="display:inline-block;margin-right:10px"><input type="checkbox" name="county" value="${escapeHtml(c)}"${chosen.has(c) ? ' checked' : ''}> ${escapeHtml(c)}</label>`).join('') || 'County list is loading. Reopen Settings in a moment.';
+  if (row) {
+    form.enabled.checked = row.enabled;
+    form.minSurplus.value = row.min_surplus;
+    form.foreclosures.checked = row.foreclosures;
+    msg.textContent = row.enabled ? 'Alerts are on.' : 'Alerts are off.';
+  }
+}
+
+async function orSaveAlerts(event) {
+  event.preventDefault();
+  const form = event.target, msg = document.getElementById('alertMsg');
+  try {
+    if (!cloudSession) throw Error('Sign in under Storage & Connections first.');
+    await cloudRefresh();
+    const body = {user_id: cloudSession.user.id, enabled: form.enabled.checked, foreclosures: form.foreclosures.checked,
+      min_surplus: Math.max(0, Number(form.minSurplus.value) || 0), counties: [...form.querySelectorAll('input[name=county]:checked')].map(i => i.value),
+      updated_at: new Date().toISOString()};
+    await cloudRequest('/rest/v1/alert_settings?on_conflict=user_id', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates'}, body: JSON.stringify(body)});
+    msg.textContent = body.enabled ? 'Saved. You\'ll get an email on weekday mornings when new leads match.' : 'Saved. Alerts are off.';
+  } catch (error) { msg.textContent = error.message; }
+}
