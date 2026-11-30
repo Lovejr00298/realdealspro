@@ -270,9 +270,12 @@ async function psOwnerLookup(county, parcelId, ownerName) {
   const base = county.replace(/, [A-Z]{2}$/, '');
   const all = String(ownerName || '').toUpperCase().replace(/[^A-Z0-9&' -]/g, ' ').split(/\s+/).filter(Boolean);
   const cut = all.findIndex(word => /\d/.test(word));
-  const words = cut < 0 ? all : all.slice(0, cut);
-  const required = words.filter(w => w.length > 1 && !/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|TR|TRUSTEE|DECEASED|DEC)$/.test(w));
-  const names = words.length >= 2 && required.length ? [...new Set([words[0], words.at(-1)])] : [];
+  const kept = cut < 0 ? all : all.slice(0, cut);
+  const and = kept.findIndex(w => w === 'AND' || w === '&');
+  const words = and > 0 ? kept.slice(0, and) : kept;
+  const long = words.filter(w => w.length > 1 && !/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|TR|TRUSTEE|DECEASED|DEC|MRS?|DR)$/.test(w));
+  const required = long.length >= 2 ? [...new Set([long[0], long.at(-1)])] : [];
+  const names = required;
   const like = field => '(' + names.map(w => field + " LIKE '" + psQuote(w) + " %'").join(' OR ') + ')' + required.map(w => ' AND ' + field + " LIKE '%" + psQuote(w) + "%'").join('');
   const sameName = p => { const own = String(p.owner || '').toUpperCase().split(/[^A-Z0-9&']+/); return required.every(w => own.includes(w)); };
   const parcels = parcelId ? [...new Set([parcelId, parcelId.replace(/[^A-Za-z0-9]/g, ''), parcelId.replace(/^R/, '')])] : [];

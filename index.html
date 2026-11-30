@@ -1475,7 +1475,9 @@ async function skipTraceOwner(button){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Lookup failed.');
   const found=[...data.phones.map(phone=>phone.number.replace(/(\d{3})(\d{3})(\d{4})/,'($1) $2-$3')+(phone.type?' '+phone.type:'')+(phone.dnc?' (Do Not Call)':'')),...data.emails];
-  out.textContent=(data.names?.length?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
+  const want=button.dataset.owner.toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z']+/).filter(w=>w.length>1);
+  const wrong=data.names?.length&&!data.names.some(n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length));
+  out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+button.dataset.owner+'. Don\'t contact them. ':'')+(data.names?.length&&!wrong?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
  }catch(error){out.textContent=error.message;button.disabled=false;}
 }
 async function findSurplusOwner(button){
@@ -1487,7 +1489,7 @@ async function findSurplusOwner(button){
   const result=await psOwnerLookup(county,parcel,owner);
   const rows=[];
   if(result.parcel)rows.push(['Property record now lists '+result.parcel.owner+' · Mailing: '+(result.parcel.mail||'none listed')+'. After a tax-deed sale this is often the new buyer.',result.parcel.source]);
-  if(result.parcel&&owner&&result.parcel.zip&&!/^Parcel /.test(result.parcel.address))rows.push(['Former owner '+owner+' may still be reachable through this property\'s address.',null,{owner,mail:[result.parcel.address,result.parcel.city,result.parcel.state||(county.match(/, ([A-Z]{2})$/)?.[1])||'FL',result.parcel.zip].join(', '),label:'Look up former owner at this address'}]);
+  if(result.parcel&&owner)rows.push(['Phone lookups by this property\'s address return whoever owns it now, so they can\'t find '+owner+' from here. Use an owner-name match below, or the mailing address in the clerk report.']);
   for(const p of result.matches)rows.push([(result.wider?'Owner-name match elsewhere in the state: ':'Owner-name match: ')+p.owner+' · Property: '+p.address+(p.city?', '+p.city:'')+' · Mailing: '+(p.mail||'none listed'),p.source,p]);
   if(!rows.length)rows.push([result.supported?'No property records found for this parcel or owner name.':'Owner lookup is not available for this county yet.']);
   rows.push(['Get phone and email runs a paid skip-tracing lookup. Check the names it returns to confirm you have the right person, and check Do Not Call status before calling.']);

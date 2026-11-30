@@ -97,7 +97,7 @@ jobs:
            page.once('dialog', lambda d: d.accept())
            page.locator('#discoveryResults').get_by_role('button', name='Get phone and email').click()
            expect(page.locator('#discoveryResults')).to_contain_text('Records for JOHN DOE: (813) 555-0101 Mobile (Do Not Call) · doe@example.com')
-           expect(page.locator('#discoveryResults').get_by_role('button', name='Look up former owner at this address')).to_be_visible()
+           expect(page.locator('#discoveryResults')).to_contain_text("can't find DOE JOHN from here")
            page.locator('#discoveryResults').get_by_role('button', name='Add to my cases').click()
            expect(page.locator('#discoveryResults').get_by_role('button', name='In my cases')).to_be_disabled()
            expect(page.locator('#surplusList')).to_contain_text('2023-0045')
