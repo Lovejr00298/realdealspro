@@ -14,6 +14,7 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - run: |
+          echo '{"fetchedAt": "2026-11-27T00:00:00Z", "counties": {}, "foreclosureSales": {}}' > county-discovery.json
           python -m http.server 8752 &
           sleep 1
           python - <<'PY'
