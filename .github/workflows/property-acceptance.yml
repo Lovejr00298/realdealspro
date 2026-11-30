@@ -60,6 +60,10 @@ jobs:
            text=page.evaluate("psDataText({value:300000,low:270000,high:330000,equity:120000,equityPercent:40,openLoans:1,openBalance:180000,loans:[{lender:'BANK',type:'Conventional',recorded:'2019-05-01',balance:180000,rate:4.1,payment:966}],lastSalePrice:250000,lastSaleDate:'2019-04-20',involuntaryLiens:true,foreclosure:false,salePropensity:''})")
            assert 'open loans 1, est. owed $180,000' in text and 'equity $120,000 (40%)' in text and 'has liens or judgments' in text, text
            assert page.evaluate("psEquity({data:{equityPercent:40,equity:120000}}).real")
+           deal=page.evaluate("psDeal({arv:200000,repairs:30000,fee:10000,owed:120000,rent:1800,taxes:4800,rate:0,down:20})")
+           assert deal['maxOffer']==100000 and deal['ownerNet']==-20000 and deal['underwater'] and deal['buyerPrice']==110000, deal
+           assert deal['payment']==244 and deal['expenses']==760 and deal['cashFlow']==796, deal
+           assert page.evaluate("psDealDefaults({value:200000,sqft:1500,yearBuilt:1970,data:{openBalance:90000}})")=={'arv':200000,'repairs':53000,'fee':10000,'owed':90000,'rent':1600,'taxes':5000,'rate':7,'down':20}
            first=page.evaluate("localStorage.setItem(psSavedKey, JSON.stringify([{name:'T',criteria:{state:'FL'}}])); psResults=[{id:'a',score:1}]; psMarkNew('T')")
            assert 'Next time' in first, first
            second=page.evaluate("psResults=[{id:'a',score:5},{id:'b',score:0}]; psMarkNew('T')")

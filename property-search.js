@@ -485,8 +485,8 @@ function psCard(p, index) {
   <div class="small">${escapeHtml(facts.join(' · '))}</div>
   <div class="small">Owner: ${escapeHtml(p.owner)}${p.mail ? ' · Mailing: ' + escapeHtml(p.mail) : ''}</div>
   <div>${flags}</div>
-  <div class="flex" style="margin-top:6px"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<button type="button" onclick="psPropertyData(${index})">Mortgage &amp; equity (paid)</button><a class="small" href="${escapeHtml(p.source)}" target="_blank" rel="noopener" style="align-self:center">Official record</a></div>
-  <div id="psComps${index}"></div><div class="small" id="psData${index}">${p.data ? escapeHtml(psDataText(p.data)) : ''}</div></article>`;
+  <div class="flex" style="margin-top:6px"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<button type="button" onclick="psPropertyData(${index})">Mortgage &amp; equity (paid)</button><button type="button" onclick="psDealOpen(${index})">Deal calculator</button><a class="small" href="${escapeHtml(p.source)}" target="_blank" rel="noopener" style="align-self:center">Official record</a></div>
+  <div id="psComps${index}"></div><div class="small" id="psData${index}">${p.data ? escapeHtml(psDataText(p.data)) : ''}</div><div id="psDeal${index}"></div></article>`;
 }
 
 function psDataText(d) {
@@ -518,6 +518,55 @@ async function psPropertyData(index) {
     p.data = data.summary;
     out.textContent = psDataText(p.data);
   } catch (error) { out.textContent = error.message; }
+}
+
+const PS_DEAL_FIELDS = [['arv', 'After-repair value (ARV) $'], ['repairs', 'Repairs $'], ['fee', 'Your wholesale fee $'], ['owed', 'Owed on the property $'],
+  ['rent', 'Monthly rent $'], ['taxes', 'Yearly taxes and insurance $'], ['rate', 'Loan rate %'], ['down', 'Down payment %']];
+
+// Wholesale (70% rule) and buy-and-hold numbers for one property. Estimates only.
+function psDeal(d) {
+  const arv = Math.max(0, +d.arv || 0), repairs = Math.max(0, +d.repairs || 0), fee = Math.max(0, +d.fee || 0), owed = Math.max(0, +d.owed || 0);
+  const maxOffer = Math.round(arv * 0.7 - repairs - fee);
+  const price = Math.max(0, maxOffer + fee);
+  const loan = price * (1 - Math.min(100, Math.max(0, +d.down || 0)) / 100), r = (+d.rate || 0) / 1200;
+  const payment = loan ? Math.round(r ? loan * r / (1 - (1 + r) ** -360) : loan / 360) : 0;
+  const rent = Math.max(0, +d.rent || 0);
+  const expenses = Math.round(rent * 0.2 + Math.max(0, +d.taxes || 0) / 12);
+  const cashFlow = rent - expenses - payment;
+  const cash = price - loan + repairs;
+  return {maxOffer, ownerNet: maxOffer - owed, underwater: owed > 0 && owed >= maxOffer, buyerPrice: price, payment, expenses, cashFlow,
+    capRate: price + repairs ? Math.round((rent - expenses) * 12 / (price + repairs) * 1000) / 10 : 0,
+    cashOnCash: cash > 0 ? Math.round(cashFlow * 12 / cash * 1000) / 10 : 0};
+}
+
+function psDealDefaults(p) {
+  const arv = p.estimate || p.data?.value || p.value || 0;
+  const age = p.yearBuilt ? new Date().getFullYear() - p.yearBuilt : 30;
+  return {arv, repairs: Math.round((p.sqft || 1400) * (age > 40 ? 35 : age > 20 ? 20 : 10) / 1000) * 1000, fee: 10000,
+    owed: p.data?.openBalance ?? 0, rent: Math.round(arv * 0.008 / 25) * 25, taxes: Math.round(arv * 0.025 / 100) * 100, rate: 7, down: 20};
+}
+
+function psDealOpen(index) {
+  const p = psResults[index], box = document.getElementById('psDeal' + index);
+  if (!p || !box) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  const d = p.deal || psDealDefaults(p);
+  box.innerHTML = `<div class="greenBox" style="margin-top:8px"><b>Deal calculator</b>
+    <div class="small">Starting numbers come from ${p.estimate ? 'comps' : p.data?.value ? 'BatchData' : 'the county value'}${p.data ? ' and BatchData loans' : ''}; rent, repairs and taxes are rough guesses. Change any number.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px">${PS_DEAL_FIELDS.map(([k, label]) => `<label>${label}<input type="number" min="0" data-k="${k}" value="${d[k]}" oninput="psDealCalc(${index})"></label>`).join('')}</div>
+    <p id="psDealOut${index}" class="small"></p></div>`;
+  psDealCalc(index);
+}
+
+function psDealCalc(index) {
+  const box = document.getElementById('psDeal' + index), out = document.getElementById('psDealOut' + index);
+  if (!box || !out) return;
+  const d = Object.fromEntries([...box.querySelectorAll('input[data-k]')].map(i => [i.dataset.k, Number(i.value) || 0]));
+  psResults[index].deal = d;
+  const r = psDeal(d);
+  out.innerHTML = r.maxOffer <= 0 ? '<b>No positive offer at these numbers.</b>' : `<b>Max offer to the owner: ${fmt(r.maxOffer)}</b> (70% of ARV − repairs − your fee).<br>`
+    + (d.owed ? (r.underwater ? `<b>Owner owes ${fmt(d.owed)}, more than your max offer.</b> Only works as a short sale, subject-to or creative deal.<br>` : `Owner walks away with about ${fmt(r.ownerNet)} after paying off ${fmt(d.owed)}.<br>`) : '')
+    + `Investor buys at ${fmt(r.buyerPrice)}. As a rental: payment ${fmt(r.payment)}/mo, other costs ${fmt(r.expenses)}/mo, cash flow <b>${r.cashFlow < 0 ? '−' : ''}${fmt(Math.abs(r.cashFlow))}/mo</b> · cap rate ${r.capRate}% · cash-on-cash ${r.cashOnCash}%. Estimates only.`;
 }
 
 function psRender() {
