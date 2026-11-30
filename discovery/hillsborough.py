@@ -4,7 +4,7 @@ from io import BytesIO
 import json
 import math
 import re
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from openpyxl import load_workbook
 
@@ -12,7 +12,8 @@ REPORT = "https://www.hillsclerk.com/documents/d/guest/copy-of-weekly-tax-deed-s
 
 
 def fetch_candidates():
-    with urlopen(REPORT, timeout=20) as response:
+    # The clerk's site returns 403 to the default Python-urllib agent.
+    with urlopen(Request(REPORT, headers={"User-Agent": "Mozilla/5.0 RealDealsPro"}), timeout=30) as response:
         workbook = load_workbook(BytesIO(response.read()), read_only=True, data_only=True)
     try:
         rows = iter(workbook["Tax Deed"].values)
