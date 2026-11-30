@@ -271,8 +271,10 @@ async function psOwnerLookup(county, parcelId, ownerName) {
   const all = String(ownerName || '').toUpperCase().replace(/[^A-Z0-9&' -]/g, ' ').split(/\s+/).filter(Boolean);
   const cut = all.findIndex(word => /\d/.test(word));
   const words = cut < 0 ? all : all.slice(0, cut);
-  const names = words.length >= 2 ? [...new Set([words[0] + ' ' + words[1], words[words.length - 1] + ' ' + words[0]])] : [];
-  const like = field => '(' + names.map(name => field + " LIKE '" + psQuote(name) + "%'").join(' OR ') + ')';
+  const required = words.filter(w => w.length > 1 && !/^(JR|SR|II|III|IV|ETAL|ET|AL|EST|ESTATE|TR|TRUSTEE|DECEASED|DEC)$/.test(w));
+  const names = words.length >= 2 && required.length ? [...new Set([words[0], words.at(-1)])] : [];
+  const like = field => '(' + names.map(w => field + " LIKE '" + psQuote(w) + " %'").join(' OR ') + ')' + required.map(w => ' AND ' + field + " LIKE '%" + psQuote(w) + "%'").join('');
+  const sameName = p => { const own = String(p.owner || '').toUpperCase().split(/[^A-Z0-9&']+/); return required.every(w => own.includes(w)); };
   const parcels = parcelId ? [...new Set([parcelId, parcelId.replace(/[^A-Za-z0-9]/g, ''), parcelId.replace(/^R/, '')])] : [];
   let query, idWhere, nameWhere, statewide = null;
   if (county.endsWith(', GA')) {
@@ -297,11 +299,10 @@ async function psOwnerLookup(county, parcelId, ownerName) {
     [parcel] = await query(idWhere(id));
     if (parcel) break;
   }
-  let matches = names.length ? (await query(nameWhere)).filter(p => p.parcelId !== parcel?.parcelId) : [];
+  let matches = names.length ? (await query(nameWhere)).filter(p => p.parcelId !== parcel?.parcelId && sameName(p)) : [];
   let wider = false;
   if (!matches.length && names.length && statewide) {
-    const full = [words.join(' '), [words.at(-1), ...words.slice(0, -1)].join(' ')];
-    matches = (await statewide('(' + [...new Set(full)].map(name => "OWN_NAME LIKE '" + psQuote(name) + "%'").join(' OR ') + ')')).filter(p => p.parcelId !== parcel?.parcelId);
+    matches = (await statewide(nameWhere)).filter(p => p.parcelId !== parcel?.parcelId && sameName(p));
     wider = true;
   }
   return {supported: true, parcel: parcel || null, matches, wider};
