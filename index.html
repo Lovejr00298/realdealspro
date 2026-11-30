@@ -35,13 +35,16 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 .hidden{display:none}.greenBox{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px}
 .yellowBox{background:#fefce8;border:1px solid #fde68a;border-radius:12px;padding:12px}
 .psChecks label{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+#tour{position:fixed;right:12px;bottom:84px;max-width:360px;width:calc(100% - 24px);background:#fff;border:2px solid #2563eb;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:50}
+#tour h3{margin:0 0 6px}#tour .flex{margin-top:10px}#tour .tourBar{font-size:12px;color:#64748b}
 </style></head><body>
 <header><h1>SQPR RealDealsPro™</h1><p>Surplus funds recovery and real estate deals • FL, GA, NC, SC</p><span id="modeBadge" class="badge">DEVICE WORKSPACE — LIVE SERVICES NOT CONNECTED</span></header>
 <div class="wrap">
 <div class="tabs" id="tabs"></div>
 <div class="subtabs tabs" id="subtabs"></div>
 <p class="small hidden" id="viewHelp"></p>
-<section id="view-start" class="panel"><h2>Start here</h2><p class="small">RealDealsPro finds money owed to former property owners and off-market deals, then helps you sign owners, file claims and sell deals to buyers. Work through these steps:</p><ol id="startSteps"></ol><h3>Today's top 10</h3><p class="small">Your biggest surplus cases and best-scored deals, with the next step for each. It updates as you work.</p><ol id="startTop"></ol><p><a href="guide.html" target="_blank" rel="noopener">Open the one-page quick guide</a> (printable)</p><h3>Your numbers</h3>
+<div id="tour" class="hidden" role="dialog" aria-live="polite" aria-labelledby="tourTitle"><div class="tourBar" id="tourBar"></div><h3 id="tourTitle"></h3><p id="tourText"></p><div class="flex"><button type="button" id="tourBack" onclick="tourStep(tourAt-1)">Back</button><button type="button" id="tourNext" onclick="tourStep(tourAt+1)">Next</button></div><p class="small"><a href="#" onclick="tourEnd();return false">Skip the tour</a> · restart any time from Start here</p></div>
+<section id="view-start" class="panel"><h2>Start here</h2><p class="small">RealDealsPro finds money owed to former property owners and off-market deals, then helps you sign owners, file claims and sell deals to buyers. Work through these steps:</p><ol id="startSteps"></ol><h3>Today's top 10</h3><p class="small">Your biggest surplus cases and best-scored deals, with the next step for each. It updates as you work.</p><ol id="startTop"></ol><p><button type="button" onclick="tourStart()">Take the 1-minute tour</button> <a href="guide.html" target="_blank" rel="noopener">Open the one-page quick guide</a> (printable)</p><h3>Your numbers</h3>
 <div class="cards"><div class="card"><b id="cTotal">0</b><span>Total Leads</span></div><div class="card"><b id="cHot">0</b><span>Hot Leads</span></div><div class="card"><b id="cVault">0</b><span>In Vault</span></div><div class="card"><b id="cInv">0</b><span>Buyers / Investors</span></div></div>
 <div><h2>💰 Surplus Funds Summary</h2><div class="row"><div><b id="sTotal" style="font-size:22px">$0</b><div class="small">Estimated balance in saved cases</div></div><div><b id="sOpen" style="font-size:22px">0</b><div class="small">Open Surplus Cases</div></div></div><p class="small">Sale less debt is an estimate, not a verified distributable balance. Confirm fees, lien priority, claimant eligibility and deadlines with the Clerk or your attorney.</p></div>
 </section>
@@ -392,6 +395,29 @@ const HELP={
  scripts:'Talk tracks for calling owners and buyers.',
  contracts:'Fill in a template, then print it or click Send for e-signature to text or email a signing link. Have an attorney review documents before you use them.',
  settings:'Sign in, cloud sync, branding and claim-fee settings.'};
+const TOUR=[
+ ['start','Welcome to RealDealsPro','This app finds money owed to former property owners (surplus funds) and off-market real estate deals in FL, GA, NC and SC. Start here always shows your next step and Today\'s top 10.'],
+ ['surplus','1. Find money','Pick a county and click Add to my cases. Counties marked automatic load the official county list for you; the others link to the official county search.'],
+ ['surplus','2. Find the owner','Click Find owner on a case. Get phone and email costs a few cents per lookup and warns you when a name doesn\'t match the former owner. Don\'t call a mismatch.'],
+ ['contracts','3. Sign the owner','Fill in the fee agreement and click Send for e-signature. Have an attorney review documents before you use them.'],
+ ['prop-search','4. Find deals','Search by county, city or ZIP. Check distress filters such as absentee, estate or foreclosure lists, then open Mortgage & equity and the deal calculator on the best ones.'],
+ ['investors','5. Sell to buyers','Add buyers and their buy box. Approve your best deals and send them out.'],
+ ['settings','6. Sign in, alerts and billing','Sign in to sync across devices, turn on email alerts for new cases in your counties, and manage your subscription.']];
+let tourAt=0;
+function tourStep(n){
+ if(n>=TOUR.length)return tourEnd();
+ tourAt=Math.max(0,n);
+ const [view,title,text]=TOUR[tourAt];
+ go(view);
+ document.getElementById('tour').classList.remove('hidden');
+ document.getElementById('tourBar').textContent='Step '+(tourAt+1)+' of '+TOUR.length;
+ document.getElementById('tourTitle').textContent=title;
+ document.getElementById('tourText').textContent=text;
+ document.getElementById('tourBack').disabled=tourAt===0;
+ document.getElementById('tourNext').textContent=tourAt===TOUR.length-1?'Finish':'Next';
+}
+function tourStart(){tourStep(0)}
+function tourEnd(){document.getElementById('tour').classList.add('hidden');localStorage.setItem('rdpTourDone','1');go('start')}
 function navGroup(t){return NAV.find(group=>group[1].some(view=>view[0]===t))}
 function showTabs(){
  const group=navGroup(tab);
@@ -1349,6 +1375,7 @@ opportunityCaseForm.addEventListener('submit', event => {
  }
 });
 showTabs(); render();
+if(!localStorage.getItem('rdpTourDone')&&!navigator.webdriver&&!/billing=/.test(location.search))setTimeout(tourStart,600);
 // Publishable project key only. Authentication tokens stay in memory.
 const CLOUD_URL='https://jfmedjpcvbwmkytdjbmm.supabase.co';
 const CLOUD_KEY='sb_publishable_2wx2AEIzFiUwFvPkwV9x8A_rtbUxftX';
@@ -1805,6 +1832,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=30',{updateViaCache:'none'}).catch(()=>{});
-</script><script src="property-search.js?v=30"></script><script src="deal-desk.js?v=30"></script><script src="outreach.js?v=30"></script></body></html>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=31',{updateViaCache:'none'}).catch(()=>{});
+</script><script src="property-search.js?v=31"></script><script src="deal-desk.js?v=31"></script><script src="outreach.js?v=31"></script></body></html>
 
