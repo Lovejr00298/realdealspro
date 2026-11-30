@@ -1,4 +1,4 @@
-const CACHE = 'realdealspro-v21';
+const CACHE = 'realdealspro-v22';
 const SHELL = ['/', '/index.html', '/guide.html', '/manifest.webmanifest', '/property-search.js', '/deal-desk.js', '/outreach.js', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', event => {

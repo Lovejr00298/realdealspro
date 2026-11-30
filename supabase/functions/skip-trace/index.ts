@@ -10,18 +10,29 @@ const cors = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-export type Lookup = { name?: string; street: string; city: string; state: string; zip: string };
+export type Lookup = { name?: string; first?: string; last?: string; street: string; city: string; state: string; zip: string };
 type Phone = { number: string; type: string; dnc: boolean };
 
 export function validateLookup(p: Lookup): string | null {
   if (!p || ![p.street, p.city, p.state, p.zip].every(v => typeof v === 'string' && v.trim())) return 'A full mailing address is required.';
   if (!/^[A-Za-z]{2}$/.test(p.state.trim()) || !/^\d{5}(-?\d{4})?$/.test(p.zip.trim())) return 'Enter a valid state and ZIP code.';
   if ([p.name ?? '', p.street, p.city].some(v => v.length > 200)) return 'Lookup details are too long.';
+  if ([p.first, p.last].some(v => v !== undefined && (typeof v !== 'string' || v.length > 60))) return 'Lookup details are too long.';
   return null;
 }
 
+const hasPerson = (p: Lookup) => Boolean(p.first?.trim() && p.last?.trim());
+
 export const lookupKey = (p: Lookup) =>
-  [p.street, p.city, p.state, p.zip.slice(0, 5)].map(v => v.trim().toUpperCase().replace(/\s+/g, ' ')).join('|');
+  [p.street, p.city, p.state, p.zip.slice(0, 5), ...(hasPerson(p) ? [p.first!, p.last!] : [])].map(v => v.trim().toUpperCase().replace(/\s+/g, ' ')).join('|');
+
+// Sending the person's name asks BatchData for that person at the address instead of whoever lives there now.
+export function skipTraceRequest(p: Lookup) {
+  return {
+    propertyAddress: { street: p.street.trim(), city: p.city.trim(), state: p.state.trim().toUpperCase(), zip: p.zip.trim().slice(0, 5) },
+    ...(hasPerson(p) ? { name: { first: p.first!.trim(), last: p.last!.trim() } } : {}),
+  };
+}
 
 export function extractContacts(data: unknown) {
   const phones = new Map<string, Phone>();
@@ -79,7 +90,7 @@ if (import.meta.main) Deno.serve(async req => {
   const r = await fetch('https://api.batchdata.com/api/v1/property/skip-trace', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env('BATCHDATA_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ requests: [{ propertyAddress: { street: p.street.trim(), city: p.city.trim(), state: p.state.trim().toUpperCase(), zip: p.zip.trim().slice(0, 5) } }] }),
+    body: JSON.stringify({ requests: [skipTraceRequest(p)] }),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) return reply(502, { error: 'BatchData rejected the lookup: ' + (data?.status?.message ?? r.status) });

@@ -1508,6 +1508,12 @@ function middleCheck(expected,other){
  if(!extra.length)return 'missing';
  return initials.some(i=>extra.some(w=>w[0]===i))?'':'conflict';
 }
+// Clerk reports list owners as FIRST M LAST; returns BatchData's first/last, keeping hyphenated last names.
+function personName(clerkName){
+ if(!clerkName)return {};
+ const words=String(clerkName).toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z'-]+/).map(w=>w.replace(/^-+|-+$/g,'')).filter(w=>w.length>1&&!NAME_FILLER.test(w));
+ return words.length>=2?{first:words[0],last:words.at(-1)}:{};
+}
 function splitMailing(text){
  const parts=String(text||'').split(',').map(part=>part.trim()).filter(Boolean);
  const last=parts.at(-1)?.match(/^([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
@@ -1527,7 +1533,7 @@ async function skipTraceOwner(button){
   out.textContent='Looking up…';
   await cloudRefresh();
   const response=await fetch(CLOUD_URL+'/functions/v1/skip-trace',{method:'POST',headers:{apikey:CLOUD_KEY,Authorization:'Bearer '+cloudSession.access_token,'Content-Type':'application/json'},
-   body:JSON.stringify({name:button.dataset.owner,street:parts.slice(0,-3).join(', '),city:parts.at(-3),state:parts.at(-2),zip:parts.at(-1)})});
+   body:JSON.stringify({name:button.dataset.owner,...personName(button.dataset.expect),street:parts.slice(0,-3).join(', '),city:parts.at(-3),state:parts.at(-2),zip:parts.at(-1)})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Lookup failed.');
   const found=[...data.phones.map(phone=>phone.number.replace(/(\d{3})(\d{3})(\d{4})/,'($1) $2-$3')+(phone.type?' '+phone.type:'')+(phone.dnc?' (Do Not Call)':'')),...data.emails];
@@ -1535,7 +1541,8 @@ async function skipTraceOwner(button){
   const sameName=n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length);
   const wrong=data.names?.length&&!data.names.some(sameName);
   const differs=!wrong&&data.names?.length&&data.names.filter(sameName).every(n=>middleCheck(expected,n)==='conflict');
-  out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+expected+'. Don\'t contact them. ':'')
+  const relative=wrong&&data.names.some(n=>want.slice(1).some(w=>n.split(/[^A-Z']+/).includes(w)));
+  out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+expected+'. '+(relative?'They share a last name and may be a relative, but these aren\'t '+expected+'\'s own numbers. ':'Don\'t contact them. '):'')
    +(differs?'CAUTION: the middle initial doesn\'t match '+expected+', so this may be a different person. Confirm before contacting. ':'')+(data.names?.length&&!wrong?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
  }catch(error){out.textContent=error.message;button.disabled=false;}
 }
@@ -1547,8 +1554,10 @@ async function findSurplusOwner(button){
  try{
   const result=await psOwnerLookup(county,parcel,owner);
   const rows=[];
-  if(result.parcel)rows.push(['Property record now lists '+result.parcel.owner+' · Mailing: '+(result.parcel.mail||'none listed')+'. After a tax-deed sale this is often the new buyer.',result.parcel.source]);
-  if(result.parcel&&owner)rows.push(['Phone lookups by this property\'s address return whoever owns it now, so they can\'t find '+owner+' from here. Use an owner-name match below, or enter their mailing address at the bottom.']);
+  const stillOwner=result.parcel&&owner&&nameWords(owner).filter(w=>w.length>1).every(w=>nameWords(result.parcel.owner).includes(w));
+  if(stillOwner)rows.push(['Property record still lists the former owner, '+result.parcel.owner+' · Mailing: '+(result.parcel.mail||'none listed')+'. The county hasn\'t updated it since the sale, so this mailing address may still reach them.',result.parcel.source,{...result.parcel,label:'Get phone and email at this mailing address'}]);
+  else if(result.parcel)rows.push(['Property record now lists '+result.parcel.owner+' · Mailing: '+(result.parcel.mail||'none listed')+'. After a tax-deed sale this is often the new buyer.',result.parcel.source]);
+  if(result.parcel&&owner&&!stillOwner)rows.push(['Phone lookups by this property\'s address return whoever owns it now, so they can\'t find '+owner+' from here. Use an owner-name match below, or enter their mailing address at the bottom.']);
   if(/\b(ESTATE|HEIRS|DECEASED)\b/i.test(owner||''))rows.push(['This owner has died. The money goes to the heirs or the estate\'s personal representative. Search the county\'s probate court records for the estate case to find who they are, then look them up by name.']);
   for(const p of result.matches){
    const middle=middleCheck(owner,p.owner);
@@ -1569,6 +1578,7 @@ async function findSurplusOwner(button){
   field.setAttribute('aria-label','Former owner mailing address');
   const get=Object.assign(document.createElement('button'),{type:'button',className:'btn ghost',textContent:'Look up at this mailing address'});
   get.dataset.owner=owner||'';
+  if(owner)get.dataset.expect=owner;
   get.disabled=true;
   field.addEventListener('input',()=>{get.disabled=!field.value.trim();});
   get.addEventListener('click',()=>{get.dataset.mail=field.value;skipTraceOwner(get);});
