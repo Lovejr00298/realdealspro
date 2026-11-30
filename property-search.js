@@ -283,12 +283,13 @@ async function psOwnerLookup(county, parcelId, ownerName) {
   const sameName = p => { const own = String(p.owner || '').toUpperCase().split(/[^A-Z0-9&']+/); return required.every(w => own.includes(w)); };
   const parcels = parcelId ? [...new Set([parcelId, parcelId.replace(/[^A-Za-z0-9]/g, ''), parcelId.replace(/^R/, '')])] : [];
   let query, idWhere, nameWhere, statewide = null;
-  if (county.endsWith(', GA')) {
-    const s = PS_COUNTY_SOURCES.GA[base];
+  const countyState = (county.match(/, (GA|SC)$/) || [])[1];
+  if (countyState) {
+    const s = PS_COUNTY_SOURCES[countyState][base];
     if (!s) return {supported: false, parcel: null, matches: []};
     const fields = [...new Set([s.id, s.address, s.city, s.zip, s.owner, ...s.mail].filter(Boolean))].join(',');
     query = where => psFetch(s.url + '?' + new URLSearchParams({f: 'json', where, outFields: fields, returnGeometry: 'false', resultRecordCount: '10'}))
-      .then(data => data.features.map(f => psNormalizeCounty('GA', base, s, f)));
+      .then(data => data.features.map(f => psNormalizeCounty(countyState, base, s, f)));
     idWhere = id => s.id + " = '" + psQuote(id) + "'";
     nameWhere = like('UPPER(' + s.owner + ')');
   } else {
