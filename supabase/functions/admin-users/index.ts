@@ -1,6 +1,7 @@
 // App-owner user management: list accounts and give or remove free access (plan 'comp'). Owners are OUTREACH_ALLOWED_EMAILS.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import { monthStart } from '../_shared/access.ts';
+import { unreported } from '../_shared/partner.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const cors = {
@@ -68,5 +69,18 @@ if (import.meta.main) Deno.serve(async req => {
     db.from('subscriptions').select('user_id,status,plan'),
     db.from('skip_trace_lookups').select('user_id,query_key').gte('created_at', monthStart()).range(0, 9999),
   ]);
-  return reply(200, { users: summarize(users, subs ?? [], lookups ?? []) });
+  const rows = summarize(users, subs ?? [], lookups ?? []);
+  const partners = rows.filter(r => r.plan === 'partner').map(r => r.id);
+  if (!partners.length) return reply(200, { users: rows });
+  const [{ data: fees }, { data: spaces }, discovery] = await Promise.all([
+    db.from('partner_fees').select('user_id,amount_due,status').in('user_id', partners),
+    db.from('workspaces').select('user_id,data').in('user_id', partners),
+    fetch('https://realdeals.proverifyfield.com/county-discovery.json').then(r => r.json()).catch(() => ({})),
+  ]);
+  return reply(200, { users: rows.map(r => r.plan !== 'partner' ? r : {
+    ...r,
+    partner_due: (fees ?? []).filter(f => f.user_id === r.id && ['due', 'invoiced'].includes(f.status)).reduce((t, f) => t + Number(f.amount_due), 0),
+    partner_paid: (fees ?? []).filter(f => f.user_id === r.id && f.status === 'paid').reduce((t, f) => t + Number(f.amount_due), 0),
+    flags: unreported((spaces ?? []).find(w => w.user_id === r.id)?.data?.surplus ?? [], discovery),
+  }) });
 });

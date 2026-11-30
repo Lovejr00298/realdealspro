@@ -1,4 +1,4 @@
-// Receives Stripe subscription events and mirrors them into public.subscriptions. Deployed without JWT checks; Stripe signs each request.
+// Receives Stripe subscription events and mirrors them into public.subscriptions, and marks partner-share invoices paid. Deployed without JWT checks; Stripe signs each request.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
@@ -33,6 +33,12 @@ export function rowFromSubscription(s: Obj) {
   };
 }
 
+// Partner-share invoices carry metadata.partner_fee_id; invoice.paid marks the share paid.
+export function partnerFeeId(event: Obj) {
+  const id = Number(event?.data?.object?.metadata?.partner_fee_id);
+  return event?.type === 'invoice.paid' && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 if (import.meta.main) Deno.serve(async req => {
   if (req.method !== 'POST') return new Response('POST only', { status: 405 });
   const payload = await req.text();
@@ -40,6 +46,12 @@ if (import.meta.main) Deno.serve(async req => {
     return new Response('Bad signature', { status: 400 });
   }
   const event = JSON.parse(payload);
+  const feeId = partnerFeeId(event);
+  if (feeId) {
+    const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+    const { error } = await db.from('partner_fees').update({ status: 'paid' }).eq('id', feeId).eq('stripe_invoice_id', event.data.object.id);
+    return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, partner_fee: feeId });
+  }
   if (!String(event.type).startsWith('customer.subscription.')) return Response.json({ ignored: event.type });
   const row = rowFromSubscription(event.data.object);
   if (!row) return Response.json({ ignored: 'no user_id metadata' });
