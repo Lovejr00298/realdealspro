@@ -63,7 +63,7 @@ if (import.meta.main) Deno.serve(async req => {
   let body: { action?: string; plan?: string };
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
-  const { data: sub } = await db.from('subscriptions').select('stripe_customer_id,status').eq('user_id', user.id).maybeSingle();
+  const { data: sub } = await db.from('subscriptions').select('stripe_customer_id,status,plan').eq('user_id', user.id).maybeSingle();
   try {
     if (body.action === 'portal') {
       if (!sub?.stripe_customer_id) return reply(400, { error: 'No subscription yet. Start a free trial first.' });
@@ -72,7 +72,7 @@ if (import.meta.main) Deno.serve(async req => {
     }
     const plan = plans()[body.plan ?? 'monthly'];
     if (!plan) return reply(400, { error: 'Unknown plan.' });
-    if (['active', 'trialing', 'past_due'].includes(sub?.status ?? '')) return reply(409, { error: 'You already have a subscription. Use Manage billing.' });
+    if (['active', 'trialing', 'past_due'].includes(sub?.status ?? '') && sub?.plan !== 'comp') return reply(409, { error: 'You already have a subscription. Use Manage billing.' });
     const s = await stripe('checkout/sessions', checkoutParams(plan, body.plan ?? 'monthly', user, sub?.stripe_customer_id ?? null, sub?.stripe_customer_id ? 0 : trialDays()));
     return reply(200, { url: s.url });
   } catch (e) {

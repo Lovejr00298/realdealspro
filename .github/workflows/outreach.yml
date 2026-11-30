@@ -97,6 +97,7 @@ jobs:
                       return route.fulfill(status=409, json={'error': 'This contact opted out.', 'optedOut': True})
                   route.fulfill(json={'ok': True, 'providerId': 'x'})
               page.route('**/functions/v1/outreach-send', fn)
+              page.route('**/functions/v1/admin-users', lambda r: r.fulfill(json={'owner': False}))
               page.route('**/rest/v1/outreach_suppression**', lambda r: r.fulfill(json=[{'contact': 'remote@example.com'}] if r.request.method == 'GET' else []))
               page.evaluate("cloudSession = {access_token: 't', refresh_token: 'r', user: {id: 'u'}, expires_at: Date.now() / 1000 + 3600}")
               page.get_by_role('button', name='Settings', exact=True).click()
@@ -145,5 +146,8 @@ jobs:
           deno check index.ts
           deno test --allow-env index_test.ts
           cd ../stripe-webhook
+          deno check index.ts
+          deno test --allow-env index_test.ts
+          cd ../admin-users
           deno check index.ts
           deno test --allow-env index_test.ts
