@@ -35,6 +35,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 .hidden{display:none}.greenBox{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:12px}
 .yellowBox{background:#fefce8;border:1px solid #fde68a;border-radius:12px;padding:12px}
 .psChecks label{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.tip{background:#eff6ff;border-left:3px solid #2563eb;padding:6px 10px;border-radius:6px}
 #tour{position:fixed;right:12px;bottom:84px;max-width:360px;width:calc(100% - 24px);background:#fff;border:2px solid #2563eb;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:50}
 #tour h3{margin:0 0 6px}#tour .flex{margin-top:10px}#tour .tourBar{font-size:12px;color:#64748b}
 </style></head><body>
@@ -418,6 +419,35 @@ function tourStep(n){
 }
 function tourStart(){tourStep(0)}
 function tourEnd(){document.getElementById('tour').classList.add('hidden');localStorage.setItem('rdpTourDone','1');go('start')}
+const TIPS={
+ 'Saved searches':'Save a search, then re-run it later. Properties you haven\'t seen before are marked New.',
+ 'Property Leads':'Leads you saved from searches, driving for dollars or by hand. Open one to research it; its score updates as you add details.',
+ 'Offer Calculator':'Enter the after-repair value (ARV) and repair cost. Max offer uses the 70% rule: 70% of ARV minus repairs and your fee.',
+ 'Kanban':'Your leads by stage. Change a lead\'s status to move it.',
+ 'Deal Review — Ranked':'Best deals first. Approve a deal before you send it to buyers.',
+ 'Due today':'Messages waiting for your approval or a follow-up today.',
+ 'New campaign':'1) Pick who to contact. 2) Write the message; merge fields like {name} fill in automatically. 3) Save, approve, then send. Opt-outs, quiet hours and daily limits are enforced for you.',
+ 'Consent and do-not-contact':'Anyone who opts out is listed here and skipped automatically in every campaign.',
+ 'Your tracked cases':'Foreclosure cases you follow. After the sale date, check the clerk docket for surplus.',
+ 'Upcoming sales from clerk lists':'Pick a county to see scheduled sales, then click Track case to follow one.',
+ 'Foreclosure sales to review':'Sales that have already happened. Check each one for surplus with the clerk before adding it to your cases.',
+ 'Claim pipeline':'How many of your cases are at each stage, from Researching to Paid.',
+ 'My saved cases':'Move each case through its stages: Researching → Owner contacted → Agreement sent → Agreement signed → Claim filed → Paid.',
+ 'Add Surplus Case':'For a case you found yourself. Copy the case number and amount from the county\'s list.',
+ 'Buyers / Investors List — Who To Sell To':'Add each buyer\'s buy box (areas, price range, property type). Approved deals that fit are matched to them automatically.',
+ 'Legal document templates':'Pick a template, fill in the blanks, then print it or send it for e-signature. Have an attorney review documents before you use them.',
+ 'E-signature requests':'Signing links you\'ve sent and their status. A surplus case moves to Agreement signed when the owner signs.',
+ 'Branding (white label)':'Change the app name, logo and colors you see and that appear on documents.',
+ 'Private cloud workspace':'Sign in to sync your cases between your phone and computer.',
+ 'Create your app account':'New here? Create an account with your email, confirm it, then sign in above.'};
+function addTips(){
+ for(const h of document.querySelectorAll('h2,h3')){
+  const tip=TIPS[h.textContent.trim()];
+  if(!tip||h.nextElementSibling?.classList.contains('tip'))continue;
+  const p=document.createElement('p');p.className='small tip';p.textContent='How to: '+tip;
+  h.after(p);
+ }
+}
 function navGroup(t){return NAV.find(group=>group[1].some(view=>view[0]===t))}
 function showTabs(){
  const group=navGroup(tab);
@@ -1391,7 +1421,7 @@ opportunityCaseForm.addEventListener('submit', event => {
   opportunityCaseStatus.textContent = error.message;
  }
 });
-showTabs(); render();
+addTips(); showTabs(); render();
 if(!localStorage.getItem('rdpTourDone')&&!navigator.webdriver&&!/billing=/.test(location.search))setTimeout(tourStart,600);
 // Publishable project key only. Authentication tokens stay in memory.
 const CLOUD_URL='https://jfmedjpcvbwmkytdjbmm.supabase.co';
@@ -1849,6 +1879,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=32',{updateViaCache:'none'}).catch(()=>{});
-</script><script src="property-search.js?v=32"></script><script src="deal-desk.js?v=32"></script><script src="outreach.js?v=32"></script></body></html>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=33',{updateViaCache:'none'}).catch(()=>{});
+</script><script src="property-search.js?v=33"></script><script src="deal-desk.js?v=33"></script><script src="outreach.js?v=33"></script></body></html>
 
