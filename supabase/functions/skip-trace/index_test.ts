@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { extractContacts, lookupKey, validateLookup } from './index.ts';
+import { batchError, extractContacts, lookupKey, validateLookup } from './index.ts';
 
 Deno.test('extracts unique phones and emails from nested results', () => {
   const data = { results: { persons: [{ name: { first: 'Ellen', last: 'Walker' }, phoneNumbers: [{ number: '(813) 555-0101', type: 'Mobile', dnc: true }, { number: '18135550101' }, { number: '555' }],
@@ -16,4 +16,9 @@ Deno.test('validates lookup address and normalizes cache key', () => {
   assertEquals(validateLookup({ street: '', city: 'Tampa', state: 'FL', zip: '33602' }), 'A full mailing address is required.');
   assertEquals(validateLookup({ street: '1 Main', city: 'Tampa', state: 'Florida', zip: '33602' }), 'Enter a valid state and ZIP code.');
   assertEquals(lookupKey({ street: ' 1  main st', city: 'tampa', state: 'fl', zip: '33602-1234' }), '1 MAIN ST|TAMPA|FL|33602');
+});
+
+Deno.test('reports BatchData errors returned with HTTP 200', () => {
+  assertEquals(batchError({ status: { code: 403, text: 'Insufficient balance' } }), 'BatchData rejected the lookup: Insufficient balance');
+  assertEquals(batchError({ status: { code: 200, text: 'OK' }, results: {} }), null);
 });
