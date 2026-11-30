@@ -83,6 +83,9 @@ jobs:
            expect(page.locator('#filings-probate')).to_contain_text('Petitioner SAM HEIR (Riverview, FL)')
            page.locator('#filings-probate').get_by_label('Search filings').fill('nobody')
            expect(page.locator('#filings-probate')).to_contain_text('No matching filings')
+           stacked = page.evaluate("psDistressLists({parcelId: 'X', address: '5108 N 21st St', zip: ''}, psDistressIndex()).map(e => e.label).join('|')")
+           assert stacked.startswith('Pre-foreclosure filed'), stacked
+           assert page.evaluate("psDistressLists({parcelId: 'X', address: '5110 N 21st St', zip: ''}, psDistressIndex()).length") == 0
            page.evaluate("go('surplus')")
            expect(page.locator('#foreclosureSurplusReview')).to_contain_text('2024 CA 000009 MF')
            expect(page.locator('#foreclosureSurplusReview')).to_contain_text('confirm the result')

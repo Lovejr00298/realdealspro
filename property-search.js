@@ -60,7 +60,7 @@ function psForm() {
     state: form.get('state'), county: form.get('county'), city: text('city'), zip: text('zip'),
     street: text('street'), owner: text('owner'), type: form.get('type'),
     absentee: form.has('absentee'), outOfState: form.has('outOfState'), noHomestead: form.has('noHomestead'),
-    estate: form.has('estate'), corporate: form.has('corporate'), ownedYears: String(form.get('ownedYears') || ''), minEquity: num('minEquity'),
+    estate: form.has('estate'), onList: form.has('onList'), corporate: form.has('corporate'), ownedYears: String(form.get('ownedYears') || ''), minEquity: num('minEquity'),
     minValue: num('minValue'), maxValue: num('maxValue'), maxYear: num('maxYear')
   };
 }
@@ -316,8 +316,50 @@ function psUrl(state, params) {
   return base + '?' + new URLSearchParams({f: 'json', outSR: '4326', ...params});
 }
 
+const PS_DIRECTIONS = new Set(['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW', 'NORTH', 'SOUTH', 'EAST', 'WEST']);
+function psStreetKey(street) {
+  const words = String(street || '').toUpperCase().split(',')[0].split(/[^A-Z0-9]+/).filter(Boolean);
+  if (!/^\d+$/.test(words[0] || '')) return '';
+  const name = words.slice(1).find(w => !PS_DIRECTIONS.has(w));
+  return name ? words[0] + ' ' + name : '';
+}
+const psParcelKey = id => String(id || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const psZipOf = text => (String(text || '').match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1] || '';
+
+// Other distress lists already loaded in the app, keyed by parcel ID and by house number + street name.
+function psDistressIndex() {
+  const byParcel = new Map(), byStreet = new Map();
+  const add = (map, key, entry) => { if (key) map.set(key, [...(map.get(key) || []), entry]); };
+  for (const [county, result] of Object.entries((typeof countyDiscovery !== 'undefined' && countyDiscovery?.foreclosureSales) || {})) {
+    if (result.status !== 'ok') continue;
+    for (const r of result.records || []) {
+      if (r.dropped) continue;
+      const entry = {label: 'Foreclosure sale ' + (r.saleDate || 'scheduled'), points: 30, zip: psZipOf(r.address)};
+      add(byParcel, psParcelKey(r.parcelId), entry);
+      add(byStreet, psStreetKey(r.address), entry);
+    }
+  }
+  const filings = (typeof privateLists !== 'undefined' && privateLists?.filings) || {};
+  for (const lists of Object.values(filings)) {
+    for (const [kind, label, points] of [['preforeclosure', 'Pre-foreclosure filed', 30], ['probate', 'Probate estate', 25]]) {
+      if (lists?.[kind]?.status !== 'ok') continue;
+      for (const r of lists[kind].records || []) {
+        if (r.property) add(byStreet, psStreetKey(r.property.street), {label: label + (r.filed ? ' ' + r.filed : ''), points, zip: r.property.zip || ''});
+      }
+    }
+  }
+  return {byParcel, byStreet};
+}
+
+function psDistressLists(p, index) {
+  const zip = String(p.zip || '').slice(0, 5);
+  const found = [...(index.byParcel.get(psParcelKey(p.parcelId)) || []),
+    ...(index.byStreet.get(psStreetKey(p.address)) || []).filter(e => !e.zip || !zip || e.zip === zip)];
+  return [...new Map(found.map(e => [e.label.split(' ')[0], e])).values()];
+}
+
 function psFlags(p) {
-  const flags = [];
+  const flags = (p.lists || []).map(e => [e.label, e.points]);
   const owner = String(p.owner || '').toUpperCase();
   if (p.absentee) flags.push(['Absentee owner', 20]);
   if (p.outOfState) flags.push(['Out-of-state owner', 15]);
@@ -410,8 +452,11 @@ async function psSearch(event) {
       found = {features: data.features.map(psNormalizeNC), truncated: Boolean(data.exceededTransferLimit)};
     }
     const seen = new Set();
+    const distress = psDistressIndex();
     psResults = found.features
       .filter(p => p.parcelId && !seen.has(p.id) && seen.add(p.id))
+      .map(p => ({...p, lists: psDistressLists(p, distress)}))
+      .filter(p => !c.onList || p.lists.length)
       .map(p => ({...p, score: psScore(p)}))
       .sort((a, b) => b.score - a.score);
     psRender();
@@ -489,7 +534,7 @@ function psLeadFrom(p) {
     a: p.address, c: p.county, city: p.city, state: p.state, parcelId: p.parcelId,
     propertyType: p.vacant ? 'Vacant Land' : p.useCode === '001' ? 'House' : '',
     owner: p.owner, mail: p.mail, equity: psEquity(p)?.pct ?? null, vault: 0,
-    absentee: +(p.absentee || p.outOfState), vacant: 0, tax: 0, fore: 0,
+    absentee: +(p.absentee || p.outOfState), vacant: 0, tax: 0, fore: +(p.lists || []).some(e => /foreclosure/i.test(e.label)),
     estimatedValue: p.value, source: p.source,
     notes: ['Property Search', p.use, ...psFlags(p).map(([label]) => label), p.value ? 'Assessed value ' + fmt(p.value) : ''].filter(Boolean).join(' · ')
   };
