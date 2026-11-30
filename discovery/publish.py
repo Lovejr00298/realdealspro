@@ -13,12 +13,12 @@ PREVIOUS = "https://realdeals.proverifyfield.com/county-discovery.json"
 PUBLIC_FIELDS = ("taxDeedId", "reportedBalance", "source", "reportDate", "parcelId")
 
 
-def previous_sales():
+def previous_publish():
     try:
         with urlopen(Request(PREVIOUS, headers={"User-Agent": "Mozilla/5.0 RealDealsPro"}), timeout=20) as response:
-            return json.load(response).get("foreclosureSales", {})
+            return json.load(response)
     except Exception as error:
-        print(f"Previous sale lists: {error}", file=sys.stderr)
+        print(f"Previous county queue: {error}", file=sys.stderr)
         return {}
 
 
@@ -34,12 +34,17 @@ def osceola_report():
         return json.loads(snapshot.read_text(encoding="utf-8"))
 
 
-def public_batch(batch):
+def public_batch(batch, previous=None):
+    previous = previous_publish() if previous is None else previous
     counties = {}
     sources = {**batch["counties"], "Osceola": osceola_report()}
     for county, result in sources.items():
         if result["status"] != "ok":
             print(f"{county}: {result['error']}", file=sys.stderr)
+            last = previous.get("counties", {}).get(county, {})
+            if last.get("status") == "ok" and last.get("records"):
+                counties[county] = {"status": "ok", "records": last["records"], "stale": True}
+                continue
             if county != "Hillsborough":
                 counties[county] = {"status": "error"}
                 continue
@@ -55,7 +60,7 @@ def public_batch(batch):
             counties[county]["stale"] = True
     if not any(result["status"] == "ok" and not result.get("stale") for result in counties.values()):
         raise RuntimeError("All county sources failed")
-    return {"fetchedAt": batch["fetchedAt"], "counties": counties, "foreclosureSales": merge_sale_history(gather(foreclosure_sales()), previous_sales(), date.today())}
+    return {"fetchedAt": batch["fetchedAt"], "counties": counties, "foreclosureSales": merge_sale_history(gather(foreclosure_sales()), previous.get("foreclosureSales", {}), date.today())}
 
 
 if __name__ == "__main__":
