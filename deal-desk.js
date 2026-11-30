@@ -179,28 +179,58 @@ function ddRenderReview() {
 }
 
 // ---- Legal document templates ----
+// Statute summaries checked against the official statute text on 2026-11-30.
 const ddStates = {
   FL: {name: 'Florida', rules: [
     ['Mortgage foreclosure surplus — Fla. Stat. 45.032 and 45.033', 'http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0000-0099/0045/Sections/0045.033.html',
       'An assignment must be in writing, include a financial disclosure and a statement that the owner does not need an attorney or other representative, specify all consideration, be filed with the court within 60 days after the certificate of disbursements, and total compensation may not exceed 12% of the surplus.'],
-    ['Tax deed surplus — Fla. Stat. 197.582', 'http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0197/Sections/0197.582.html',
-      'The clerk holds the surplus for 120 days from the notice date; claimants must file a notarized statement of claim within that period.'],
+    ['Tax deed surplus — Fla. Stat. 197.582 (as amended through ch. 2026-174)', 'http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0197/Sections/0197.582.html',
+      'The clerk holds the surplus for 120 days from the notice date. Claimants file a notarized claim in substantially the statutory form (use "Florida tax deed surplus claim" in the document list). Lienholders and others who miss the 120 days are barred; property-owner claims are excepted. If nobody claims within 120 days, the titleholder of record is presumed entitled and the clerk processes the funds under Chapter 717. The statute sets no fee cap for tax-deed surplus agreements.'],
     ['Unclaimed property — Fla. Stat. 717.135', 'http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0700-0799/0717/Sections/0717.135.html',
-      'Claimant representatives must use the Department of Financial Services recovery or purchase agreement forms; total fees may not exceed 30% of the claimed amount. Do not use these templates for Chapter 717 claims.']]},
+      'Once funds go to the state, claimant representatives must use the Department of Financial Services recovery or purchase agreement forms; total fees may not exceed 30% of the claimed amount. Do not use these templates for Chapter 717 claims.']]},
   GA: {name: 'Georgia', rules: [['Tax sale excess funds — O.C.G.A. 48-4-5', 'https://law.justia.com/codes/georgia/title-48/chapter-4/article-1/section-48-4-5/',
-    'Confirm current notice, claim, assignment and fee rules with a Georgia attorney before contracting.'],
+    'The selling officer mails notice of excess funds within 30 days of the sale to the record owner, security-deed holders and other recorded interests, and may file an interpleader in superior court. After 5 years, unclaimed funds go to the Department of Revenue and are released only by court order in an interpleader filed in the sale county. The statute sets no fee cap. Courts have treated owner transfers of excess-funds rights differently over time, so confirm assignment rules with a Georgia attorney.'],
     ['DeKalb Tax Commissioner excess funds policy', 'https://www.dekalbtax.org/excess-funds',
     'DeKalb states claims must be filed by the entitled party or their Georgia-licensed attorney and that powers of attorney are not accepted. Cobb says unclaimed excess funds are interpled to Superior Court. Check each county before relying on a power of attorney.'],
     ['Chatham Tax Commissioner excess funds', 'https://tax.chathamcountyga.gov/ExcessFunds',
     'Chatham states claims must be submitted by the claimant directly and that it does not recognize asset recovery firms or powers of attorney.']]},
-  NC: {name: 'North Carolina', rules: [['Foreclosure sale surplus — N.C.G.S. 105-374 and 1-339.71', 'https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_105/GS_105-374.html',
-    'Disputed surplus is held by the clerk until rights are established in a special proceeding. Confirm assignment and fee rules with a North Carolina attorney.']]},
+  NC: {name: 'North Carolina', rules: [['Tax foreclosure surplus — N.C.G.S. 105-374(q)(6)', 'https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_105/GS_105-374.html',
+    'Any balance after costs, taxes and liens is paid as the court directs or into court for the persons entitled. If the clerk is in doubt or adverse claims are made, the clerk holds the surplus until rights are established in a special proceeding.'],
+    ['Special proceeding for surplus — N.C.G.S. 1-339.71', 'https://www.ncleg.gov/EnactedLegislation/Statutes/HTML/BySection/Chapter_1/GS_1-339.71.html',
+    'Any claimant may start a special proceeding before the clerk of superior court; other known claimants must be made defendants. Contested facts move to superior court, and the court may award the prevailing party a reasonable attorney fee from the fund. The statutes set no fee cap for recovery agreements; confirm assignment and fee rules with a North Carolina attorney.']]},
   SC: {name: 'South Carolina', rules: [['Tax sale overages — S.C. Code 12-51-130', 'https://www.scstatehouse.gov/code/t12c051.php',
-    'The delinquent tax collector retains excess funds and notifies the former owner. Confirm assignment and fee rules with a South Carolina attorney.']]}
+    'Overage is applied first to outstanding municipal tax liens. The rest belongs to the owner of record immediately before the redemption period ended, "to be claimed or assigned according to law", and is payable 90 days after the tax deed is executed unless another claimant sues. Unclaimed overages escheat to the county after 5 years from the sale. The statute sets no fee cap; confirm assignment and fee rules with a South Carolina attorney.']]}
 };
+
+// Official claim forms and claim pages published by each county (verified 2026-11-30).
+const ddClaimForms = {
+  FL: [
+    ['Every Florida county', 'Statutory tax-deed surplus claim (Fla. Stat. 197.582(3))', 'http://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=0100-0199/0197/Sections/0197.582.html'],
+    ['Hillsborough', '120-day surplus proceeds affidavit', 'https://www.hillsclerk.com/documents/d/guest/td-120-day-surplus-proceeds-affidavit?download=true'],
+    ['Hillsborough', 'Excess proceeds affidavit (after 120 days)', 'https://www.hillsclerk.com/documents/d/guest/td-excess-proceeds-affidavit?download=true'],
+    ['Santa Rosa', 'Tax deed surplus claim forms', 'https://santarosaclerk.com/uploads/2026/11/surplus-formwip_ada-1.pdf'],
+    ['Taylor', 'Tax deed surplus claim form', 'https://taylorclerk.com/uploads/2026/11/Claim-To-Surplus-REVISED-10-25-23_ada.pdf'],
+    ['Taylor', 'Checklist for claiming surplus funds', 'https://taylorclerk.com/uploads/2026/02/Checklist-Surplus-Claim_ada.pdf'],
+    ['Marion', 'Unclaimed funds and claim instructions', 'https://www.marioncountyclerk.org/departments/records-recording/tax-deeds-and-lands-available-for-taxes/unclaimed-funds/'],
+    ['Manatee', 'Unclaimed funds and claim instructions', 'https://www.manateeclerk.com/departments/tax-deeds/list-of-unclaimed-funds/'],
+    ['Leon', 'Tax deed surplus list and claim instructions', 'https://lforms.leonclerk.com/tax_deeds/tax_deed_surplus.asp']],
+  GA: [
+    ['Carroll', 'Excess tax proceeds application', 'https://carrollcountygatax.com/wp-content/uploads/2026/06/Excess-Tax-Proceeds-Application.pdf'],
+    ['Chatham', 'Excess funds request form', 'https://cms.chathamcountyga.gov/api/assets/taxcommissioner/f8fe12cc-9f51-4848-9183-7a73ebc40835?download=0'],
+    ['Gwinnett', 'Excess funds claim packet', 'https://www.gwinnetttaxcommissioner.com/documents/d/egov/excessfundspacket?download=true'],
+    ['Hall', 'Excess funds claim form', 'https://hallcountytax.org/wp-content/uploads/2025/03/Excess-Funds-Claim-Form-03.27.2023.pdf'],
+    ['Pickens', 'Excess funds claim form', 'https://pickensgatax.com/wp-content/uploads/2025/08/Excess-Funds-Claim-Formv3.pdf'],
+    ['DeKalb', 'Excess funds claim instructions', 'https://www.dekalbtax.org/excess-funds'],
+    ['Cobb', 'Tax sale and excess funds information', 'https://www.cobbtax.gov/property/tax_sale/index.php']],
+  NC: [],
+  SC: [
+    ['Calhoun', 'Tax sale overage claim form', 'https://calhouncounty.sc.gov/sites/default/files/Documents/Calhoun%20County/Departments/Tax%20Collector/CCTC-Tax_Sale_Overage_Claim_Form_v2.pdf']]
+};
+const ddNoPoaCounties = {GA: ['DeKalb', 'Chatham']};
 
 const ddDocs = {
   surplusAgreement: {title: 'Surplus Funds Recovery Services Agreement', fields: ['client', 'caseNo', 'county', 'property', 'saleDate', 'salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'saleType']},
+  flTaxDeedClaim: {title: 'Claim to Receive Surplus Proceeds of a Tax Deed Sale', fields: ['client', 'claimantAddress', 'claimantPhone', 'claimantEmail', 'caseNo', 'county', 'property', 'saleDate', 'surplus'], states: ['FL']},
   surplusPoa: {title: 'Limited Power of Attorney — Surplus Funds Claim', fields: ['client', 'caseNo', 'county', 'property', 'surplus']},
   purchase: {title: 'Real Estate Purchase and Sale Agreement (As-Is Cash)', fields: ['seller', 'buyer', 'property', 'county', 'price', 'deposit', 'closeDate', 'inspectionDays']},
   assignment: {title: 'Assignment of Purchase and Sale Agreement', fields: ['seller', 'buyer', 'assignee', 'property', 'contractDate', 'assignFee', 'deposit']},
@@ -212,7 +242,7 @@ const ddFieldLabels = {client: 'Client / former owner name', caseNo: 'Case or ta
   salePrice: 'Sale price $', surplus: 'Surplus amount $', assessed: 'Assessed value $', debt: 'Approximate debt $', feePct: 'Fee % of surplus', saleType: 'Sale type',
   seller: 'Seller name', buyer: 'Buyer name', assignee: 'Assignee (end buyer)', price: 'Purchase price $', deposit: 'Earnest money deposit $', closeDate: 'Closing date',
   inspectionDays: 'Inspection period (days)', contractDate: 'Original contract date', assignFee: 'Assignment fee $', partner: 'Joint venture partner name',
-  splitPct: 'Your share of net profit %', duties: 'Partner responsibilities', termMonths: 'Term (months)'};
+  splitPct: 'Your share of net profit %', duties: 'Partner responsibilities', termMonths: 'Term (months)', claimantAddress: 'Claimant mailing address', claimantPhone: 'Claimant phone', claimantEmail: 'Claimant email'};
 const ddNumberFields = new Set(['salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'price', 'deposit', 'inspectionDays', 'assignFee', 'splitPct', 'termMonths']);
 
 function ddDocFields() {
@@ -228,7 +258,11 @@ function ddDocFields() {
 function ddRenderRules() {
   const st = ddStates[document.getElementById('ddDocState').value];
   document.getElementById('ddRules').innerHTML = '<b>' + st.name + ' rules to confirm</b><ul class="small">' + st.rules.map(([label, url, text]) =>
-    `<li><a href="${url}" target="_blank" rel="noopener">${escapeHtml(label)}</a> — ${escapeHtml(text)}</li>`).join('') + '</ul>';
+    `<li><a href="${url}" target="_blank" rel="noopener">${escapeHtml(label)}</a> — ${escapeHtml(text)}</li>`).join('') + '</ul>'
+  const forms = ddClaimForms[document.getElementById('ddDocState').value] || [];
+  document.getElementById('ddRules').innerHTML += '<b>Official claim forms</b><p class="small tip">How to: the owner (or heir) fills in and signs the county\'s own form, then files it with the clerk or tax office. Your agreement with the owner is separate.</p>' + (forms.length
+    ? '<ul class="small">' + forms.map(([county, label, url]) => `<li>${escapeHtml(county)}: <a href="${url}" target="_blank" rel="noopener">${escapeHtml(label)}</a></li>`).join('') + '</ul>'
+    : '<p class="small">No official claim forms are loaded for this state yet. Ask the clerk of court or tax office how to file a claim for the surplus.</p>');
 }
 
 function ddMoney(v) { return '$' + Number(v || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
@@ -253,6 +287,17 @@ function ddDocBody(kind, state, v, b) {
     <h3>8. Other terms</h3><p>Governed by the laws of ${st}. This is the entire agreement and may be changed only in writing signed by both parties.</p>
     ${sig(v.client + ' (Client)', you + (b.agent ? ' — by ' + b.agent : '') + ' (Company)')}${notary}`;
   }
+  if (kind === 'flTaxDeedClaim') return `<p class="small">Statutory form under Fla. Stat. 197.582(3). If the clerk mailed its own claim form, you may use that instead. Attach a copy of the clerk's Notice of Surplus Funds. File within 120 days of the notice date.</p>
+    <p>Complete and return to: Clerk of the Circuit Court, ${escapeHtml(v.county)} County, Florida, Tax Deed Department.</p>
+    <p><b>Note:</b> The Clerk of the Court must pay all valid liens before distributing surplus funds to a titleholder.</p>
+    <table><tr><td>Claimant's name</td><td>${escapeHtml(v.client)}</td></tr><tr><td>Contact name, if applicable</td><td>${escapeHtml(b.agent || '')}</td></tr><tr><td>Address</td><td>${escapeHtml(v.claimantAddress)}</td></tr><tr><td>Telephone number</td><td>${escapeHtml(v.claimantPhone)}</td></tr><tr><td>E-mail address</td><td>${escapeHtml(v.claimantEmail)}</td></tr><tr><td>Tax deed no.</td><td>${escapeHtml(v.caseNo)}</td></tr><tr><td>Property</td><td>${escapeHtml(v.property)}</td></tr><tr><td>Date of sale (if known)</td><td>${escapeHtml(v.saleDate)}</td></tr></table>
+    <p>☐ I am not making a claim and waive any claim I might have to the surplus funds on this tax deed sale.<br>☐ I claim surplus proceeds resulting from the above tax deed sale. I am a (check one): ☐ Lienholder; ☐ Titleholder.</p>
+    <h3>(1) Lienholder information (complete if claim is based on a lien against the sold property)</h3>
+    <p>(a) Type of lien: ☐ Mortgage; ☐ Court judgment; ☐ Other. Describe in detail: ______________________. If your lien is recorded in the county's official records, list the following, if known: Recording date: ________; Instrument #: ________; Book #: ______; Page #: ______.<br>(b) Original amount of lien: $__________<br>(c) Amounts due: $__________ 1. Principal remaining due: $________ 2. Interest due: $________ 3. Fees and costs due, including late fees: $________ (describe costs in detail, include additional sheet if needed). 4. Attorney fees: $________</p>
+    <h3>(2) Titleholder information (complete if claim is based on title formerly held on sold property)</h3>
+    <p>(a) Nature of title (check one): ☐ Deed; ☐ Court judgment; ☐ Other (describe in detail) ______________________.<br>(b) If your former title is recorded in the county's official records, list the following, if known: Recording date: ________; Instrument #: ________; Book #: ______; Page #: ______.<br>(c) Amount of surplus tax deed sale proceeds claimed: <b>${ddMoney(v.surplus)}</b><br>(d) Does the titleholder claim the subject property was homestead property? ☐ Yes ☐ No</p>
+    <h3>(3) Oath</h3><p>I hereby swear or affirm that all of the above information is true and correct.</p>${sig(v.client + ' (Claimant)')}
+    <p>STATE OF FLORIDA, COUNTY OF ______________. Sworn to or affirmed and signed before me on __________ by ______________________.</p><p>NOTARY PUBLIC or DEPUTY CLERK: ______________________ (Print, type, or stamp commissioned name of notary) ☐ Personally known, or ☐ Produced identification. Identification produced: ______________</p>`;
   if (kind === 'surplusPoa') return `<p>I, <b>${escapeHtml(v.client)}</b>, appoint <b>${escapeHtml(b.agent || you)}</b> of ${escapeHtml(you)} as my limited agent and attorney-in-fact solely to: (a) request and obtain records relating to surplus funds in Case No. <b>${escapeHtml(v.caseNo)}</b>, ${escapeHtml(v.county)} County, ${st}, property at ${escapeHtml(v.property)} (reported surplus ${ddMoney(v.surplus)}); (b) prepare and file claim documents on my behalf; and (c) communicate with the Clerk of Court regarding this claim.</p><p>This power does <b>not</b> authorize my agent to endorse, cash or receive funds payable to me, to sell or encumber any property, or to act in any other matter. Funds must be paid as the court or Clerk directs. This power ends when the claim is paid or denied, or when I revoke it in writing.</p><p>I understand that I do not need an attorney or other representative to recover surplus funds.</p>${sig(v.client + ' (Principal)')}<p>Witnesses (if required in ${st}):</p>${sig('Witness 1', 'Witness 2')}${notary}`;
   if (kind === 'purchase') return `<p><b>${escapeHtml(v.seller)}</b> ("Seller") agrees to sell and <b>${escapeHtml(v.buyer)}</b> and/or assigns ("Buyer") agrees to buy the property at <b>${escapeHtml(v.property)}</b>, ${escapeHtml(v.county)} County, ${st}, including all fixtures (the "Property").</p>
     <h3>1. Price</h3><p>Purchase price ${ddMoney(v.price)}, paid in cash or other immediately available funds at closing. Earnest money ${ddMoney(v.deposit)} will be deposited with a licensed title company or closing attorney within 3 business days.</p>
@@ -289,6 +334,9 @@ function ddBuildDoc() {
     if (Number(v.feePct) > 100) throw Error('Fee % cannot exceed 100.');
     if (state === 'FL' && v.saleType === 'mortgage' && Number(v.feePct) > 12) throw Error('Florida mortgage foreclosure surplus assignments are limited to 12% total compensation (Fla. Stat. 45.033(3)(d)).');
   }
+  if (ddDocs[kind].states && !ddDocs[kind].states.includes(state)) throw Error(ddDocs[kind].title + ' is only for ' + ddDocs[kind].states.map(x => ddStates[x].name).join(', ') + '.');
+  const noPoa = (ddNoPoaCounties[state] || []).find(c => String(v.county || '').trim().toLowerCase().replace(/ county$/, '') === c.toLowerCase());
+  if (kind === 'surplusPoa' && noPoa) throw Error(noPoa + ' County does not accept powers of attorney for excess funds. The owner must file the claim directly (or through a Georgia-licensed attorney).');
   if (kind === 'jv' && Number(v.splitPct) > 100) throw Error('Profit share cannot exceed 100%.');
   const b = ddBrand();
   const title = ddDocs[kind].title;
