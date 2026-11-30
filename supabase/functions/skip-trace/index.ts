@@ -66,7 +66,7 @@ if (import.meta.main) Deno.serve(async req => {
   if (problem) return reply(400, { error: problem });
   const key = lookupKey(p);
   const { data: cached } = await db.from('skip_trace_lookups').select('result').eq('query_key', key).order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (cached) return reply(200, { ...cached.result, cached: true });
+  if (cached && (cached.result?.phones?.length || cached.result?.emails?.length)) return reply(200, { ...cached.result, cached: true });
   const since = new Date(Date.now() - 86400000).toISOString();
   const { count } = await db.from('skip_trace_lookups').select('id', { count: 'exact', head: true }).gte('created_at', since);
   if ((count ?? 0) >= Number(env('SKIP_TRACE_DAILY_LIMIT') || 50)) return reply(429, { error: 'Daily lookup limit reached.' });
