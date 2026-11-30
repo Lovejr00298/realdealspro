@@ -71,11 +71,14 @@ if (import.meta.main) Deno.serve(async req => {
   let emailed = 0;
   if (!firstRun && fresh.length && env('BREVO_API_KEY') && env('BREVO_FROM_EMAIL')) {
     const { data: settings } = await db.from('alert_settings').select('user_id,counties,min_surplus,foreclosures').eq('enabled', true);
+    const { data: subs } = await db.from('subscriptions').select('user_id').in('status', ['active', 'trialing']);
+    const subscribed = new Set((subs ?? []).map(r => r.user_id));
+    const owners = env('OUTREACH_ALLOWED_EMAILS').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
     for (const st of settings ?? []) {
       const mine = pickForUser(fresh, st as Setting);
       if (!mine.length) continue;
       const { data: u } = await db.auth.admin.getUserById(st.user_id);
-      if (!u?.user?.email) continue;
+      if (!u?.user?.email || !(subscribed.has(st.user_id) || owners.includes(u.user.email.toLowerCase()))) continue;
       const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': env('BREVO_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
