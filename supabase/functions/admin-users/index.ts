@@ -39,9 +39,9 @@ if (import.meta.main) Deno.serve(async req => {
   const auth = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   const { data: { user } } = await auth.auth.getUser();
   if (!user) return reply(401, { error: 'Sign in first.' });
-  if (!isOwner(user.email)) return reply(403, { error: 'Only the app owner can manage users.' });
   let body: { action?: string; email?: string };
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
+  if (!isOwner(user.email)) return body.action === 'probe' ? reply(200, { owner: false }) : reply(403, { error: 'Only the app owner can manage users.' });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
   const { data: list, error } = await db.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (error) return reply(502, { error: error.message });

@@ -366,7 +366,7 @@ async function orAdminProbe() {
   const box = document.getElementById('adminBox');
   if (!box || !cloudSession || box.dataset.probed === cloudSession.user.id) return;
   box.dataset.probed = cloudSession.user.id;
-  try { orAdminRender((await orAdminCall({action: 'list'})).users); box.classList.remove('hidden'); } catch { box.classList.add('hidden'); }
+  try { const data = await orAdminCall({action: 'probe'}); if (!data.users) throw Error(); orAdminRender(data.users); box.classList.remove('hidden'); } catch { box.classList.add('hidden'); }
 }
 
 async function orAdminList() {
