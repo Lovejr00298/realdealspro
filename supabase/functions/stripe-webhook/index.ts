@@ -1,0 +1,50 @@
+// Receives Stripe subscription events and mirrors them into public.subscriptions. Deployed without JWT checks; Stripe signs each request.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+
+const env = (k: string) => Deno.env.get(k) ?? '';
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+
+export async function verify(payload: string, header: string, secret: string, now = Date.now() / 1000, tolerance = 300) {
+  const parts = Object.groupBy(header.split(',').map(p => p.split('=')), ([k]) => k);
+  const t = Number(parts.t?.[0]?.[1]);
+  const sigs = (parts.v1 ?? []).map(([, v]) => v);
+  if (!t || !sigs.length || Math.abs(now - t) > tolerance) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const expected = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${payload}`)));
+  return sigs.some(s => s.length === expected.length && [...s].every((c, i) => c === expected[i]));
+}
+
+type Obj = Record<string, any>;
+const iso = (s: unknown) => (typeof s === 'number' && s > 0 ? new Date(s * 1000).toISOString() : null);
+
+export function rowFromSubscription(s: Obj) {
+  const userId = s.metadata?.user_id;
+  if (!userId) return null;
+  return {
+    user_id: userId,
+    stripe_customer_id: typeof s.customer === 'string' ? s.customer : s.customer?.id,
+    stripe_subscription_id: s.id,
+    status: s.status,
+    plan: s.metadata?.plan ?? null,
+    trial_end: iso(s.trial_end),
+    current_period_end: iso(s.current_period_end ?? s.items?.data?.[0]?.current_period_end),
+    cancel_at_period_end: Boolean(s.cancel_at_period_end),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+if (import.meta.main) Deno.serve(async req => {
+  if (req.method !== 'POST') return new Response('POST only', { status: 405 });
+  const payload = await req.text();
+  if (!env('STRIPE_WEBHOOK_SECRET') || !(await verify(payload, req.headers.get('stripe-signature') ?? '', env('STRIPE_WEBHOOK_SECRET')))) {
+    return new Response('Bad signature', { status: 400 });
+  }
+  const event = JSON.parse(payload);
+  if (!String(event.type).startsWith('customer.subscription.')) return Response.json({ ignored: event.type });
+  const row = rowFromSubscription(event.data.object);
+  if (!row) return Response.json({ ignored: 'no user_id metadata' });
+  const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+  const { error } = await db.from('subscriptions').upsert(row, { onConflict: 'user_id' });
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json({ ok: true, status: row.status });
+});

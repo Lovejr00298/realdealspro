@@ -1,0 +1,25 @@
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { rowFromSubscription, verify } from './index.ts';
+
+async function sign(payload: string, secret: string, t: number) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${payload}`));
+  return [...new Uint8Array(sig)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+Deno.test('verify accepts a valid Stripe signature and rejects tampering or old timestamps', async () => {
+  const t = 1_800_000_000, body = '{"id":"evt_1"}';
+  const header = `t=${t},v1=${await sign(body, 'whsec_x', t)}`;
+  assert(await verify(body, header, 'whsec_x', t));
+  assert(!(await verify(body + ' ', header, 'whsec_x', t)));
+  assert(!(await verify(body, header, 'whsec_y', t)));
+  assert(!(await verify(body, header, 'whsec_x', t + 1000)));
+});
+
+Deno.test('rowFromSubscription maps status, dates and user', () => {
+  const row = rowFromSubscription({ id: 'sub_1', customer: 'cus_1', status: 'trialing', metadata: { user_id: 'u1', plan: 'monthly' }, trial_end: 1_800_000_000, items: { data: [{ current_period_end: 1_800_000_000 }] } });
+  assertEquals(row?.status, 'trialing');
+  assertEquals(row?.trial_end, '2027-01-15T08:00:00.000Z');
+  assertEquals(row?.current_period_end, '2027-01-15T08:00:00.000Z');
+  assertEquals(rowFromSubscription({ id: 'sub_2', metadata: {} }), null);
+});
