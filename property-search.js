@@ -252,15 +252,16 @@ function psNormalizeCounty(state, county, s, f) {
   return p;
 }
 
+const psCountyFields = s => [...new Set([s.id, s.address, s.city, s.zip, s.owner, ...s.mail, s.mailStreet, s.mailState, s.mailStateFrom, s.value, s.building, s.year, s.sqft, s.use, s.salePrice, s.saleDate, s.saleYear, s.homestead].filter(Boolean))].join(',');
+
 async function psSearchCounty(c, status) {
   const s = PS_COUNTY_SOURCES[c.state][c.county];
-  const fields = [s.id, s.address, s.city, s.zip, s.owner, ...s.mail, s.mailStreet, s.mailState, s.mailStateFrom, s.value, s.building, s.year, s.sqft, s.use, s.salePrice, s.saleDate, s.saleYear, s.homestead];
   const size = s.page || 2000;
   const matches = [];
   let more = true;
   for (let page = 0; page < 3 && more && matches.length < PS_MAX_RESULTS; page++) {
     if (page) status.textContent = 'Scanning more ' + c.county + ' County records (' + (page * size).toLocaleString() + ' checked)…';
-    const data = await psFetch(s.url + '?' + new URLSearchParams({f: 'json', where: psCountyWhere(s, c), outFields: [...new Set(fields.filter(Boolean))].join(','),
+    const data = await psFetch(s.url + '?' + new URLSearchParams({f: 'json', where: psCountyWhere(s, c), outFields: psCountyFields(s),
       orderByFields: 'OBJECTID', returnGeometry: 'true', outSR: '4326', maxAllowableOffset: '0.0001', resultOffset: String(page * size), resultRecordCount: String(size)}));
     matches.push(...data.features.map(f => psNormalizeCounty(c.state, c.county, s, f)).filter(p => psMatchFL(c, p)));
     more = Boolean(data.exceededTransferLimit);
@@ -481,7 +482,7 @@ function psCard(p, index) {
     p.yearBuilt ? 'Built ' + p.yearBuilt : '', p.lastSale ? 'Last sale ' + p.lastSale + (p.lastSalePrice ? ' for ' + fmt(p.lastSalePrice) : '') : ''].filter(Boolean);
   const equity = psEquity(p);
   if (equity) facts.push('Est. equity ' + fmt(equity.amount) + ' (' + equity.pct + '%, owned ' + equity.years + ' yrs)');
-  return `<article class="lead" id="psCard${index}"><strong>${escapeHtml(p.address)}</strong> ${p.isNew ? '<span class="pill hot">New</span> ' : ''}<span class="pill ${p.score >= 40 ? 'hot' : p.score >= 20 ? 'warm' : 'cold'}">Opportunity ${p.score}/100</span>
+  return `<article class="lead" id="psCard${index}"><strong>${escapeHtml(p.address)}</strong> ${p.meters != null ? '<span class="pill cold">' + p.meters + ' m away</span> ' : ''}${p.isNew ? '<span class="pill hot">New</span> ' : ''}<span class="pill ${p.score >= 40 ? 'hot' : p.score >= 20 ? 'warm' : 'cold'}">Opportunity ${p.score}/100</span>
   <div class="small">${escapeHtml(facts.join(' · '))}</div>
   <div class="small">Owner: ${escapeHtml(p.owner)}${p.mail ? ' · Mailing: ' + escapeHtml(p.mail) : ''}</div>
   <div>${flags}</div>
@@ -636,7 +637,14 @@ function psSaveLead(index) {
   const p = psResults[index];
   const status = document.getElementById('psStatus');
   if (psIsSaved(p)) { status.textContent = 'This property is already in Property Leads.'; return; }
-  leads.unshift(psLeadFrom(p));
+  const lead = psLeadFrom(p);
+  if (p.nearMe) {
+    const note = prompt('What did you see? (optional, e.g. tall grass, boarded windows, for-rent sign)', '');
+    if (note === null) return;
+    lead.notes = ['Driving for dollars ' + new Date().toISOString().slice(0, 10), note.trim().slice(0, 300), lead.notes].filter(Boolean).join(' · ');
+    if (/vacant|boarded|overgrown|tall grass|abandon/i.test(note)) { lead.vacant = 1; lead.score = scoreOf(lead); lead.status = labelOf(lead.score); }
+  }
+  leads.unshift(lead);
   try { save(); } catch { leads.shift(); status.textContent = 'The lead could not be saved on this device.'; return; }
   render();
   status.textContent = 'Saved ' + p.address + ' to Property Leads.';
@@ -802,3 +810,50 @@ function propSearchShown() {
 document.getElementById('psForm').addEventListener('submit', psSearch);
 document.getElementById('psForm').state.addEventListener('change', psCounties);
 psCounties();
+
+const PS_NEAR_METERS = 60;
+const psDistance = (a, b, p) => Math.hypot((p.lat - a) * 111320, (p.lng - b) * 111320 * Math.cos(a * Math.PI / 180));
+
+// Driving for dollars: parcels at the phone's location, from the same public parcel layers as Property search.
+async function psNearbyParcels(lat, lng) {
+  const point = {where: '1=1', geometry: lng + ',' + lat, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects',
+    distance: String(PS_NEAR_METERS), units: 'esriSRUnit_Meter', resultRecordCount: '25'};
+  const sources = [
+    () => psFetch(psUrl('FL', {...point, outFields: PS_FL_FIELDS, returnGeometry: 'false', returnCentroid: 'true'})).then(d => d.features.map(psNormalizeFL)),
+    () => psFetch(psUrl('NC', {...point, outFields: 'parno,cntyname,siteadd,scity,szip,ownname,mailadd,mcity,mstate,mzip,parval,improvval,structyear,parusedesc,saledate', returnGeometry: 'true', returnCentroid: 'true'}))
+      .then(d => d.features.map(f => psNormalizeNC({...f, geometry: f.centroid || f.geometry}))),
+    ...Object.entries(PS_COUNTY_SOURCES).flatMap(([state, counties]) => Object.entries(counties).map(([county, s]) => () =>
+      psFetch(s.url + '?' + new URLSearchParams({f: 'json', ...point, outFields: psCountyFields(s), returnGeometry: 'true', outSR: '4326', maxAllowableOffset: '0.0001'}), 1)
+        .then(d => d.features.map(f => psNormalizeCounty(state, county, s, f)))))
+  ];
+  const results = await Promise.allSettled(sources.map(run => run()));
+  const found = results.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(p => p.parcelId);
+  if (!found.length && results.every(r => r.status === 'rejected')) throw Error('The parcel services did not respond. Try again in a moment.');
+  return found.map(p => ({...p, nearMe: true, meters: Number.isFinite(p.lat) ? Math.round(psDistance(lat, lng, p)) : null}))
+    .sort((a, b) => (a.meters ?? 1e9) - (b.meters ?? 1e9)).slice(0, 10);
+}
+
+async function psNearMe() {
+  const status = document.getElementById('psStatus');
+  if (!navigator.geolocation) { status.textContent = 'This device cannot share its location.'; return; }
+  status.textContent = 'Finding your location…';
+  let pos;
+  try {
+    pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy: true, timeout: 20000, maximumAge: 10000}));
+  } catch (error) {
+    status.textContent = error?.code === 1 ? 'Location is blocked. Allow location for this site in your browser settings, then try again.' : 'Could not get your location. Try again outside or with GPS on.';
+    return;
+  }
+  const {latitude: lat, longitude: lng} = pos.coords;
+  status.textContent = 'Looking up properties next to you…';
+  try {
+    const distress = psDistressIndex();
+    psResults = (await psNearbyParcels(lat, lng)).map(p => ({...p, lists: psDistressLists(p, distress)})).map(p => ({...p, score: psScore(p)}));
+    psActiveSaved = null;
+    psRender();
+    if (psMap && psResults.length) psMap.setView([lat, lng], 18);
+    status.textContent = psResults.length
+      ? 'Found ' + psResults.length + ' properties within about ' + PS_NEAR_METERS + ' m of you, closest first. Tap Save as lead to add what you see.'
+      : 'No parcels found here. Automatic lookup covers all of Florida and North Carolina, and Chatham, Cobb, DeKalb, Fulton, Gwinnett, Horry and York counties.';
+  } catch (error) { status.textContent = error.message; }
+}
