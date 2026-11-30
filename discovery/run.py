@@ -9,6 +9,7 @@ from pasco import fetch_latest
 from marion import fetch_marion
 from georgia import checked, fetch_chatham, fetch_clayton, fetch_cobb, fetch_dekalb, fetch_gwinnett
 from volusia import fetch_volusia
+from excess_lists import SOURCES as EXCESS_LISTS, fetch_list
 
 
 def run(only=None):
@@ -21,6 +22,7 @@ def run(only=None):
         "Chatham, GA": lambda: checked(fetch_chatham(), "Chatham"),
         "Volusia": lambda: checked(fetch_volusia(), "Volusia"),
     }
+    sources.update({county: (lambda c=county: checked(fetch_list(c), c)) for county in EXCESS_LISTS})
     if only:
         sources = {county: fetch for county, fetch in sources.items() if county in only}
     results = {}
