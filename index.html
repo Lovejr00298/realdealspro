@@ -1805,6 +1805,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=29',{updateViaCache:'none'}).catch(()=>{});
 </script><script src="property-search.js?v=29"></script><script src="deal-desk.js?v=29"></script><script src="outreach.js?v=29"></script></body></html>
 
