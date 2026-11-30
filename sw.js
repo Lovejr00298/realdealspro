@@ -1,5 +1,5 @@
-const CACHE = 'realdealspro-v23';
-const SHELL = ['/', '/index.html', '/guide.html', '/manifest.webmanifest', '/property-search.js', '/deal-desk.js', '/outreach.js', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'realdealspro-v24';
+const SHELL = ['/', '/index.html', '/guide.html', '/manifest.webmanifest', '/property-search.js?v=24', '/deal-desk.js?v=24', '/outreach.js?v=24', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,7 +14,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  event.respondWith(fetch(event.request).then(response => {
+  event.respondWith(fetch(event.request, {cache: 'no-cache'}).then(response => {
     if (response.ok) {
       const copy = response.clone();
       caches.open(CACHE).then(cache => cache.put(event.request, copy));
