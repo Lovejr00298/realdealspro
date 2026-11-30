@@ -70,6 +70,8 @@ jobs:
            assert '1 new' in second, second
            assert page.evaluate("psResults[0].id+psResults[0].isNew+psResults[1].isNew")=='btruefalse'
            expect(page.locator('#psSaved')).to_contain_text('last run')
+           assert abs(page.evaluate("psDistance(28, -82, {lat: 28.001, lng: -82})") - 111.32) < 0.01
+           assert page.evaluate("typeof psNearMe") == 'function'
            page.evaluate("go('settings')")
            page.locator('#alertBox summary').click()
            expect(page.locator('#alertForm')).to_be_visible()

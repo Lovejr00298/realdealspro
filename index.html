@@ -78,7 +78,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 </fieldset>
 <button class="btn" type="submit">Search properties</button>
 </form>
-<button class="btn ghost" type="button" onclick="psSaveSearch()">Save this search</button>
+<button class="btn orange" type="button" onclick="psNearMe()">Driving for dollars: properties near me</button><button class="btn ghost" type="button" onclick="psSaveSearch()">Save this search</button>
 <p id="psStatus" role="status"></p>
 <div id="psMap" style="height:320px;border-radius:12px;margin:8px 0;background:#e5e7eb"></div>
 <div id="psBulk" class="flex hidden"><button type="button" onclick="psSaveAll()">Save all to leads</button><button type="button" onclick="psExportCsv()">Export list (CSV)</button></div>
@@ -1804,5 +1804,5 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
 })}
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-</script><script src="property-search.js?v=27"></script><script src="deal-desk.js?v=27"></script><script src="outreach.js?v=27"></script></body></html>
+</script><script src="property-search.js?v=28"></script><script src="deal-desk.js?v=28"></script><script src="outreach.js?v=28"></script></body></html>
 
