@@ -73,6 +73,8 @@ jobs:
            assert abs(page.evaluate("psDistance(28, -82, {lat: 28.001, lng: -82})") - 111.32) < 0.01
            assert page.evaluate("typeof psNearMe") == 'function'
            page.evaluate("go('settings')")
+           page.locator('#billingBox summary').click()
+           expect(page.locator('#billingStatus')).to_contain_text('sign in')
            page.locator('#alertBox summary').click()
            expect(page.locator('#alertForm')).to_be_visible()
            expect(page.locator('#alertMsg')).to_contain_text('Sign in')

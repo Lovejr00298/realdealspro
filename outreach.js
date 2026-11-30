@@ -335,3 +335,46 @@ async function orSaveAlerts(event) {
     msg.textContent = body.enabled ? 'Saved. You\'ll get an email on weekday mornings when new leads match.' : 'Saved. Alerts are off.';
   } catch (error) { msg.textContent = error.message; }
 }
+
+const OR_BILLING_LABEL = {trialing: 'Free trial', active: 'Active', past_due: 'Payment past due', canceled: 'Canceled', unpaid: 'Unpaid', incomplete: 'Payment not finished'};
+
+async function orBillingShown(note) {
+  const out = document.getElementById('billingStatus');
+  if (!out) return;
+  if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then start your free trial.'; return; }
+  try {
+    const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
+    const date = d => d ? new Date(d).toLocaleDateString() : '';
+    out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
+      : 'Plan: ' + (row.plan || 'RealDealsPro') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
+        + (row.status === 'trialing' && row.trial_end ? ', trial ends ' + date(row.trial_end) : '')
+        + (row.current_period_end ? (row.cancel_at_period_end ? ' · ends ' : ' · renews ') + date(row.current_period_end) : ''));
+  } catch (error) { out.textContent = error.message; }
+}
+
+async function orBilling(action, plan) {
+  const out = document.getElementById('billingStatus');
+  try {
+    if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
+    out.textContent = 'Opening secure checkout…';
+    await cloudRefresh();
+    const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action, plan})});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
+    location.href = data.url;
+  } catch (error) { out.textContent = error.message; }
+}
+
+if (typeof window !== 'undefined') {
+  const q = new URLSearchParams(location.search);
+  if (q.has('billing') || q.has('subscribe')) {
+    setTimeout(() => {
+      go('settings');
+      const box = document.getElementById('billingBox');
+      box.open = true;
+      orBillingShown(q.get('billing') === 'success' ? 'Thanks! Your subscription is being set up, which can take a minute.' : '');
+      history.replaceState(null, '', location.pathname);
+    }, 800);
+  }
+}
