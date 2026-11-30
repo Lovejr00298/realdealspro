@@ -57,6 +57,9 @@ jobs:
             expect(page.locator('#view-'+tab)).to_be_visible()
            assert page.evaluate("scoreOf({equity:59,fore:true})")==25
            assert page.evaluate("scoreOf({equity:null})")==0
+           text=page.evaluate("psDataText({value:300000,low:270000,high:330000,equity:120000,equityPercent:40,openLoans:1,openBalance:180000,loans:[{lender:'BANK',type:'Conventional',recorded:'2019-05-01',balance:180000,rate:4.1,payment:966}],lastSalePrice:250000,lastSaleDate:'2019-04-20',involuntaryLiens:true,foreclosure:false,salePropensity:''})")
+           assert 'open loans 1, est. owed $180,000' in text and 'equity $120,000 (40%)' in text and 'has liens or judgments' in text, text
+           assert page.evaluate("psEquity({data:{equityPercent:40,equity:120000}}).real")
            first=page.evaluate("localStorage.setItem(psSavedKey, JSON.stringify([{name:'T',criteria:{state:'FL'}}])); psResults=[{id:'a',score:1}]; psMarkNew('T')")
            assert 'Next time' in first, first
            second=page.evaluate("psResults=[{id:'a',score:5},{id:'b',score:0}]; psMarkNew('T')")

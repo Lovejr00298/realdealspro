@@ -120,6 +120,7 @@ function psOwnedMatch(choice, saleYear) {
 // Estimated equity: assume an 80% 30-year loan at the average rate of the purchase year, amortized to today.
 // Cash buyers, refinances and second mortgages are unknown, so this is a rough guide until a paid mortgage data source is connected.
 function psEquity(p) {
+  if (p.data?.equityPercent != null) return {pct: Math.round(p.data.equityPercent), amount: p.data.equity ?? 0, years: p.saleYear ? new Date().getFullYear() - p.saleYear : 0, real: true};
   if (!p.value || !p.saleYear) return null;
   const now = new Date();
   const months = (now.getFullYear() - p.saleYear) * 12 + now.getMonth();
@@ -484,8 +485,39 @@ function psCard(p, index) {
   <div class="small">${escapeHtml(facts.join(' · '))}</div>
   <div class="small">Owner: ${escapeHtml(p.owner)}${p.mail ? ' · Mailing: ' + escapeHtml(p.mail) : ''}</div>
   <div>${flags}</div>
-  <div class="flex" style="margin-top:6px"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<a class="small" href="${escapeHtml(p.source)}" target="_blank" rel="noopener" style="align-self:center">Official record</a></div>
-  <div id="psComps${index}"></div></article>`;
+  <div class="flex" style="margin-top:6px"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<button type="button" onclick="psPropertyData(${index})">Mortgage &amp; equity (paid)</button><a class="small" href="${escapeHtml(p.source)}" target="_blank" rel="noopener" style="align-self:center">Official record</a></div>
+  <div id="psComps${index}"></div><div class="small" id="psData${index}">${p.data ? escapeHtml(psDataText(p.data)) : ''}</div></article>`;
+}
+
+function psDataText(d) {
+  if (!d) return 'BatchData has no record for this address.';
+  const money = v => (v == null ? '?' : fmt(v));
+  const loans = d.loans.map(l => [l.lender || 'Lender unknown', l.type, l.recorded && 'recorded ' + l.recorded, l.balance != null && 'est. balance ' + fmt(l.balance), l.rate != null && l.rate + '%', l.payment != null && fmt(l.payment) + '/mo'].filter(Boolean).join(', '));
+  return ['BatchData: value ' + money(d.value) + (d.low && d.high ? ' (' + fmt(d.low) + '–' + fmt(d.high) + ')' : ''),
+    'open loans ' + (d.openLoans ?? 0) + (d.openBalance ? ', est. owed ' + fmt(d.openBalance) : ''),
+    'equity ' + money(d.equity) + (d.equityPercent != null ? ' (' + d.equityPercent + '%)' : ''),
+    d.lastSalePrice ? 'last sale ' + fmt(d.lastSalePrice) + (d.lastSaleDate ? ' on ' + d.lastSaleDate : '') : '',
+    d.involuntaryLiens ? 'has liens or judgments' : '', d.foreclosure ? 'foreclosure record on file' : '',
+    d.salePropensity ? 'likely to sell: ' + d.salePropensity : '', ...loans].filter(Boolean).join(' · ');
+}
+
+async function psPropertyData(index) {
+  const p = psResults[index];
+  const out = document.getElementById('psData' + index);
+  if (!p || !out) return;
+  try {
+    if (typeof cloudSession === 'undefined' || !cloudSession) throw Error('Sign in under Settings first.');
+    if (!p.city || /^Parcel /.test(p.address)) throw Error('This record has no street address and city to look up.');
+    if (!confirm('Get mortgage, lien and equity data for ' + p.address + '? This is a paid BatchData lookup. Repeat lookups of the same address are free.')) return;
+    out.textContent = 'Looking up…';
+    await cloudRefresh();
+    const response = await fetch(CLOUD_URL + '/functions/v1/property-data', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({street: p.address, city: p.city, state: p.state, ...(/^\d{5}/.test(p.zip || '') ? {zip: String(p.zip).slice(0, 5)} : {})})});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || 'Lookup failed.');
+    p.data = data.summary;
+    out.textContent = psDataText(p.data);
+  } catch (error) { out.textContent = error.message; }
 }
 
 function psRender() {
