@@ -346,9 +346,62 @@ async function orBillingShown(note) {
     const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
     const date = d => d ? new Date(d).toLocaleDateString() : '';
     out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
+      : row.plan === 'comp' ? 'Free access from the app owner: 50 owner lookups and 10 mortgage lookups a month, plus email alerts.'
       : 'Plan: ' + (row.plan || 'RealDealsPro') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
         + (row.status === 'trialing' && row.trial_end ? ', trial ends ' + date(row.trial_end) : '')
         + (row.current_period_end ? (row.cancel_at_period_end ? ' · ends ' : ' · renews ') + date(row.current_period_end) : ''));
+  } catch (error) { out.textContent = error.message; }
+}
+
+async function orAdminCall(body) {
+  await cloudRefresh();
+  const response = await fetch(CLOUD_URL + '/functions/v1/admin-users', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
+    body: JSON.stringify(body)});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(data.error || 'User management is not available right now.');
+  return data;
+}
+
+async function orAdminProbe() {
+  const box = document.getElementById('adminBox');
+  if (!box || !cloudSession || box.dataset.probed === cloudSession.user.id) return;
+  box.dataset.probed = cloudSession.user.id;
+  try { orAdminRender((await orAdminCall({action: 'list'})).users); box.classList.remove('hidden'); } catch { box.classList.add('hidden'); }
+}
+
+async function orAdminList() {
+  try { orAdminRender((await orAdminCall({action: 'list'})).users); } catch (error) { document.getElementById('adminStatus').textContent = error.message; }
+}
+
+function orAdminRender(users) {
+  const el = document.getElementById('adminUsers');
+  const table = document.createElement('table');
+  table.innerHTML = '<thead><tr><th>Email</th><th>Joined</th><th>Access</th><th>Lookups this month</th><th></th></tr></thead>';
+  const tbody = table.createTBody();
+  for (const u of users) {
+    const tr = tbody.insertRow();
+    const access = u.owner ? 'Owner (unlimited)' : u.plan === 'comp' ? 'Free access' : (OR_BILLING_LABEL[u.status] || 'No plan');
+    [u.email + (u.confirmed ? '' : ' (email not confirmed)'), u.joined ? new Date(u.joined).toLocaleDateString() : '', access, u.skip + ' owner · ' + u.property + ' mortgage']
+      .forEach(text => { tr.insertCell().textContent = text; });
+    const cell = tr.insertCell();
+    if (!u.owner && (u.plan === 'comp' || !['active', 'trialing', 'past_due'].includes(u.status))) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'btn ghost';
+      button.textContent = u.plan === 'comp' ? 'Remove free access' : 'Give free access';
+      button.onclick = () => orAdmin(u.plan === 'comp' ? 'revoke' : 'grant', u.email);
+      cell.append(button);
+    }
+  }
+  el.replaceChildren(users.length ? table : document.createTextNode('No accounts yet.'));
+}
+
+async function orAdmin(action, email) {
+  const out = document.getElementById('adminStatus');
+  if (action === 'revoke' && !confirm('Remove free access for ' + email + '?')) return;
+  try {
+    out.textContent = 'Saving…';
+    out.textContent = (await orAdminCall({action, email})).message;
+    await orAdminList();
   } catch (error) { out.textContent = error.message; }
 }
 

@@ -147,3 +147,6 @@ jobs:
           cd ../stripe-webhook
           deno check index.ts
           deno test --allow-env index_test.ts
+          cd ../admin-users
+          deno check index.ts
+          deno test --allow-env index_test.ts
