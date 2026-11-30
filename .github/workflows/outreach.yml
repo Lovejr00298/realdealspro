@@ -128,6 +128,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: |
+          (cd supabase/functions/_shared && deno check access.ts && deno test --allow-env access_test.ts)
           cd supabase/functions/outreach-send
           deno check index.ts
           deno test --allow-env index_test.ts

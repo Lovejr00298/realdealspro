@@ -1,5 +1,6 @@
 // Looks up owner phone numbers and emails through BatchData. The provider key lives only in Supabase secrets.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { lookupAccess } from '../_shared/access.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const cors = {
@@ -72,8 +73,8 @@ if (import.meta.main) Deno.serve(async req => {
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   const { data: { user } } = await db.auth.getUser();
   if (!user) return reply(401, { error: 'Sign in to look up owners.' });
-  const allowed = env('OUTREACH_ALLOWED_EMAILS').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  if (!allowed.includes(String(user.email).toLowerCase())) return reply(403, { error: 'This account is not allowed to run owner lookups.' });
+  const denied = await lookupAccess(db, user, 'skip');
+  if (denied) return reply(403, { error: denied });
   if (!env('BATCHDATA_API_KEY')) return reply(503, { error: "Phone and email lookup isn't connected yet. Add your BatchData API key in Supabase secrets as BATCHDATA_API_KEY." });
 
   let p: Lookup;
