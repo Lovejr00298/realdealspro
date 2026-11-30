@@ -134,3 +134,6 @@ jobs:
           cd ../skip-trace
           deno check index.ts
           deno test --allow-env index_test.ts
+          cd ../property-data
+          deno check index.ts
+          deno test --allow-env index_test.ts
