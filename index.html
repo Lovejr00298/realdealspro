@@ -1532,7 +1532,7 @@ async function skipTraceOwner(button){
  try{
   if(!cloudSession)throw Error('Sign in under Settings first.');
   if(parts.length<4)throw Error('Enter the full address: street, city, state and ZIP, for example 123 Main St, Ocala, FL 34470.');
-  if(!confirm('Look up phone and email for '+button.dataset.owner+'? BatchData charges about $0.07 per lookup. You can see your spending in your BatchData account.'))return;
+  if(!confirm('Look up phone and email for '+button.dataset.owner+'? This uses 1 paid lookup: one of your plan\'s monthly lookups, or about $0.07 on the BatchData account of the app owner.'))return;
   button.disabled=true;
   out.textContent='Looking up…';
   await cloudRefresh();
