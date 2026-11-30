@@ -10,7 +10,7 @@ Deno.test('checkout uses trial only for new customers and carries user metadata'
   const fresh = checkoutParams(p, 'monthly', { id: 'u1', email: 'a@b.co' }, null, 7);
   assertEquals(fresh.customer_email, 'a@b.co');
   assertEquals(fresh.subscription_data, { metadata: { user_id: 'u1', plan: 'monthly' }, trial_period_days: 7 });
-  assertEquals(fresh.line_items[0].price_data.unit_amount, 4900);
+  assertEquals(fresh.line_items[0].price_data.unit_amount, 6900);
   const back = checkoutParams(p, 'monthly', { id: 'u1' }, 'cus_1', 0);
   assertEquals(back.customer, 'cus_1');
   assertEquals('trial_period_days' in back.subscription_data, false);

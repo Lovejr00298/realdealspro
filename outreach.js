@@ -346,11 +346,90 @@ async function orBillingShown(note) {
     const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
     const date = d => d ? new Date(d).toLocaleDateString() : '';
     out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
+      : row.plan === 'partner' ? 'Partner plan: free access, sharing a percentage of the fees you collect. See Partner plan below.'
       : row.plan === 'comp' ? 'Free access from the app owner: 50 owner lookups and 10 mortgage lookups a month, plus email alerts.'
       : 'Plan: ' + (row.plan || 'RealDealsPro') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
         + (row.status === 'trialing' && row.trial_end ? ', trial ends ' + date(row.trial_end) : '')
         + (row.current_period_end ? (row.cancel_at_period_end ? ' · ends ' : ' · renews ') + date(row.current_period_end) : ''));
   } catch (error) { out.textContent = error.message; }
+}
+
+const OR_PARTNER_VERSION = '2026-12-01';
+const OR_PARTNER_TEXT = `RealDealsPro Partner Agreement (version ${OR_PARTNER_VERSION})
+DRAFT: to be reviewed by an attorney before relying on it.
+
+1. Access. RealDealsPro ("Company") gives you ("Partner") free access to the RealDealsPro app on the partner plan, including a monthly allowance of paid lookups, for as long as this agreement is in effect.
+
+2. Partner share. For every surplus-funds, excess-proceeds or overage case that Partner first found, researched, tracked or worked using the app, Partner will pay Company the stated percentage (currently ${'{SHARE}'}%) of all fees, commissions or other compensation Partner or anyone acting with Partner receives for that case.
+
+3. Reporting. Partner will mark each case Paid in the app and enter the fee received within 7 days of receiving it. Company invoices the partner share and Partner will pay each invoice within 14 days.
+
+4. Records and audit. Partner will keep records of fees received on cases worked through the app and provide them on Company's reasonable request. Company may compare case status in the app with public county records.
+
+5. Term. Either party may end this agreement at any time. The partner share stays owed for any case Partner worked in the app before the agreement ended, including fees received afterwards.
+
+6. Compliance. Partner is solely responsible for complying with all laws that apply to Partner's surplus-funds work, including fee limits, required contract terms, licensing and filing rules in each state. Company does not provide legal advice. Templates in the app are drafts that require review by Partner's own attorney.
+
+7. No guarantee. The app and its data are provided as is. County amounts and contact data may be incomplete or wrong and must be verified with the official source.
+
+8. Electronic signature. Typing your name and clicking Accept is your electronic signature. Company records your name, the date, your IP address and the agreement version.`;
+
+async function orPartnerCall(body) {
+  await cloudRefresh();
+  const response = await fetch(CLOUD_URL + '/functions/v1/partner', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
+    body: JSON.stringify(body)});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(data.error || 'The partner plan is not available right now.');
+  return data;
+}
+
+async function orPartnerShown() {
+  const out = document.getElementById('partnerStatus'), sign = document.getElementById('partnerSign'), list = document.getElementById('partnerFees');
+  document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', '20');
+  list.replaceChildren();
+  if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then come back to sign the partner agreement.'; return; }
+  try {
+    const data = await orPartnerCall({action: 'status'});
+    document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', data.share);
+    const active = data.plan === 'partner' && data.status === 'active';
+    sign.classList.toggle('hidden', active);
+    out.textContent = active
+      ? `You're a partner. Signed by ${data.agreement?.full_name || 'you'} on ${data.agreement ? new Date(data.agreement.accepted_at).toLocaleDateString() : ''}. Partner share: ${data.share}% of each fee you collect.`
+      : `Free access, and you share ${data.share}% of each surplus fee you collect. Read the agreement below.`;
+    if (data.fees.length) {
+      const table = document.createElement('table');
+      table.innerHTML = '<thead><tr><th>Case</th><th>Fee collected</th><th>Partner share</th><th>Status</th></tr></thead>';
+      const body = table.createTBody();
+      for (const f of data.fees) {
+        const tr = body.insertRow();
+        [f.case_key, '$' + Number(f.fee_collected).toFixed(2), '$' + Number(f.amount_due).toFixed(2), f.status].forEach(t => { tr.insertCell().textContent = t; });
+      }
+      list.append(table);
+    }
+  } catch (error) { out.textContent = error.message; }
+}
+
+async function orPartnerAccept() {
+  const out = document.getElementById('partnerStatus');
+  try {
+    if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
+    const data = await orPartnerCall({action: 'accept', version: OR_PARTNER_VERSION, agree: document.getElementById('partnerAgree').checked, full_name: document.getElementById('partnerName').value});
+    out.textContent = data.message;
+    await orPartnerShown();
+  } catch (error) { out.textContent = error.message; }
+}
+
+async function orPartnerPaid(record) {
+  if (!cloudSession) return;
+  try {
+    const status = await orPartnerCall({action: 'status'});
+    if (status.plan !== 'partner') return;
+    const guess = Math.round(Math.max(0, record.sale - record.debt) * (typeof claimFeePct === 'function' ? claimFeePct() : 10) / 100);
+    const answer = prompt(`Partner plan: what fee did you collect on case ${record.caseNo}? (${status.share}% of it is the partner share.)`, String(guess));
+    if (answer === null) { alert('Not recorded yet. Set the case to Paid again when you know the fee. The agreement requires reporting within 7 days.'); return; }
+    const data = await orPartnerCall({action: 'report', county: record.c, case_no: record.caseNo, owner: record.owner, fee_collected: Number(String(answer).replace(/[$,]/g, ''))});
+    alert(data.message);
+  } catch (error) { alert(error.message); }
 }
 
 async function orAdminCall(body) {
@@ -376,15 +455,15 @@ async function orAdminList() {
 function orAdminRender(users) {
   const el = document.getElementById('adminUsers');
   const table = document.createElement('table');
-  table.innerHTML = '<thead><tr><th>Email</th><th>Joined</th><th>Access</th><th>Lookups this month</th><th></th></tr></thead>';
+  table.innerHTML = '<thead><tr><th>Email</th><th>Joined</th><th>Access</th><th>Lookups this month</th><th>Partner share</th><th></th></tr></thead>';
   const tbody = table.createTBody();
   for (const u of users) {
     const tr = tbody.insertRow();
-    const access = u.owner ? 'Owner (unlimited)' : u.plan === 'comp' ? 'Free access' : (OR_BILLING_LABEL[u.status] || 'No plan');
-    [u.email + (u.confirmed ? '' : ' (email not confirmed)'), u.joined ? new Date(u.joined).toLocaleDateString() : '', access, u.skip + ' owner · ' + u.property + ' mortgage']
+    const access = u.owner ? 'Owner (unlimited)' : u.plan === 'comp' ? 'Free access' : u.plan === 'partner' ? 'Partner' : (OR_BILLING_LABEL[u.status] || 'No plan');
+    [u.email + (u.confirmed ? '' : ' (email not confirmed)'), u.joined ? new Date(u.joined).toLocaleDateString() : '', access, u.skip + ' owner · ' + u.property + ' mortgage', u.plan === 'partner' ? '$' + (u.partner_due || 0).toFixed(2) + ' due · $' + (u.partner_paid || 0).toFixed(2) + ' paid' + (u.flags?.length ? ' · ⚠ ' + u.flags.length + ' case(s) left the county list without being marked Paid: ' + u.flags.map(f => f.county + ' ' + f.caseNo).join(', ') : '') : '']
       .forEach(text => { tr.insertCell().textContent = text; });
     const cell = tr.insertCell();
-    if (!u.owner && (u.plan === 'comp' || !['active', 'trialing', 'past_due'].includes(u.status))) {
+    if (!u.owner && u.plan !== 'partner' && (u.plan === 'comp' || !['active', 'trialing', 'past_due'].includes(u.status))) {
       const button = document.createElement('button');
       button.type = 'button'; button.className = 'btn ghost';
       button.textContent = u.plan === 'comp' ? 'Remove free access' : 'Give free access';
@@ -421,6 +500,9 @@ async function orBilling(action, plan) {
 
 if (typeof window !== 'undefined') {
   const q = new URLSearchParams(location.search);
+  if (q.has('partner')) {
+    setTimeout(() => { go('settings'); const box = document.getElementById('partnerBox'); box.open = true; box.scrollIntoView(); history.replaceState(null, '', location.pathname); }, 800);
+  }
   if (q.has('billing') || q.has('subscribe')) {
     setTimeout(() => {
       go('settings');

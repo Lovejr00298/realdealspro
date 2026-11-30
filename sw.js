@@ -1,5 +1,5 @@
-const CACHE = 'realdealspro-v34';
-const SHELL = ['/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/property-search.js?v=34', '/deal-desk.js?v=34', '/outreach.js?v=34', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'realdealspro-v35';
+const SHELL = ['/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/property-search.js?v=35', '/deal-desk.js?v=35', '/outreach.js?v=35', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

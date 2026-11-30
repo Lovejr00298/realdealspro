@@ -13,8 +13,8 @@ const reply = (status: number, body: unknown) =>
 
 export type Plan = { name: string; cents: number; interval: 'month' | 'year' };
 export const plans = (): Record<string, Plan> => ({
-  monthly: { name: 'RealDealsPro Monthly', cents: Number(env('PLAN_MONTHLY_CENTS')) || 4900, interval: 'month' },
-  yearly: { name: 'RealDealsPro Yearly', cents: Number(env('PLAN_YEARLY_CENTS')) || 47000, interval: 'year' },
+  monthly: { name: 'RealDealsPro Monthly', cents: Number(env('PLAN_MONTHLY_CENTS')) || 6900, interval: 'month' },
+  yearly: { name: 'RealDealsPro Yearly', cents: Number(env('PLAN_YEARLY_CENTS')) || 69000, interval: 'year' },
 });
 export const trialDays = () => Math.max(0, Number(env('TRIAL_DAYS') || 7));
 
@@ -42,7 +42,7 @@ export function checkoutParams(plan: Plan, planKey: string, user: { id: string; 
   };
 }
 
-async function stripe(path: string, body: Record<string, unknown>) {
+export async function stripe(path: string, body: Record<string, unknown>) {
   const r = await fetch('https://api.stripe.com/v1/' + path, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env('STRIPE_SECRET_KEY'), 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -72,7 +72,7 @@ if (import.meta.main) Deno.serve(async req => {
     }
     const plan = plans()[body.plan ?? 'monthly'];
     if (!plan) return reply(400, { error: 'Unknown plan.' });
-    if (['active', 'trialing', 'past_due'].includes(sub?.status ?? '') && sub?.plan !== 'comp') return reply(409, { error: 'You already have a subscription. Use Manage billing.' });
+    if (['active', 'trialing', 'past_due'].includes(sub?.status ?? '') && !['comp', 'partner'].includes(sub?.plan ?? '')) return reply(409, { error: 'You already have a subscription. Use Manage billing.' });
     const s = await stripe('checkout/sessions', checkoutParams(plan, body.plan ?? 'monthly', user, sub?.stripe_customer_id ?? null, sub?.stripe_customer_id ? 0 : trialDays()));
     return reply(200, { url: s.url });
   } catch (e) {

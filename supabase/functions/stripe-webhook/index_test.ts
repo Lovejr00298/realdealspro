@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { rowFromSubscription, verify } from './index.ts';
+import { partnerFeeId, rowFromSubscription, verify } from './index.ts';
 
 async function sign(payload: string, secret: string, t: number) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -22,4 +22,10 @@ Deno.test('rowFromSubscription maps status, dates and user', () => {
   assertEquals(row?.trial_end, '2027-01-15T08:00:00.000Z');
   assertEquals(row?.current_period_end, '2027-01-15T08:00:00.000Z');
   assertEquals(rowFromSubscription({ id: 'sub_2', metadata: {} }), null);
+});
+
+Deno.test('partnerFeeId reads paid partner-share invoices only', () => {
+  assertEquals(partnerFeeId({ type: 'invoice.paid', data: { object: { id: 'in_1', metadata: { partner_fee_id: '7' } } } }), 7);
+  assertEquals(partnerFeeId({ type: 'invoice.created', data: { object: { metadata: { partner_fee_id: '7' } } } }), null);
+  assertEquals(partnerFeeId({ type: 'invoice.paid', data: { object: { metadata: {} } } }), null);
 });
