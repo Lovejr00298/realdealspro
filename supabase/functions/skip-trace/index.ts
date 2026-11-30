@@ -50,6 +50,11 @@ export function extractContacts(data: unknown) {
   return { names: [...names].slice(0, 5), phones: [...phones.values()].slice(0, 10), emails: [...emails].slice(0, 10) };
 }
 
+export function batchError(data: any): string | null {
+  const code = Number(data?.status?.code ?? 200);
+  return code >= 400 ? 'BatchData rejected the lookup: ' + (data?.status?.text ?? data?.status?.message ?? code) : null;
+}
+
 if (import.meta.main) Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return reply(405, { error: 'POST only.' });
@@ -78,7 +83,9 @@ if (import.meta.main) Deno.serve(async req => {
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) return reply(502, { error: 'BatchData rejected the lookup: ' + (data?.status?.message ?? r.status) });
-  const result = extractContacts(data);
+  const failed = batchError(data);
+  if (failed) return reply(502, { error: failed });
+  const result = { ...extractContacts(data), matched: data?.results?.meta?.results?.matchCount ?? null };
   await db.from('skip_trace_lookups').insert({ query_key: key, result });
   return reply(200, result);
 });
