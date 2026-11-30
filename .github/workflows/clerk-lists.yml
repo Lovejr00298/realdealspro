@@ -45,7 +45,7 @@ jobs:
            def parcels(route):
                match = 'LIKE' in route.request.url
                attrs = {'PARCEL_ID': 'OTHER-1' if match else '21-25-17-0110-19700-0070', 'CO_NO': 61, 'OWN_NAME': 'DOE JOHN' if match else 'SNF FUND LLC',
-                        'OWN_ADDR1': '1 MAIN ST' if match else 'PO BOX 46189', 'OWN_CITY': 'TAMPA', 'OWN_STATE': 'FL', 'OWN_ZIPCD': 33602, 'PHY_ADDR1': '5 OAK AVE', 'PHY_CITY': 'DADE CITY'}
+                        'OWN_ADDR1': '1 MAIN ST' if match else 'PO BOX 46189', 'OWN_CITY': 'TAMPA', 'OWN_STATE': 'FL', 'OWN_ZIPCD': 33602, 'PHY_ADDR1': '5 OAK AVE', 'PHY_CITY': 'DADE CITY', 'PHY_ZIPCD': 33525}
                route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*'}, content_type='application/json', body=json.dumps({'features': [{'attributes': attrs}]}))
            page.route('https://services9.arcgis.com/**', parcels)
            page.goto('http://localhost:8754')
@@ -93,10 +93,11 @@ jobs:
            expect(page.locator('#discoveryResults')).to_contain_text('Owner-name match: DOE JOHN')
            expect(page.locator('#discoveryResults')).to_contain_text('skip-tracing lookup')
            page.route('https://jfmedjpcvbwmkytdjbmm.supabase.co/functions/v1/skip-trace', lambda r: r.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*'}, content_type='application/json',
-               body=json.dumps({'phones': [{'number': '8135550101', 'type': 'Mobile', 'dnc': True}], 'emails': ['doe@example.com']})))
+               body=json.dumps({'names': ['JOHN DOE'], 'phones': [{'number': '8135550101', 'type': 'Mobile', 'dnc': True}], 'emails': ['doe@example.com']})))
            page.once('dialog', lambda d: d.accept())
            page.locator('#discoveryResults').get_by_role('button', name='Get phone and email').click()
-           expect(page.locator('#discoveryResults')).to_contain_text('(813) 555-0101 Mobile (Do Not Call) · doe@example.com')
+           expect(page.locator('#discoveryResults')).to_contain_text('Records for JOHN DOE: (813) 555-0101 Mobile (Do Not Call) · doe@example.com')
+           expect(page.locator('#discoveryResults').get_by_role('button', name='Look up former owner at this address')).to_be_visible()
            page.locator('#discoveryResults').get_by_role('button', name='Add to my cases').click()
            expect(page.locator('#discoveryResults').get_by_role('button', name='In my cases')).to_be_disabled()
            expect(page.locator('#surplusList')).to_contain_text('2023-0045')

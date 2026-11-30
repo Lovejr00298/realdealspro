@@ -26,6 +26,7 @@ export const lookupKey = (p: Lookup) =>
 export function extractContacts(data: unknown) {
   const phones = new Map<string, Phone>();
   const emails = new Set<string>();
+  const names = new Set<string>();
   const walk = (value: unknown, depth: number) => {
     if (depth > 8 || value === null || typeof value !== 'object') return;
     if (Array.isArray(value)) return value.forEach(item => walk(item, depth + 1));
@@ -34,6 +35,11 @@ export function extractContacts(data: unknown) {
       const number = String(p?.number ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
       if (number.length === 10 && !phones.has(number)) phones.set(number, { number, type: String(p.type ?? ''), dnc: Boolean(p.dnc) });
     }
+    const name = o.name as Record<string, unknown> | undefined;
+    if (name && typeof name === 'object' && !Array.isArray(name)) {
+      const full = String(name.full ?? [name.first, name.middle, name.last].filter(Boolean).join(' ')).trim().toUpperCase();
+      if (full) names.add(full);
+    }
     if (Array.isArray(o.emails)) for (const e of o.emails as unknown[]) {
       const email = String(typeof e === 'string' ? e : (e as Record<string, unknown>)?.email ?? '').trim().toLowerCase();
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) emails.add(email);
@@ -41,7 +47,7 @@ export function extractContacts(data: unknown) {
     for (const [key, item] of Object.entries(o)) if (key !== 'phoneNumbers' && key !== 'emails') walk(item, depth + 1);
   };
   walk(data, 0);
-  return { phones: [...phones.values()].slice(0, 10), emails: [...emails].slice(0, 10) };
+  return { names: [...names].slice(0, 5), phones: [...phones.values()].slice(0, 10), emails: [...emails].slice(0, 10) };
 }
 
 if (import.meta.main) Deno.serve(async req => {

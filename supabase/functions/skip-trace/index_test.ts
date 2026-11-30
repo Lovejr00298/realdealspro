@@ -2,9 +2,10 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { extractContacts, lookupKey, validateLookup } from './index.ts';
 
 Deno.test('extracts unique phones and emails from nested results', () => {
-  const data = { results: { persons: [{ phoneNumbers: [{ number: '(813) 555-0101', type: 'Mobile', dnc: true }, { number: '18135550101' }, { number: '555' }],
+  const data = { results: { persons: [{ name: { first: 'Ellen', last: 'Walker' }, phoneNumbers: [{ number: '(813) 555-0101', type: 'Mobile', dnc: true }, { number: '18135550101' }, { number: '555' }],
     emails: [{ email: 'Owner@Example.com' }, 'bad'] }, { phoneNumbers: [{ number: '7275550199', type: 'Land Line' }], emails: ['two@example.com'] }] } };
   assertEquals(extractContacts(data), {
+    names: ['ELLEN WALKER'],
     phones: [{ number: '8135550101', type: 'Mobile', dnc: true }, { number: '7275550199', type: 'Land Line', dnc: false }],
     emails: ['owner@example.com', 'two@example.com'],
   });
