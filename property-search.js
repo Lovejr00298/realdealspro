@@ -39,6 +39,7 @@ const PS_RATES = {1990: 10.1, 1991: 9.3, 1992: 8.4, 1993: 7.3, 1994: 8.4, 1995: 
   2003: 5.8, 2004: 5.8, 2005: 5.9, 2006: 6.4, 2007: 6.3, 2008: 6.0, 2009: 5.0, 2010: 4.7, 2011: 4.5, 2012: 3.7, 2013: 4.0, 2014: 4.2, 2015: 3.9, 2016: 3.7,
   2017: 4.0, 2018: 4.5, 2019: 3.9, 2020: 3.1, 2021: 3.0, 2022: 5.3, 2023: 6.8, 2024: 6.7, 2025: 6.6};
 let psResults = [];
+let psActiveSaved = null;
 let psMap = null;
 let psMarkers = null;
 let psLeafletLoading = null;
@@ -434,6 +435,8 @@ async function psFetch(url, attempts = 2) {
 
 async function psSearch(event) {
   event?.preventDefault();
+  const savedName = event ? null : psActiveSaved;
+  psActiveSaved = null;
   const status = document.getElementById('psStatus');
   const button = document.querySelector('#psForm button[type=submit]');
   if (button.disabled) return;
@@ -459,10 +462,11 @@ async function psSearch(event) {
       .filter(p => !c.onList || p.lists.length)
       .map(p => ({...p, score: psScore(p)}))
       .sort((a, b) => b.score - a.score);
+    const newNote = savedName ? psMarkNew(savedName) : '';
     psRender();
-    status.textContent = psResults.length
+    status.textContent = (psResults.length
       ? 'Found ' + psResults.length + ' properties' + (found.truncated ? ' (first ' + PS_MAX_RESULTS + ' shown — add filters to narrow).' : '.') + ' Ranked by opportunity signals.'
-      : 'No matching properties found.';
+      : 'No matching properties found.') + newNote;
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -476,7 +480,7 @@ function psCard(p, index) {
     p.yearBuilt ? 'Built ' + p.yearBuilt : '', p.lastSale ? 'Last sale ' + p.lastSale + (p.lastSalePrice ? ' for ' + fmt(p.lastSalePrice) : '') : ''].filter(Boolean);
   const equity = psEquity(p);
   if (equity) facts.push('Est. equity ' + fmt(equity.amount) + ' (' + equity.pct + '%, owned ' + equity.years + ' yrs)');
-  return `<article class="lead" id="psCard${index}"><strong>${escapeHtml(p.address)}</strong> <span class="pill ${p.score >= 40 ? 'hot' : p.score >= 20 ? 'warm' : 'cold'}">Opportunity ${p.score}/100</span>
+  return `<article class="lead" id="psCard${index}"><strong>${escapeHtml(p.address)}</strong> ${p.isNew ? '<span class="pill hot">New</span> ' : ''}<span class="pill ${p.score >= 40 ? 'hot' : p.score >= 20 ? 'warm' : 'cold'}">Opportunity ${p.score}/100</span>
   <div class="small">${escapeHtml(facts.join(' · '))}</div>
   <div class="small">Owner: ${escapeHtml(p.owner)}${p.mail ? ' · Mailing: ' + escapeHtml(p.mail) : ''}</div>
   <div>${flags}</div>
@@ -665,12 +669,26 @@ function psRunSaved(index) {
   psCounties();
   const criteria = {...saved.criteria};
   if (criteria.longTerm && !criteria.ownedYears) criteria.ownedYears = '15';
+  psActiveSaved = saved.name;
   for (const [key, value] of Object.entries(criteria)) {
     const field = form.elements[key];
     if (!field || key === 'state') continue;
     if (field.type === 'checkbox') field.checked = Boolean(value); else field.value = value ?? '';
   }
   psSearch();
+}
+
+function psMarkNew(name) {
+  const list = psSavedSearches();
+  const saved = list.find(s => s.name === name);
+  if (!saved) return '';
+  const seen = Array.isArray(saved.seen) ? new Set(saved.seen) : null;
+  if (seen) psResults = psResults.map(p => ({...p, isNew: !seen.has(p.id)})).sort((a, b) => b.isNew - a.isNew || b.score - a.score);
+  saved.seen = [...new Set([...(saved.seen || []), ...psResults.map(p => p.id)])].slice(-3000);
+  saved.lastRun = new Date().toISOString();
+  localStorage.setItem(psSavedKey, JSON.stringify(list));
+  psRenderSaved();
+  return seen ? ' ' + psResults.filter(p => p.isNew).length + ' new since you last ran this search.' : ' Next time you run this search, new properties will be marked New.';
 }
 
 function psDeleteSaved(index) {
@@ -683,7 +701,7 @@ function psDeleteSaved(index) {
 function psRenderSaved() {
   const list = psSavedSearches();
   document.getElementById('psSaved').innerHTML = list.length ? list.map((s, i) =>
-    `<div class="flex" style="margin:4px 0"><button type="button" onclick="psRunSaved(${i})">${escapeHtml(s.name)}</button><button type="button" style="flex:0 0 auto" aria-label="Delete saved search ${escapeHtml(s.name)}" onclick="psDeleteSaved(${i})">✕</button></div>`).join('')
+    `<div class="flex" style="margin:4px 0"><button type="button" onclick="psRunSaved(${i})">${escapeHtml(s.name)}${s.lastRun ? ' · last run ' + escapeHtml(new Date(s.lastRun).toLocaleDateString('en-US')) : ''}</button><button type="button" style="flex:0 0 auto" aria-label="Delete saved search ${escapeHtml(s.name)}" onclick="psDeleteSaved(${i})">✕</button></div>`).join('')
     : '<p class="small">No saved searches yet.</p>';
 }
 

@@ -57,6 +57,12 @@ jobs:
             expect(page.locator('#view-'+tab)).to_be_visible()
            assert page.evaluate("scoreOf({equity:59,fore:true})")==25
            assert page.evaluate("scoreOf({equity:null})")==0
+           first=page.evaluate("localStorage.setItem(psSavedKey, JSON.stringify([{name:'T',criteria:{state:'FL'}}])); psResults=[{id:'a',score:1}]; psMarkNew('T')")
+           assert 'Next time' in first, first
+           second=page.evaluate("psResults=[{id:'a',score:5},{id:'b',score:0}]; psMarkNew('T')")
+           assert '1 new' in second, second
+           assert page.evaluate("psResults[0].id+psResults[0].isNew+psResults[1].isNew")=='btruefalse'
+           expect(page.locator('#psSaved')).to_contain_text('last run')
            assert not errors,errors
            print('Mobile browser checks passed')
           PY
