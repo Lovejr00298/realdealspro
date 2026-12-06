@@ -1868,7 +1868,14 @@ function refreshNamedReports(){
 const CLOUD_SESSION_KEY='realdealspro_session';
 function cloudSessionFrom(x){if(!x?.access_token||!x?.refresh_token||!x?.user?.id)throw Error('Incomplete sign-in response.');try{localStorage.setItem(CLOUD_SESSION_KEY,x.refresh_token)}catch{}return {...x,expires_at:Number(x.expires_at)||Date.now()/1000+Number(x.expires_in||3600)}}
 async function cloudRequest(path,options={}){
- const response=await fetch(CLOUD_URL+path,{signal:AbortSignal.timeout(15000),...options,headers:{apikey:CLOUD_KEY,'Content-Type':'application/json',...(cloudSession?{Authorization:'Bearer '+cloudSession.access_token}:{}),...options.headers}});
+ let response;
+ for(let attempt=0;;attempt++){
+  try{response=await fetch(CLOUD_URL+path,{signal:AbortSignal.timeout(15000),...options,headers:{apikey:CLOUD_KEY,'Content-Type':'application/json',...(cloudSession?{Authorization:'Bearer '+cloudSession.access_token}:{}),...options.headers}});break}
+  catch(e){
+   if(attempt>=1){const slow=Error('Syncing with cloud…');slow.cloudSlow=true;throw slow}
+   cloudMsg('Syncing with cloud…');
+  }
+ }
  const text=await response.text();let data;try{data=text?JSON.parse(text):null}catch{throw Error('Unexpected cloud response. Local records retained.')}
  if(!response.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Cloud request failed.');return data;
 }
@@ -1926,6 +1933,8 @@ async function writeWorkspace(data){
  const snapshot=workspaceSnapshot(data);
  const rows=await cloudRequest('/rest/v1/workspaces'+(cloudVersion?'?user_id=eq.'+encodeURIComponent(user.id)+'&version=eq.'+cloudVersion:''),{method:cloudVersion?'PATCH':'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({user_id:user.id,data})});
  if(!Array.isArray(rows)||rows.length!==1||!Number.isSafeInteger(rows[0].version)||rows[0].version<1){
+  const row=await readWorkspace().catch(()=>null);
+  if(row&&workspaceSnapshot(row.data)===snapshot){markSynced(row.version,snapshot);return}
   syncPaused=true;
   throw Error('Cloud version changed or could not be verified. Device records remain. Download a backup before loading the cloud copy.');
  }
@@ -1949,7 +1958,8 @@ async function syncWorkspace(){
    if(workspaceSnapshot(workspaceData())===syncedSnapshot&&!syncPaused)applyWorkspace(row);
    else queueCloudSync();
   }catch(e){
-   if(!syncPaused)cloudMsg('Cloud sync pending. Device records retained. '+e.message);
+   if(e.cloudSlow){cloudMsg('Syncing with cloud…');clearTimeout(syncTimer);syncTimer=setTimeout(syncWorkspace,30000)}
+   else if(!syncPaused)cloudMsg('Cloud sync pending. Device records retained. '+e.message);
    else cloudMsg(e.message);
   }
  });
@@ -2027,6 +2037,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=39',{updateViaCache:'none'}).catch(()=>{});
-</script><script src="property-search.js?v=39"></script><script src="deal-desk.js?v=39"></script><script src="outreach.js?v=39"></script></body></html>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=40',{updateViaCache:'none'}).catch(()=>{});
+</script><script src="property-search.js?v=40"></script><script src="deal-desk.js?v=40"></script><script src="outreach.js?v=40"></script></body></html>
 
