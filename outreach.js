@@ -372,18 +372,20 @@ async function orBillingShown(note) {
   if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then start your free trial.'; return; }
   try {
     const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
+    const credits = await cloudRequest('/rest/v1/rpc/credit_balance', {method: 'POST', body: '{}'}).catch(() => 0);
+    if (Number(credits) > 0) note = (note ? note + ' ' : '') + Number(credits) + ' lookup credits available.';
     const date = d => d ? new Date(d).toLocaleDateString() : '';
     out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
       : row.plan === 'partner' ? 'Partner plan: free access, sharing a percentage of the fees you collect. See Partner plan below.'
       : row.plan === 'comp' ? 'Free access from the app owner: 50 owner lookups and 10 mortgage lookups a month, plus email alerts.'
-      : 'Plan: ' + (row.plan || 'RealDealsPro') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
+      : 'Plan: ' + (OR_PLAN_NAMES[String(row.plan).split('_')[0]] || row.plan || 'RealDealsPro') + (String(row.plan).endsWith('yearly') ? ' (yearly)' : '') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
         + (row.status === 'trialing' && row.trial_end ? ', trial ends ' + date(row.trial_end) : '')
         + (row.current_period_end ? (row.cancel_at_period_end ? ' · ends ' : ' · renews ') + date(row.current_period_end) : ''));
   } catch (error) { out.textContent = error.message; }
 }
 
-const OR_PARTNER_VERSION = '2026-12-01';
-const OR_PARTNER_TEXT = `RealDealsPro Partner Agreement (version ${OR_PARTNER_VERSION})
+const OR_PARTNER_VERSION = '2026-12-07';
+const OR_PARTNER_TEXT = `RealDealsPro Partner Revenue-Share & Statutory Fee-Cap Compliance Agreement (version ${OR_PARTNER_VERSION})
 DRAFT: to be reviewed by an attorney before relying on it.
 
 1. Access. RealDealsPro ("Company") gives you ("Partner") free access to the RealDealsPro app on the partner plan, including a monthly allowance of paid lookups, for as long as this agreement is in effect.
@@ -396,11 +398,13 @@ DRAFT: to be reviewed by an attorney before relying on it.
 
 5. Term. Either party may end this agreement at any time. The partner share stays owed for any case Partner worked in the app before the agreement ended, including fees received afterwards.
 
-6. Compliance. Partner is solely responsible for complying with all laws that apply to Partner's surplus-funds work, including fee limits, required contract terms, licensing and filing rules in each state. Company does not provide legal advice. Templates in the app are drafts that require review by Partner's own attorney.
+6. Statutory fee caps. Partner will never charge an owner more than the law allows, including Fla. Stat. 45.033 (12% on mortgage-foreclosure surplus), Ind. Code 6-1.1-24-7.5 (10%), Tex. Tax Code 34.04 (non-attorneys may not charge a fee), C.R.S. 38-38-111 (Colorado public-trustee surplus), RCW 63.30.790 (5% on Washington unclaimed property) and Cal. Rev. & Tax. Code 4675 (disclosure and assignment rules). The partner share is a share of Partner's lawful fee only and never increases what the owner pays.
 
-7. No guarantee. The app and its data are provided as is. County amounts and contact data may be incomplete or wrong and must be verified with the official source.
+7. Compliance. Partner is solely responsible for complying with all laws that apply to Partner's surplus-funds work, including fee limits, required contract terms, licensing and filing rules in each state. Company does not provide legal advice. Templates in the app are drafts that require review by Partner's own attorney.
 
-8. Electronic signature. Typing your name and clicking Accept is your electronic signature. Company records your name, the date, your IP address and the agreement version.`;
+8. No guarantee. The app and its data are provided as is. County amounts and contact data may be incomplete or wrong and must be verified with the official source.
+
+9. Electronic signature. Typing your full legal name and clicking E-sign is your electronic signature under the federal E-SIGN Act. Company records your name, email, UTC date and time, IP address and the agreement version before access unlocks.`;
 
 async function orPartnerCall(body) {
   await cloudRefresh();
@@ -415,14 +419,16 @@ async function orPartnerShown() {
   const out = document.getElementById('partnerStatus'), sign = document.getElementById('partnerSign'), list = document.getElementById('partnerFees');
   document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', '20');
   list.replaceChildren();
+  document.getElementById('partnerOpen').classList.remove('hidden');
   if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then come back to sign the partner agreement.'; return; }
   try {
     const data = await orPartnerCall({action: 'status'});
     document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', data.share);
     const active = data.plan === 'partner' && data.status === 'active';
     sign.classList.toggle('hidden', active);
+    document.getElementById('partnerOpen').classList.toggle('hidden', active);
     out.textContent = active
-      ? `You're a partner. Signed by ${data.agreement?.full_name || 'you'} on ${data.agreement ? new Date(data.agreement.accepted_at).toLocaleDateString() : ''}. Partner share: ${data.share}% of each fee you collect.`
+      ? `You're a partner. E-signed by ${data.agreement?.full_name || 'you'} (${data.agreement?.email || ''}) on ${data.agreement ? new Date(data.agreement.accepted_at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : ''}, version ${data.agreement?.version || ''}. Partner share: ${data.share}% of each fee you collect.`
       : `Free access, and you share ${data.share}% of each surplus fee you collect. Read the agreement below.`;
     if (data.fees.length) {
       const table = document.createElement('table');
@@ -437,13 +443,24 @@ async function orPartnerShown() {
   } catch (error) { out.textContent = error.message; }
 }
 
+function orPartnerModal() {
+  const modal = document.getElementById('partnerModal');
+  document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', '20');
+  document.getElementById('partnerModalStatus').textContent = cloudSession ? '' : 'Create an account or sign in under Settings → Storage & Connections first.';
+  if (modal.showModal) modal.showModal(); else modal.setAttribute('open', '');
+}
+
 async function orPartnerAccept() {
-  const out = document.getElementById('partnerStatus');
+  const out = document.getElementById('partnerModalStatus');
   try {
     if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
-    const data = await orPartnerCall({action: 'accept', version: OR_PARTNER_VERSION, agree: document.getElementById('partnerAgree').checked, full_name: document.getElementById('partnerName').value});
-    out.textContent = data.message;
+    if (document.getElementById('partnerName').value.trim().split(/\s+/).length < 2) throw Error('Type your full legal name, first and last.');
+    if (!document.getElementById('partnerAgree').checked) throw Error('Check the box to agree.');
+    const data = await orPartnerCall({action: 'accept', version: OR_PARTNER_VERSION, agree: true, full_name: document.getElementById('partnerName').value});
+    document.getElementById('partnerModal').close();
+    const box = document.getElementById('partnerBox'); box.open = true;
     await orPartnerShown();
+    document.getElementById('partnerStatus').textContent = data.message + ' ' + document.getElementById('partnerStatus').textContent;
   } catch (error) { out.textContent = error.message; }
 }
 
@@ -512,14 +529,19 @@ async function orAdmin(action, email) {
   } catch (error) { out.textContent = error.message; }
 }
 
+const OR_CONSENT_VERSION = '2026-12-07';
+const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Dialer Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
+
 async function orBilling(action, plan) {
   const out = document.getElementById('billingStatus');
   try {
     if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
-    out.textContent = 'Opening secure checkout…';
+    const agree = document.getElementById('checkoutAgree');
+    if (action === 'checkout' && !agree?.checked) { agree?.focus(); throw Error('Check the box agreeing to the setup fee and subscription terms first.'); }
+    out.textContent = action === 'portal' ? 'Opening billing…' : 'Opening secure checkout…';
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
-      body: JSON.stringify({action, plan})});
+      body: JSON.stringify(action === 'checkout' ? {action, plan, agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
     location.href = data.url;
@@ -529,7 +551,7 @@ async function orBilling(action, plan) {
 if (typeof window !== 'undefined') {
   const q = new URLSearchParams(location.search);
   if (q.has('partner')) {
-    setTimeout(() => { go('settings'); const box = document.getElementById('partnerBox'); box.open = true; box.scrollIntoView(); history.replaceState(null, '', location.pathname); }, 800);
+    setTimeout(() => { go('settings'); const box = document.getElementById('partnerBox'); box.open = true; box.scrollIntoView(); orPartnerModal(); history.replaceState(null, '', location.pathname); }, 800);
   }
   if (q.has('billing') || q.has('subscribe')) {
     setTimeout(() => {
@@ -542,6 +564,29 @@ if (typeof window !== 'undefined') {
   }
 }
 
+// ---- Agency team seats ----
+async function orTeam(action, email) {
+  const out = document.getElementById('teamStatus');
+  try {
+    if (!cloudSession) throw Error('Sign in under Storage & Connections first.');
+    await cloudRefresh();
+    const response = await fetch(CLOUD_URL + '/functions/v1/team', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({action, email: email ?? document.getElementById('teamEmail').value})});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || 'Team seats are not available right now.');
+    if (action !== 'list') { out.textContent = data.message; return orTeam('list'); }
+    out.textContent = data.seat_limit > 1 ? `${data.agents.length} of ${data.seat_limit - 1} agent seats used.` : 'Agent seats come with the Agency White-Label plan.';
+    const list = document.getElementById('teamList');
+    list.replaceChildren(...data.agents.map(a => {
+      const row = Object.assign(document.createElement('div'), {className: 'flex'});
+      const remove = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: 'Remove'});
+      remove.addEventListener('click', () => orTeam('remove', a.email));
+      row.append(Object.assign(document.createElement('span'), {textContent: a.email}), remove);
+      return row;
+    }));
+  } catch (error) { out.textContent = error.message; }
+}
+
 // ---- State expansion directory and votes ----
 let statesData = null;
 async function statesShown() {
@@ -551,7 +596,7 @@ async function statesShown() {
     const ref = window.usCountiesRef || await fetch('./us-counties.json').then(r => r.json());
     const headers = {apikey: CLOUD_KEY};
     const [live, counts] = await Promise.all([
-      fetch(CLOUD_URL + '/rest/v1/us_states_ref?select=code,scraper_status', {headers}).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(CLOUD_URL + '/rest/v1/us_states_ref?select=code,scraper_status,statute_note,fee_cap_pct', {headers}).then(r => r.ok ? r.json() : []).catch(() => []),
       fetch(CLOUD_URL + '/rest/v1/rpc/state_vote_counts', {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: '{}'}).then(r => r.ok ? r.json() : []).catch(() => []),
     ]);
     let mine = null, owner = false;
@@ -561,8 +606,9 @@ async function statesShown() {
       owner = (await orAdminCall({action: 'probe'}).catch(() => ({}))).owner === true;
     }
     const status = new Map(live.map(r => [r.code, r.scraper_status]));
+    const notes = new Map(live.filter(r => r.statute_note).map(r => [r.code, r.statute_note]));
     const votes = new Map(counts.map(r => [r.state_code, Number(r.votes)]));
-    statesData = {states: ref.states.map(s => ({...s, status: status.get(s.code) || s.status, votes: votes.get(s.code) || 0, counties: (ref.counties[s.code] || []).length})), mine: mine?.state_code || null, owner};
+    statesData = {states: ref.states.map(s => ({...s, status: status.get(s.code) || s.status, note: notes.get(s.code) || s.note || '', votes: votes.get(s.code) || 0, counties: (ref.counties[s.code] || []).length})), mine: mine?.state_code || null, owner};
     out.textContent = (cloudSession ? (statesData.mine ? 'Your vote: ' + ref.states.find(s => s.code === statesData.mine)?.name + '. ' : 'You have not voted yet. ') : 'Sign in under Settings to vote. ')
       + statesData.states.reduce((n, s) => n + s.counties, 0).toLocaleString() + ' counties in ' + (statesData.states.length - 1) + ' states and DC.';
     statesRender();
@@ -572,8 +618,8 @@ function statesRender() {
   const box = document.getElementById('statesBoard');
   if (!statesData || !box) return;
   const q = (document.getElementById('statesSearch').value || '').trim().toLowerCase();
-  const label = {ACTIVE: 'Active', COMING_SOON: 'Coming soon', ATTORNEY_ONLY: 'Attorney only'};
-  const cls = {ACTIVE: 'surplus', COMING_SOON: 'cold', ATTORNEY_ONLY: 'urgent'};
+  const label = {ACTIVE: 'Active', COMING_SOON: 'Coming soon', ATTORNEY_ONLY: 'Attorney only', RESTRICTED: 'Restricted'};
+  const cls = {ACTIVE: 'surplus', COMING_SOON: 'cold', ATTORNEY_ONLY: 'urgent', RESTRICTED: 'warm'};
   const rows = [...statesData.states].filter(s => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase() === q)
     .sort((a, b) => (a.status === 'ACTIVE') - (b.status === 'ACTIVE') || b.votes - a.votes || a.name.localeCompare(b.name));
   const table = document.createElement('table');
@@ -584,6 +630,7 @@ function statesRender() {
     tr.insertCell().textContent = s.name;
     const st = tr.insertCell();
     st.innerHTML = `<span class="pill ${cls[s.status]}">${label[s.status]}</span>`;
+    if (s.note) st.append(Object.assign(document.createElement('div'), {className: 'small', textContent: s.note}));
     tr.insertCell().textContent = s.counties;
     tr.insertCell().textContent = s.votes;
     const act = tr.insertCell();

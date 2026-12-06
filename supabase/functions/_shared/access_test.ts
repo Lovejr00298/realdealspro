@@ -14,6 +14,10 @@ Deno.test('allowance depends on subscription status and env overrides', () => {
   assertEquals(monthlyAllowance('active', 'skip', none, 'partner'), 25);
   assertEquals(monthlyAllowance('active', 'property', none, 'partner'), 5);
   assertEquals(monthlyAllowance('active', 'skip', none, 'comp'), 50);
+  assertEquals(monthlyAllowance('active', 'skip', none, 'starter_monthly'), 100);
+  assertEquals(monthlyAllowance('active', 'skip', none, 'growth_yearly'), 350);
+  assertEquals(monthlyAllowance('active', 'skip', none, 'agency_monthly'), 750);
+  assertEquals(monthlyAllowance('active', 'skip', k => (k === 'GROWTH_SKIP_LOOKUPS' ? '400' : ''), 'growth_monthly'), 400);
 });
 
 Deno.test('monthStart is the first of the UTC month', () => {

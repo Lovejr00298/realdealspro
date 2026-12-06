@@ -155,3 +155,6 @@ jobs:
           cd ../partner
           deno check index.ts
           deno test --allow-env index_test.ts
+          cd ../team
+          deno check index.ts
+          deno test --allow-env index_test.ts

@@ -33,7 +33,7 @@ export function summarize(users: User[], subs: Sub[], lookups: { user_id: string
 }
 
 const PAID = ['active', 'trialing', 'past_due'];
-export const STATUSES = ['ACTIVE', 'COMING_SOON', 'ATTORNEY_ONLY'];
+export const STATUSES = ['ACTIVE', 'COMING_SOON', 'ATTORNEY_ONLY', 'RESTRICTED'];
 export const KINDS = ['attorney', 'title', 'notary'];
 
 type PartnerEntry = { kind?: unknown; name?: unknown; states?: unknown; phone?: unknown; email?: unknown; website?: unknown; notes?: unknown };
@@ -59,8 +59,9 @@ if (import.meta.main) Deno.serve(async req => {
   if (!user) return reply(401, { error: 'Sign in first.' });
   let body: { action?: string; email?: string; [k: string]: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
-  if (!isOwner(user.email)) return body.action === 'probe' ? reply(200, { owner: false }) : reply(403, { error: 'Only the app owner can manage users.' });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+  const { data: role } = await db.from('app_roles').select('role').eq('user_id', user.id).maybeSingle();
+  if (!isOwner(user.email) && role?.role !== 'owner') return body.action === 'probe' ? reply(200, { owner: false }) : reply(403, { error: 'Only the app owner can manage users.' });
 
   if (body.action === 'state_status') {
     const { state, status } = body as { state?: string; status?: string };

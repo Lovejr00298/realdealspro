@@ -55,13 +55,15 @@ if (import.meta.main) Deno.serve(async req => {
     if (problem) return reply(400, { error: problem });
     if (sub && PAID.includes(sub.status) && !['comp', 'partner'].includes(sub.plan ?? '')) return reply(409, { error: 'You already have a paid plan. Cancel it under Manage billing before switching to the partner plan.' });
     const { error: e1 } = await db.from('partner_agreements').insert({
-      user_id: user.id, version: AGREEMENT_VERSION, full_name: String(body.full_name).trim(), share_pct: share,
+      user_id: user.id, email: user.email ?? null, version: AGREEMENT_VERSION, full_name: String(body.full_name).trim(), share_pct: share,
       ip: (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || null, user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300),
     });
     if (e1) return reply(502, { error: e1.message });
     const { error: e2 } = await db.from('subscriptions').upsert({ user_id: user.id, status: 'active', plan: 'partner', updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     if (e2) return reply(502, { error: e2.message });
-    return reply(200, { message: `Welcome, partner. Your access is unlocked. You'll share ${share}% of each fee you collect.` });
+    const { data: starter } = await db.from('lookup_credits').select('id').eq('user_id', user.id).eq('source', 'partner_starter').maybeSingle();
+    if (!starter) await db.from('lookup_credits').insert({ user_id: user.id, credits: 5, source: 'partner_starter' });
+    return reply(200, { message: `Welcome, partner. Your access is unlocked, with 5 free starter reveals. You'll share ${share}% of each fee you collect.` });
   }
 
   if (body.action === 'report') {
@@ -85,7 +87,7 @@ if (import.meta.main) Deno.serve(async req => {
   }
 
   const [{ data: agreement }, { data: fees }] = await Promise.all([
-    db.from('partner_agreements').select('version,full_name,share_pct,accepted_at').eq('user_id', user.id).order('accepted_at', { ascending: false }).limit(1).maybeSingle(),
+    db.from('partner_agreements').select('version,full_name,email,ip,share_pct,accepted_at').eq('user_id', user.id).order('accepted_at', { ascending: false }).limit(1).maybeSingle(),
     db.from('partner_fees').select('case_key,fee_collected,share_pct,amount_due,status,created_at').eq('user_id', user.id).order('created_at', { ascending: false }),
   ]);
   return reply(200, { version: AGREEMENT_VERSION, share, plan: sub?.plan ?? null, status: sub?.status ?? 'none', agreement, fees: fees ?? [] });

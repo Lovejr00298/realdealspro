@@ -26,6 +26,22 @@ function ddApplyBrand() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', color);
 }
 
+// White-label settings live on the account's tenant; agents of an agency see the agency's brand.
+async function ddBrandPull() {
+  if (typeof cloudSession === 'undefined' || !cloudSession) return;
+  try {
+    const [t] = await cloudRequest('/rest/v1/tenants?select=brand');
+    if (t && t.brand && Object.keys(t.brand).length) { localStorage.setItem(ddBrandKey, JSON.stringify(t.brand)); ddApplyBrand(); }
+  } catch {}
+}
+
+async function ddBrandPush(b) {
+  if (typeof cloudSession === 'undefined' || !cloudSession) return '';
+  await cloudRefresh();
+  const rows = await cloudRequest('/rest/v1/tenants?owner_id=eq.' + encodeURIComponent(cloudSession.user.id), {method: 'PATCH', headers: {Prefer: 'return=representation'}, body: JSON.stringify({brand: b})});
+  return Array.isArray(rows) && rows.length ? ' Saved to your account.' : ' Only the account owner can change shared branding.';
+}
+
 function ddBrandForm() {
   const b = ddBrand();
   const form = document.getElementById('ddBrandForm');
@@ -52,7 +68,7 @@ async function ddSaveBrand(event) {
     form.elements.logo.value = '';
     ddApplyBrand();
     ddBrandForm();
-    status.textContent = 'Branding saved.';
+    status.textContent = 'Branding saved.' + await ddBrandPush(b).catch(e => ' Cloud save failed: ' + e.message);
   } catch (error) {
     status.textContent = error.message;
   }
@@ -61,6 +77,7 @@ async function ddSaveBrand(event) {
 function ddResetBrand() {
   if (!confirm('Restore the default branding?')) return;
   localStorage.removeItem(ddBrandKey);
+  ddBrandPush({}).catch(() => {});
   ddApplyBrand();
   ddBrandForm();
   document.getElementById('ddBrandStatus').textContent = 'Default branding restored.';
