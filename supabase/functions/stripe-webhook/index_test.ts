@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { partnerFeeId, rowFromSubscription, verify } from './index.ts';
+import { topupCredits, partnerFeeId, rowFromSubscription, verify } from './index.ts';
 
 async function sign(payload: string, secret: string, t: number) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -28,4 +28,11 @@ Deno.test('partnerFeeId reads paid partner-share invoices only', () => {
   assertEquals(partnerFeeId({ type: 'invoice.paid', data: { object: { id: 'in_1', metadata: { partner_fee_id: '7' } } } }), 7);
   assertEquals(partnerFeeId({ type: 'invoice.created', data: { object: { metadata: { partner_fee_id: '7' } } } }), null);
   assertEquals(partnerFeeId({ type: 'invoice.paid', data: { object: { metadata: {} } } }), null);
+});
+
+Deno.test('topupCredits reads paid credit-pack sessions only', () => {
+  const ev = (status: string, n: string) => ({ type: 'checkout.session.completed', data: { object: { id: 'cs_1', payment_status: status, metadata: { user_id: 'u1', topup_credits: n } } } });
+  assertEquals(topupCredits(ev('paid', '100'))?.credits, 100);
+  assertEquals(topupCredits(ev('unpaid', '100')), null);
+  assertEquals(topupCredits(ev('paid', '7')), null);
 });

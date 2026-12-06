@@ -1,5 +1,5 @@
 // Partner plan rules shared by the partner, admin-users and stripe-webhook functions.
-export const AGREEMENT_VERSION = '2026-12-01';
+export const AGREEMENT_VERSION = '2026-12-07';
 export const sharePct = (get = (k: string) => Deno.env.get(k) ?? '') => {
   const v = Number(get('PARTNER_SHARE_PCT'));
   return get('PARTNER_SHARE_PCT') !== '' && Number.isFinite(v) && v >= 0 && v <= 100 ? v : 20;

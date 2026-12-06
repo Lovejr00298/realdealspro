@@ -34,6 +34,13 @@ export function rowFromSubscription(s: Obj) {
 }
 
 // Partner-share invoices carry metadata.partner_fee_id; invoice.paid marks the share paid.
+export function topupCredits(event: Obj) {
+  const s = event?.data?.object;
+  const n = Number(s?.metadata?.topup_credits);
+  return event?.type === 'checkout.session.completed' && s?.payment_status === 'paid' && s?.metadata?.user_id && [100, 500].includes(n)
+    ? { user_id: s.metadata.user_id as string, credits: n, source: 'topup', stripe_session_id: s.id as string } : null;
+}
+
 export function partnerFeeId(event: Obj) {
   const id = Number(event?.data?.object?.metadata?.partner_fee_id);
   return event?.type === 'invoice.paid' && Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -52,11 +59,19 @@ if (import.meta.main) Deno.serve(async req => {
     const { error } = await db.from('partner_fees').update({ status: 'paid' }).eq('id', feeId).eq('stripe_invoice_id', event.data.object.id);
     return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, partner_fee: feeId });
   }
+  const topup = topupCredits(event);
+  if (topup) {
+    const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+    const { error } = await db.from('lookup_credits').upsert(topup, { onConflict: 'stripe_session_id', ignoreDuplicates: true });
+    return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, credits: topup.credits });
+  }
   if (!String(event.type).startsWith('customer.subscription.')) return Response.json({ ignored: event.type });
   const row = rowFromSubscription(event.data.object);
   if (!row) return Response.json({ ignored: 'no user_id metadata' });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
   const { error } = await db.from('subscriptions').upsert(row, { onConflict: 'user_id' });
   if (error) return Response.json({ error: error.message }, { status: 500 });
+  const agency = String(row.plan ?? '').startsWith('agency') && ['active', 'trialing', 'past_due'].includes(row.status);
+  await db.from('tenants').update({ seat_limit: agency ? 6 : 1 }).eq('owner_id', row.user_id);
   return Response.json({ ok: true, status: row.status });
 });

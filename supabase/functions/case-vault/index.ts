@@ -37,7 +37,7 @@ if (import.meta.main) Deno.serve(async req => {
   const invalid = checkUpload(body);
   if (invalid) return reply(400, { error: invalid });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
-  const { data: request } = await db.from('signature_requests').select('id,owner_id,status').eq('id', body.request_id).maybeSingle();
+  const { data: request } = await db.from('signature_requests').select('id,owner_id,status,tenant_id').eq('id', body.request_id).maybeSingle();
   if (!request || request.status === 'void') return reply(404, { error: 'This signing link has expired or been withdrawn.' });
   const { count } = await db.from('signature_uploads').select('id', { count: 'exact', head: true }).eq('request_id', request.id);
   if ((count ?? 0) >= MAX_PER_REQUEST) return reply(429, { error: 'Upload limit reached for this document. Contact the sender.' });
@@ -48,7 +48,7 @@ if (import.meta.main) Deno.serve(async req => {
   const path = `${request.owner_id}/${request.id}/${body.kind}-${Date.now()}.${TYPES[type]}`;
   const { error: up } = await db.storage.from('case-vault').upload(path, bytes, { contentType: type, upsert: false });
   if (up) return reply(502, { error: 'Upload failed. Try again.' });
-  const { error: row } = await db.from('signature_uploads').insert({ request_id: request.id, owner_id: request.owner_id, kind: body.kind, path, content_type: type, size_bytes: bytes.length });
+  const { error: row } = await db.from('signature_uploads').insert({ request_id: request.id, owner_id: request.owner_id, tenant_id: request.tenant_id, kind: body.kind, path, content_type: type, size_bytes: bytes.length });
   if (row) return reply(502, { error: 'Upload failed. Try again.' });
   return reply(200, { message: body.kind === 'w9' ? 'W-9 uploaded.' : 'Photo ID uploaded.' });
 });
