@@ -195,7 +195,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <h2>County Unclaimed Funds</h2>
 <label for="countyFundsBrowse">Browse by county</label>
 <select id="countyFundsBrowse" onchange="browseCountyFunds()"><option value="">Select county</option></select>
-<p id="countyFundsBrowseStatus" role="status"></p><div id="unclaimedNamedReport"></div>
+<p class="small tip">Rural counties without a live clerk feed can be imported anytime using CSV/PDF batch import (Surplus cases → Find and import county cases) or State Public Notice links.</p><p id="countyFundsBrowseStatus" role="status"></p><div id="unclaimedNamedReport"></div>
 <p id="countyFundsLinks"><a data-county="Polk" href="https://www.polkclerkfl.gov/m/newsflash">Polk clerk notices</a> <a data-county="Duval" href="https://www.duvalclerk.gov/departments/finance-and-accounting/unclaimed-funds">Duval clerk lookup</a> <a href="https://www.fltreasurehunt.gov/">Florida state lookup</a></p>
 <p>Save a public notice as a research lead. Confirm availability with the holder. Saved entries are stored in this browser.</p>
 <form id="countyFundsForm">
@@ -296,6 +296,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <form id="alertForm" onsubmit="orSaveAlerts(event)"><label><input type="checkbox" name="enabled" checked> Email me new leads</label><p class="small">Counties (leave all unchecked for every county):</p><div id="alertCounties" class="small"></div><label>Minimum surplus $ <input name="minSurplus" type="number" min="0" step="100" value="5000"></label><label><input type="checkbox" name="foreclosures" checked> Include foreclosure sales</label><button class="btn" type="submit">Save alerts</button><p id="alertMsg" class="small" role="status"></p></form></details>
 <h2>Branding (white label)</h2><p class="small">Your name, logo and color appear in the header, documents and buyer messages. Saved on this device.</p>
 <form id="ddBrandForm" onsubmit="ddSaveBrand(event)"><input name="name" placeholder="Brand / app name" aria-label="Brand name"><input name="tagline" placeholder="Tagline" aria-label="Tagline"><div class="row"><input name="company" placeholder="Legal company name" aria-label="Company"><input name="agent" placeholder="Your name (signer)" aria-label="Signer name"></div><div class="row"><input name="phone" placeholder="Business phone" aria-label="Phone"><input name="email" type="email" placeholder="Business email" aria-label="Email"></div><input name="address" placeholder="Business postal address (required on outreach)" aria-label="Postal address"><label class="small">Brand color <input name="color" type="color" style="height:44px"></label><label class="small">Logo (PNG/JPG/WebP/SVG, under 300 KB) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label><div id="ddLogoPreview"></div><button class="btn" type="submit">Save branding</button><button class="btn ghost" type="button" onclick="ddResetBrand()">Restore default</button><p class="small" id="ddBrandStatus" role="status"></p></form><div id="teamBox"><h3>Agency team seats</h3><p class="small tip">How to: on the Agency White-Label plan, add up to 5 agents by the email they signed up with. Agents get your branding and share your 750 lookups a month; each agent's cases stay private to them.</p><p id="teamStatus" class="small" role="status"></p><div class="flex"><input id="teamEmail" type="email" placeholder="agent@example.com" aria-label="Agent email"><button class="btn" type="button" onclick="orTeam('add')">Add agent</button><button class="btn ghost" type="button" onclick="orTeam('list')">Show team</button></div><div id="teamList"></div></div>
+<details id="sampleBox"><summary><b>Sample data</b></summary><p class="small tip">Practice records (leads, buyers and surplus cases marked Test). They're hidden automatically once you sign in to a Partner or paid account. Load them again anytime for testing or demos.</p><button class="btn ghost" onclick="loadSampleData()">Load Sample Data</button> <button class="btn ghost" onclick="removeSampleData(true)">Remove Sample Data</button><p id="sampleDataStatus" class="small" role="status"></p></details>
 <h2>Storage &amp; Connections</h2><label><input type="checkbox" id="surplusOutreachEnabled" onchange="setSurplusOutreach(this.checked)"> Enable surplus email drafting on this device</label><details>
 <summary>Surplus pricing reference</summary>
 <p class="small">Proposed prices for internal planning. Confirm that the service, fee, and payment timing are permitted for the claim type before quoting or accepting payment.</p>
@@ -350,8 +351,8 @@ function matchesBuyer(b,l){if(b.type==='Hard Money')return false;const location=
 
 let cloudSession=null,cloudVersion=null,cloudBusy=false;
 let syncedSnapshot=null,syncTimer=null,syncPaused=false;
-function seed(preserve=false){
- const previous=preserve?{leads,investors,surplus}:null;
+function starterData(){
+ let leads,investors,surplus;
  leads=[
  {a:'1420 E Main St, Lakeland',c:'Polk',owner:'James Carter',phone:'',email:'',mail:'',notes:'Test - High equity, vacant',equity:72,vacant:1,tax:1,fore:0,absentee:1,vault:0},
  {a:'815 N Florida Ave, Lakeland',c:'Polk',owner:'Maria Lopez',phone:'',email:'',mail:'',notes:'Test - Pre-foreclosure',equity:68,vacant:0,tax:1,fore:1,absentee:0,vault:0},
@@ -383,7 +384,39 @@ function seed(preserve=false){
  {a:'1802 6th St NW, Winter Haven',c:'Polk',caseNo:'2025-CA-005220',owner:'Former Owner - Winter Haven',sale:168000,debt:141000,auction:'2026-09-20',status:'Near Deadline'},
  {a:'3901 E Hillsborough Ave, Tampa',c:'Hillsborough',caseNo:'2025-CA-006102',owner:'Former Owner - Tampa',sale:245000,debt:221000,auction:'2026-11-10',status:'Open'},
  {a:'920 N Orange Ave, Orlando',c:'Orange',caseNo:'2025-CA-006340',owner:'Former Owner - Orlando',sale:298000,debt:276500,auction:'2026-10-05',status:'Open'}
- ]; if(previous){leads=previous.leads??leads;investors=previous.investors??investors;surplus=previous.surplus??surplus;}save();
+ ];
+ return {leads,investors,surplus};
+}
+const sampleKey=r=>r?.e?'b|'+r.e+'|'+r.n:r?.caseNo?'s|'+r.caseNo+'|'+r.a:'l|'+r?.a+'|'+r?.owner;
+const SAMPLE_KEYS=(()=>{const d=starterData();return new Set([...d.leads,...d.investors,...d.surplus].map(sampleKey))})();
+const isSample=r=>SAMPLE_KEYS.has(sampleKey(r));
+function removeSampleData(manual){
+ const before=leads.length+investors.length+surplus.length;
+ leads=leads.filter(r=>!isSample(r));investors=investors.filter(r=>!isSample(r));surplus=surplus.filter(r=>!isSample(r));
+ if(manual)localStorage.removeItem('rdp_samples_keep');
+ if(leads.length+investors.length+surplus.length!==before){save();render();if(typeof queueCloudSync==='function')queueCloudSync();}
+ const out=document.getElementById('sampleDataStatus');if(out&&manual)out.textContent='Sample leads, buyers and surplus cases removed.';
+}
+function loadSampleData(){
+ const d=starterData(),add=(list,items)=>{const have=new Set(list.map(sampleKey));return list.concat(items.filter(r=>!have.has(sampleKey(r))))};
+ leads=add(leads,d.leads);investors=add(investors,d.investors);surplus=add(surplus,d.surplus);
+ localStorage.setItem('rdp_samples_keep','1');save();render();if(typeof queueCloudSync==='function')queueCloudSync();
+ document.getElementById('sampleDataStatus').textContent='Sample data loaded: 10 leads, 10 buyers and 6 surplus cases marked Test.';
+}
+let samplePlan=null;
+async function hideSamplesIfActive(){
+ if(!cloudSession||localStorage.getItem('rdp_samples_keep')==='1')return;
+ const id=cloudSession.user.id;
+ if(samplePlan?.id!==id){
+  const [row]=await cloudRequest('/rest/v1/subscriptions?select=status,plan&user_id=eq.'+encodeURIComponent(id)).catch(()=>[]);
+  samplePlan={id,active:!!row&&['active','trialing'].includes(row.status)};
+ }
+ if(samplePlan.active)removeSampleData(false);
+}
+function seed(preserve=false){
+ const previous=preserve?{leads,investors,surplus}:null;
+ ({leads,investors,surplus}=starterData());
+ if(previous){leads=previous.leads??leads;investors=previous.investors??investors;surplus=previous.surplus??surplus;}save();
 }
 if(!leads||!surplus||!investors) seed(true);
 function save(){localStorage.setItem('rdp_leads_v3',JSON.stringify(leads));localStorage.setItem('rdp_investors_v3',JSON.stringify(investors));localStorage.setItem('rdp_surplus_v3',JSON.stringify(surplus));localStorage.setItem('rdp_logs_v3',JSON.stringify(logs));localStorage.setItem('rdp_settings_v3',JSON.stringify(settings));queueCloudSync();}
@@ -872,6 +905,7 @@ const UNCLAIMED_LIST_COUNTIES=['Volusia','Manatee','Marion'];
   if(UNCLAIMED_LIST_COUNTIES.includes(option.value)){option.value=option.value;option.textContent+=' (names list)';withLists.append(option);}
   else others.append(option);
  }
+ const tip=new Option('ℹ Rural counties: import anytime with CSV/PDF batch import or State Public Notice links','');tip.disabled=true;others.append(tip);
  select.append(withLists,others);
 }
 function browseCountyFunds(){
@@ -1921,6 +1955,7 @@ function applyWorkspace(row){
  }
  markSynced(row.version,workspaceSnapshot(row.data));
  render();
+ hideSamplesIfActive();
 }
 function markSynced(version,snapshot){
  cloudVersion=version;
@@ -1978,6 +2013,7 @@ async function afterCloudSignIn(){
  const row=await readWorkspace();
  if(row&&workspaceSnapshot(row.data)===workspaceSnapshot(workspaceData()))markSynced(row.version,workspaceSnapshot(row.data));
  else cloudMsg(row?'Signed in. Load the cloud copy to start syncing. Download a backup first if you need these device records.':'Signed in. Review this device, then save it to start cloud sync.');
+ await hideSamplesIfActive();
 }
 async function cloudRestore(){
  const saved=localStorage.getItem(CLOUD_SESSION_KEY);
@@ -2037,6 +2073,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=40',{updateViaCache:'none'}).catch(()=>{});
-</script><script src="property-search.js?v=40"></script><script src="deal-desk.js?v=40"></script><script src="outreach.js?v=40"></script></body></html>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=41',{updateViaCache:'none'}).catch(()=>{});
+</script><script src="property-search.js?v=41"></script><script src="deal-desk.js?v=41"></script><script src="outreach.js?v=41"></script></body></html>
 
