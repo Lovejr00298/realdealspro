@@ -54,6 +54,10 @@ async function orSendNow(i, quiet) {
   const q = orQueue[i];
   const b = ddBrand();
   try {
+    const h = orEasternHour();
+    if (q.c.channel !== 'mail' && (h < orQuietStart || h >= orQuietEnd)) throw Error('Quiet hours: send between 9 AM and 8 PM Eastern.');
+    if (orSuppressed(q.contact)) throw Error('This contact opted out.');
+    if (q.c.channel === 'sms' && !orRead(orConsentKey, {})[orNorm(q.contact)]) throw Error('Record written text consent for this number before sending texts.');
     await orCloud({channel: q.c.channel, to: q.contact, name: q.r.name, subject: q.subject, body: q.body, campaignKey: q.key, fromName: b.company || b.name, fromAddress: b.address});
     orLog('Sent', q.contact, q.key);
     return true;
@@ -66,6 +70,28 @@ async function orSendNow(i, quiet) {
   } finally {
     if (!quiet) orRender();
   }
+}
+
+const OR_SURPLUS_SAFETY_NET = "Even if you choose not to sell and the home goes to auction, save our number and contact us right after the sale—we can check the Clerk's records for any leftover surplus funds owed to you.";
+const OR_TEMPLATES = {
+  preEmail: {name: 'Pre-foreclosure email', channel: 'email', subject: 'Options for {address} before the foreclosure sale',
+    body: 'Hi {name},\n\nI saw that a foreclosure case was filed on {address}. If you would like options before the sale, we can make a fast cash offer, as-is, with no repairs or agent fees, and close on your timeline. If you would rather sell on the open market, we can help you list it with a licensed agent. Either way, you may be able to keep your equity instead of losing it at auction.\n\nReply to this email or call {phone} to talk it over. There is no obligation.\n\n' + OR_SURPLUS_SAFETY_NET + '\n\n{agent}\n{company}'},
+  preMail: {name: 'Pre-foreclosure letter', channel: 'mail', subject: '',
+    body: 'Dear {name},\n\nPublic court records show a foreclosure case on {address}. You have options before the sale date:\n\n1. A fast cash sale: we buy as-is, cover normal closing costs and close on your timeline.\n2. A listing: we can connect you with a licensed agent to sell on the open market.\n\nSelling before the auction can protect your equity and your credit. Call or text {phone} for a free, no-obligation conversation.\n\n' + OR_SURPLUS_SAFETY_NET + '\n\nSincerely,\n{agent}\n{company}'},
+  preSms: {name: 'Pre-foreclosure text', channel: 'sms', subject: '',
+    body: 'Hi {name}, this is {agent} with {company}. We can make a fast as-is cash offer on {address}, or help you list it, before the foreclosure sale. ' + OR_SURPLUS_SAFETY_NET}
+};
+function orUseTemplate(id) {
+  const t = OR_TEMPLATES[id];
+  const form = document.getElementById('orForm');
+  if (!t || !form) return;
+  form.elements.namedItem('name').value = t.name;
+  form.elements.namedItem('audience').value = 'preforeclosure';
+  form.elements.namedItem('channel').value = t.channel;
+  const subject = form.elements.namedItem('subject');
+  if (subject) subject.value = t.subject;
+  form.elements.namedItem('body1').value = t.body;
+  alert('Template loaded. Florida\'s foreclosure-rescue law (Fla. Stat. 501.1377) covers offers to homeowners in foreclosure, so have your attorney approve the wording before you send.' + (t.channel === 'sms' ? ' Texts only go to numbers with recorded written consent.' : ''));
 }
 
 async function orSendAll() {
@@ -91,6 +117,8 @@ function orLog(action, contact, detail) {
 
 function orAudience(c) {
   if (c.audience === 'buyers') return investors.map(b => ({key: 'buyer:' + b.n, name: b.n, email: b.e, phone: b.p, mail: '', fields: {name: b.n, city: b.city || '', buybox: b.box || ''}}));
+  if (c.audience === 'preforeclosure') return leads.filter(l => l.fore).map(l => ({key: 'lead:' + String(l.a).toLowerCase(), name: l.owner, email: l.email, phone: l.phone, mail: l.mail,
+    fields: {name: l.owner, address: l.a, county: l.c, city: l.city || ''}}));
   if (c.audience === 'surplus') return surplus.filter(s => s.status !== 'Claimed').map(s => ({key: 'surplus:' + s.c + ':' + s.caseNo, name: s.owner, email: s.emailPreference?.state === 'opted-in' ? s.emailPreference.email : '', phone: '', mail: s.mail || '',
     fields: {name: s.owner, address: s.a, county: s.c, case: s.caseNo, amount: fmt(Math.max(0, s.sale - s.debt))}}));
   return leads.filter(l => scoreOf(l) >= (c.minScore || 0)).map(l => ({key: 'lead:' + String(l.a).toLowerCase(), name: l.owner, email: l.email, phone: l.phone, mail: l.mail,
@@ -264,7 +292,7 @@ function orRender() {
   const box = document.getElementById('orCampaigns');
   if (!box) return;
   const campaigns = orRead(orCampaignKey, []);
-  const audienceLabel = {leads: 'Property owners', surplus: 'Surplus claimants', buyers: 'Buyers & investors'};
+  const audienceLabel = {leads: 'Property owners', preforeclosure: 'Pre-foreclosure owners', surplus: 'Surplus claimants', buyers: 'Buyers & investors'};
   box.innerHTML = campaigns.map((c, i) => `<article class="lead"><strong>${escapeHtml(c.name)}</strong> <span class="pill ${c.status === 'Active' ? 'surplus' : c.status === 'Paused' ? 'warm' : 'cold'}">${c.status}</span>
     <div class="small">${audienceLabel[c.audience]} · ${c.channel.toUpperCase()} · ${c.steps.length} step${c.steps.length > 1 ? 's' : ''} · up to ${c.dailyCap}/day · starts ${c.start} · ${orAudience(c).length} recipients</div>
     ${c.status === 'Draft' ? `<div id="orChecks${i}" class="small">

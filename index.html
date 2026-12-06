@@ -6,7 +6,8 @@
 *{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;background:#f3f5f8;color:#111}
 header{background:#0b1e3a;color:#fff;padding:16px 14px 12px;position:sticky;top:0;z-index:5}
 header h1{margin:0;font-size:22px}header p{margin:4px 0 0;opacity:.85;font-size:13px}
-.badge{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#facc15;color:#111}
+.badge{display:inline-block;margin-top:8px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#facc15;color:#111}.badge.ok{background:#16a34a;color:#fff}
+html,body{overflow-x:hidden;max-width:100%}.lead,.card,.log,.panel li{overflow-wrap:anywhere;word-break:break-word;max-width:100%}.lead select,.lead input,.lead textarea{max-width:100%}.pill.warm{background:#fde68a;color:#7c2d12}.followup{background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:8px;margin:6px 0}
 .wrap{padding:12px;max-width:980px;margin:0 auto;padding-bottom:110px}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 6px rgba(0,0,0,.06)}
@@ -180,7 +181,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <div id="view-outreach" class="panel hidden"><h2>Outreach Campaigns</h2><div class="yellowBox"><p class="small"><b>Compliance first.</b> Campaigns start as drafts and need your approval. Opted-out contacts are skipped automatically, texts require recorded written consent, and email and text are held during quiet hours (before 9 AM or after 8 PM Eastern). Messages send through your connected email, text and mail services, or open in your email or text app if a service isn't connected. Have an attorney review your scripts and state solicitation rules.</p></div>
 <h3>Due today</h3><p class="small" id="orProviderInfo"></p><p class="small" id="orQueueInfo"></p><button type="button" class="btn green" onclick="orSendAll()">Send all due now</button><div id="orQueue"></div><button type="button" class="btn ghost" onclick="orExportMail()">Export due mail as CSV</button>
 <h3>Campaigns</h3><div id="orCampaigns"></div>
-<h3>New campaign</h3><form id="orForm" onsubmit="orSaveCampaign(event)"><input name="name" placeholder="Campaign name" aria-label="Campaign name"><div class="row"><select name="audience" aria-label="Audience"><option value="leads">Property owners (saved leads)</option><option value="surplus">Surplus claimants</option><option value="buyers">Buyers &amp; investors</option></select><select name="channel" aria-label="Channel"><option value="email">Email</option><option value="sms">Text message</option><option value="mail">Direct mail</option></select></div>
+<h3>New campaign</h3><form id="orForm" onsubmit="orSaveCampaign(event)"><label>Start from a template <select id="orTemplate" onchange="orUseTemplate(this.value)"><option value="">Write my own</option><option value="preEmail">Pre-foreclosure email</option><option value="preMail">Pre-foreclosure letter (direct mail)</option><option value="preSms">Pre-foreclosure text (needs consent)</option></select></label><input name="name" placeholder="Campaign name" aria-label="Campaign name"><div class="row"><select name="audience" aria-label="Audience"><option value="leads">Property owners (saved leads)</option><option value="preforeclosure">Pre-foreclosure owners</option><option value="surplus">Surplus claimants</option><option value="buyers">Buyers &amp; investors</option></select><select name="channel" aria-label="Channel"><option value="email">Email</option><option value="sms">Text message</option><option value="mail">Direct mail</option></select></div>
 <div class="row"><input name="minScore" type="number" min="0" max="100" placeholder="Min lead score (owners)" aria-label="Minimum lead score"><input name="dailyCap" type="number" min="1" max="500" value="25" aria-label="Daily limit"></div><label class="small">Start date <input name="start" type="date"></label>
 <input name="subject" placeholder="Email subject" aria-label="Email subject"><p class="small">Merge fields: {name} {address} {county} {city} {case} {amount} {buybox} {agent} {company} {phone} {email}. Your business footer and opt-out line are added automatically.</p>
 <textarea name="body1" rows="4" placeholder="Message 1 (sent on start date)" aria-label="Message 1"></textarea><div class="row"><input name="delay2" type="number" min="0" max="90" placeholder="Wait days before message 2" aria-label="Wait days 2"><span></span></div><textarea name="body2" rows="3" placeholder="Message 2 (optional follow-up)" aria-label="Message 2"></textarea><div class="row"><input name="delay3" type="number" min="0" max="90" placeholder="Wait days before message 3" aria-label="Wait days 3"><span></span></div><textarea name="body3" rows="3" placeholder="Message 3 (optional follow-up)" aria-label="Message 3"></textarea><input type="hidden" name="delay1" value="0">
@@ -208,12 +209,12 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <p id="countyFundsStatus" role="status"></p>
 <ul id="countyFundsList"></ul>
 </section>
-<section id="view-preforeclosure" class="panel hidden"><h2>Pre-foreclosures</h2><div id="filings-preforeclosure" role="status"></div><details><summary>Other counties: search official notices</summary><p class="small">Counties without a list the app can read publish foreclosure sales and probate notices on these official sites.</p><ul class="small">
+<section id="view-preforeclosure" class="panel hidden"><h2>Pre-foreclosures</h2><label>County <select id="filingCounty-preforeclosure" onchange="loadFilings('preforeclosure')"></select></label><div id="filings-preforeclosure" role="status"></div><details><summary>Other counties: search official notices</summary><p class="small">Counties without a list the app can read publish foreclosure sales and probate notices on these official sites.</p><ul class="small">
 <li>Florida: <a href="https://floridapublicnotices.com/" target="_blank" rel="noopener noreferrer">Florida Public Notices</a></li>
 <li>Georgia: <a href="https://www.georgiapublicnotice.com/" target="_blank" rel="noopener noreferrer">Georgia Public Notice</a> · <a href="https://researchga.tylerhost.net/" target="_blank" rel="noopener noreferrer">re:SearchGA court records</a></li>
 <li>North Carolina: <a href="https://www.ncnotices.com/" target="_blank" rel="noopener noreferrer">NC Notices</a> · <a href="https://portal-nc.tylertech.cloud/Portal/" target="_blank" rel="noopener noreferrer">NC eCourts case search</a></li>
 <li>South Carolina: <a href="https://www.scpublicnotices.com/" target="_blank" rel="noopener noreferrer">SC Public Notices</a> · <a href="https://publicindex.sccourts.org/" target="_blank" rel="noopener noreferrer">SC Public Index (Master-in-Equity sale rosters)</a></li></ul></details></section>
-<section id="view-probate" class="panel hidden"><h2>Probate leads</h2><div id="filings-probate" role="status"></div><details><summary>Other counties: search official notices</summary><p class="small">Counties without a list the app can read publish foreclosure sales and probate notices on these official sites.</p><ul class="small">
+<section id="view-probate" class="panel hidden"><h2>Probate leads</h2><label>County <select id="filingCounty-probate" onchange="loadFilings('probate')"></select></label><div id="filings-probate" role="status"></div><details><summary>Other counties: search official notices</summary><p class="small">Counties without a list the app can read publish foreclosure sales and probate notices on these official sites.</p><ul class="small">
 <li>Florida: <a href="https://floridapublicnotices.com/" target="_blank" rel="noopener noreferrer">Florida Public Notices</a></li>
 <li>Georgia: <a href="https://www.georgiapublicnotice.com/" target="_blank" rel="noopener noreferrer">Georgia Public Notice</a> · <a href="https://researchga.tylerhost.net/" target="_blank" rel="noopener noreferrer">re:SearchGA court records</a></li>
 <li>North Carolina: <a href="https://www.ncnotices.com/" target="_blank" rel="noopener noreferrer">NC Notices</a> · <a href="https://portal-nc.tylertech.cloud/Portal/" target="_blank" rel="noopener noreferrer">NC eCourts case search</a></li>
@@ -226,6 +227,15 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <label>Property address or parcel ID <input name="property" required maxlength="160"></label>
 <label>Court record URL <input type="url" name="source" required></label>
 <label>Scheduled sale date <input type="date" name="saleDate"></label><label>Status <select name="stage"><option>Filed</option><option>Sale scheduled</option><option>Sale completed</option><option>Sale canceled</option></select></label>
+<label>Owner name <input name="owner" maxlength="120"></label>
+<label>Owner phone <input name="phone" type="tel" maxlength="30"></label>
+<label>Owner email <input name="email" type="email" maxlength="120"></label>
+<label>Final judgment $ <input name="judgment" type="number" min="0" step="any"></label>
+<label>Winning bid at the sale $ <input name="saleAmount" type="number" min="0" step="any"></label>
+<label>Contact before the sale <select name="contact"><option value="">Not contacted</option><option>Contacted</option><option>Replied</option><option>Opted in</option></select></label>
+<label>Last contacted on <input name="contactedAt" type="date"></label>
+<label>Notes <textarea name="notes" maxlength="2000"></textarea></label>
+<p class="small tip">When the sale is completed and the winning bid is above the judgment, the case moves to Surplus cases automatically, with its notes, contact details and outreach history.</p>
 <button type="submit">Save case status</button>
 </form></details><h3>Upcoming sales from clerk lists</h3><p class="small">Loaded automatically from official clerk sale lists. Click <b>Track case</b> to add a sale to Your tracked cases above. Sales can be canceled up to the sale time, so confirm each case in the court record.</p><label>County <select id="fcSalesCounty" onchange="renderForeclosureSales()"></select></label><p id="fcSalesStatus" role="status"></p><div id="fcSalesList" style="max-height:60vh;overflow:auto"></div><details><summary>Other counties: search official notices</summary><p class="small">Counties without a list the app can read publish foreclosure sales and probate notices on these official sites.</p><ul class="small">
 <li>Florida: <a href="https://floridapublicnotices.com/" target="_blank" rel="noopener noreferrer">Florida Public Notices</a></li>
@@ -273,7 +283,7 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <form id="ddDocForm" onsubmit="ddGenerateDoc(event)"><div class="row"><select id="ddDocState" onchange="ddRenderRules()" aria-label="State"><option value="FL">Florida</option><option value="GA">Georgia</option><option value="NC">North Carolina</option><option value="SC">South Carolina</option></select><select id="ddDocType" onchange="ddDocFields()" aria-label="Document"><option value="surplusAgreement">Surplus recovery agreement</option><option value="flTaxDeedClaim">Florida tax deed surplus claim (statutory form)</option><option value="surplusPoa">Limited power of attorney (surplus claim)</option><option value="purchase">Purchase and sale agreement</option><option value="assignment">Assignment of contract</option><option value="jv">Joint venture agreement</option><option value="nda">Buyer non-circumvention / NDA</option></select></div><div id="ddRules" class="log"></div><div id="ddDocFields"></div><button class="btn blue" type="submit">Generate document</button> <button class="btn" type="button" onclick="ddSendForSignature()">Send for e-signature</button><p class="small" id="ddDocStatus" role="status"></p></form><div id="ddSignLink"></div><h3>E-signature requests</h3><p class="small">Signed agreements automatically move matching surplus cases to "Agreement signed".</p><div id="ddSignList" class="small"></div>
 <h3>3) Surplus Funds - Owner Info Sheet</h3><input id="suOwner" placeholder="Former Owner Name"><input id="suCase" placeholder="Case #"><input id="suAddr" placeholder="Property Address"><input id="suAmt" type="number" placeholder="Estimated Surplus $"><button class="btn green" onclick="genContract('surplus')">Generate Surplus Info Sheet</button><div id="ctOut3" class="greenBox hidden" style="margin-top:10px"></div>
 </div>
-<div id="view-scripts" class="panel hidden"><h2>Call Scripts</h2><div class="card" style="margin-bottom:10px"><b>Cold Owner</b><p class="small">Hi, I'm Earl with RealDealsPro™. I saw your property on [Address] and wanted to check if you'd ever consider selling for cash, as-is, no repairs. Would that be something you'd be open to talking about for 2 minutes?</p></div><div class="card" style="margin-bottom:10px"><b>Hot Owner</b><p class="small">Hi, I'm Earl. We flagged your property because of equity and tax signals. I can make a fair cash offer and close on your timeline. Is it okay if I ask a couple quick questions about the condition?</p></div><div class="card" style="margin-bottom:10px"><b>Surplus Funds Owner</b><p class="small">Hi, I'm Earl with RealDealsPro™. After the foreclosure sale on [Address], there may have been surplus funds left over that belong to you as the former owner. I help people check if they have funds held by the Clerk and understand the claim deadline. Would you like me to check your case number for you? This is general info, not legal advice.</p></div><div class="card"><b>Investor / Buyer</b><p class="small">Hi, I have a new off-market deal in [County] - [Address], scored Hot, asking [price]. It matches your buy box for [City / Price]. Want me to send the details and photos?</p></div></div>
+<div id="view-scripts" class="panel hidden"><h2>Call Scripts</h2><div class="card" style="margin-bottom:10px"><b>Cold Owner</b><p class="small">Hi, I'm Earl with RealDealsPro™. I saw your property on [Address] and wanted to check if you'd ever consider selling for cash, as-is, no repairs. Would that be something you'd be open to talking about for 2 minutes?</p></div><div class="card" style="margin-bottom:10px"><b>Hot Owner</b><p class="small">Hi, I'm Earl. We flagged your property because of equity and tax signals. I can make a fair cash offer and close on your timeline. Is it okay if I ask a couple quick questions about the condition?</p></div><div class="card" style="margin-bottom:10px"><b>Surplus Funds Owner</b><p class="small">Hi, I'm Earl with RealDealsPro™. After the foreclosure sale on [Address], there may have been surplus funds left over that belong to you as the former owner. I help people check if they have funds held by the Clerk and understand the claim deadline. Would you like me to check your case number for you? This is general info, not legal advice.</p></div><div class="card" style="margin-bottom:10px"><b>Pre-Foreclosure Owner</b><p class="small">Hi, I'm [Your name] with [Company]. I saw a foreclosure case was filed on [Address], and I'm reaching out in case you'd like options before the sale. We can make a fast cash offer, as-is, and close on your timeline, or help you list it with an agent if you'd rather sell on the open market. Either way you could keep your equity instead of losing it at auction. Would you like to talk about what that could look like? Even if you choose not to sell and the home goes to auction, save our number and contact us right after the sale—we can check the Clerk's records for any leftover surplus funds owed to you.</p><p class="small tip">Florida's foreclosure-rescue law (Fla. Stat. 501.1377) covers offers to homeowners in foreclosure. Have your attorney approve this script before you use it. Check Do Not Call status before calling.</p></div><div class="card" style="margin-bottom:10px"><b>Warm Surplus Follow-Up (after the auction)</b><p class="small">Hi [Name], it's [Your name] with [Company]. We spoke before the auction on [Address]. The sale has happened, and the Clerk's records show the home sold for more than was owed, so there may be surplus funds held for you. Would you like help confirming the amount and filing your claim?</p></div><div class="card"><b>Investor / Buyer</b><p class="small">Hi, I have a new off-market deal in [County] - [Address], scored Hot, asking [price]. It matches your buy box for [City / Price]. Want me to send the details and photos?</p></div></div>
 <div id="view-settings" class="panel hidden"><details id="billingBox" ontoggle="if(this.open)orBillingShown()"><summary><b>Subscription &amp; billing</b></summary><p class="small">Plans and features: <a href="pricing.html" target="_blank" rel="noopener">see pricing</a>. Payments are handled by Stripe. RealDealsPro never sees your card.</p>
 <p id="billingStatus" class="small" role="status"></p><div class="flex"><button class="btn orange" type="button" onclick="orBilling('checkout','monthly')">Start free trial, monthly</button><button class="btn" type="button" onclick="orBilling('checkout','yearly')">Start free trial, yearly (2 months free)</button><button class="btn ghost" type="button" onclick="orBilling('portal')">Manage billing</button></div></details>
 <details id="partnerBox" ontoggle="if(this.open)orPartnerShown()"><summary><b>Partner plan</b>: use the app free, share a percentage of fees you collect</summary><p class="small tip">How to: read the agreement, type your full legal name, check the box and click Accept. Your access unlocks right away. When the money arrives on a case, set it to Paid and enter the fee you collected; the app records the partner share and emails an invoice.</p><div id="partnerStatus" class="small" role="status"></div><div id="partnerSign"><div id="partnerText" class="log" style="max-height:260px;overflow:auto;white-space:pre-wrap"></div><label for="partnerName">Full legal name (your signature)</label><input id="partnerName" autocomplete="name"><label><input id="partnerAgree" type="checkbox"> I have read and agree to the RealDealsPro Partner Agreement.</label><button class="btn orange" type="button" onclick="orPartnerAccept()">Accept and unlock partner access</button></div><div id="partnerFees"></div></details>
@@ -376,7 +386,7 @@ function save(){localStorage.setItem('rdp_leads_v3',JSON.stringify(leads));local
 let tab='start';
 const NAV=[['Start here',[['start','Start here']]],
  ['Find money',[['surplus','Surplus cases'],['foreclosure','Upcoming foreclosures'],['county-funds','Unclaimed funds']]],
- ['Find deals',[['prop-search','Property search'],['preforeclosure','Pre-foreclosures'],['probate','Probate leads'],['review','Ranked deals'],['leads','Saved leads'],['vault','Hot 80+'],['kanban','Board'],['dashboard','Daily review'],['parcel-search','Polk parcels']]],
+ ['Find deals',[['prop-search','Property search'],['preforeclosure','Pre-foreclosures'],['probate','Probate leads'],['review','Ranked deals'],['leads','Saved leads'],['vault','Hot 80+'],['kanban','Board'],['dashboard','Daily review'],['parcel-search','County parcels']]],
  ['Buyers & outreach',[['investors','Buyers'],['outreach','Campaigns'],['scripts','Call scripts']]],
  ['Documents',[['contracts','Documents & e-sign']]],
  ['Settings',[['settings','Settings']]]];
@@ -390,7 +400,7 @@ const HELP={
  vault:'Your hottest leads, scored 80 or higher.',
  kanban:'Your saved leads arranged by stage.',
  dashboard:'Daily to-dos for tracked foreclosure cases, plus processing for records saved on this device.',
- 'parcel-search':'Polk County only: look up parcels by owner, address or parcel number.',
+ 'parcel-search':'County parcels: look up parcels by owner, address or parcel number (Polk County records for now). Use Property search for every other county.',
  preforeclosure:'New foreclosure cases filed with the Hillsborough clerk in the last 30 days, before any sale is scheduled. Save the ones you like as leads or get the owner\'s phone and email.',
  probate:'New Hillsborough probate estates from the last 30 days: who died, their last address and the family or attorney handling the estate.',
  investors:"People you sell deals to. Add each buyer's buy box and the app matches them to your approved deals.",
@@ -532,7 +542,7 @@ function genContract(kind){
 function moveVault(i){if(!leads[i]||scoreOf(leads[i])<80)return alert('A score of 80 or more is required.');leads[i].vault=1;save();render();}
 function delLead(i){if(confirm('Delete this lead?')){leads.splice(i,1); save(); render();}}
 const CLAIM_STAGES=['Researching','Owner contacted','Agreement sent','Agreement signed','Claim filed','Paid','Not pursuing'];
-function claimFeePct(){const pct=Number(settings.claimFeePct);return Number.isFinite(pct)&&pct>=0&&pct<=100?pct:10;}
+function claimFeePct(){const pct=Number(settings.claimFeePct);return Number.isFinite(pct)&&pct>=0&&pct<=100?pct:12;}
 function setClaimFee(value){const pct=Number(value);if(!Number.isFinite(pct)||pct<0||pct>100)return render();settings={...settings,claimFeePct:pct};save();render();}
 function setClaimStage(index,stage){if(!surplus[index]||!CLAIM_STAGES.includes(stage))return;const was=surplus[index].claimStage;surplus[index]={...surplus[index],claimStage:stage};save();render();if(stage==='Paid'&&was!=='Paid'&&typeof orPartnerPaid==='function')orPartnerPaid(surplus[index]);}
 function renderClaimPipeline(){
@@ -911,11 +921,12 @@ foreclosureWatchForm.addEventListener('submit', event => {
    throw new Error('Enter the county, case number, property, and an HTTPS court record link.');
   }
   const key = foreclosureCaseKey(entry.county, entry.caseNo);
+  if (foreclosureWatch[key]?.rolledOver) entry.rolledOver = true;
   const updated = {...foreclosureWatch, [key]: entry};
   localStorage.setItem(foreclosureWatchKey, JSON.stringify(updated));
   foreclosureWatch = updated;
   render();
-  status.textContent = entry.stage === 'Sale completed' ? 'Saved. Check Sale Surplus for the review item.' : 'Case status saved.';
+  status.textContent = entry.stage === 'Sale completed' ? (Number(entry.saleAmount) > Number(entry.judgment) && Number(entry.judgment) > 0 ? 'Saved. The sale went above the judgment, so the case moved to Surplus cases.' : 'Saved. Check Sale Surplus for the review item. Enter the final judgment and winning bid to move it to Surplus cases automatically.') : 'Case status saved.';
  } catch (error) {
   status.textContent = error.message;
  }
@@ -997,7 +1008,7 @@ function renderForeclosureSales() {
   track.textContent = foreclosureWatch[key] ? 'Tracked' : 'Track case';
   track.disabled = Boolean(foreclosureWatch[key]);
   track.addEventListener('click', () => {
-   const updated = {...foreclosureWatch, [key]: {county, caseNo: sale.caseNo, property: sale.address || 'See clerk sale list', source: sale.source, saleDate: sale.saleDate, stage: 'Sale scheduled'}};
+   const updated = {...foreclosureWatch, [key]: {county, caseNo: sale.caseNo, property: sale.address || 'See clerk sale list', source: sale.source, saleDate: sale.saleDate, stage: 'Sale scheduled', judgment: sale.judgment ? String(sale.judgment) : '', saleAmount: sale.bid ? String(sale.bid) : ''}};
    localStorage.setItem(foreclosureWatchKey, JSON.stringify(updated));
    foreclosureWatch = updated;
    render();
@@ -1030,7 +1041,7 @@ function renderForeclosureWatch() {
   edit.addEventListener('click', () => {
    foreclosureWatchForm.closest('details').open = true;
    foreclosureWatchForm.reset();
-   for (const [key, value] of Object.entries(entry)) foreclosureWatchForm.elements.namedItem(key).value = value;
+   for (const [key, value] of Object.entries(entry)) { const field = foreclosureWatchForm.elements.namedItem(key); if (field) field.value = value; }
    foreclosureWatchForm.elements.namedItem('stage').focus();
   });
   row.append(' ', edit);
@@ -1078,9 +1089,109 @@ function matchesLeadType(lead, filter) {
   default: return true;
  }
 }
+function clerkSourceLink(source){
+ return /^https:\/\//.test(source||'')?`<a href="${escapeHtml(source)}" target="_blank" rel="noopener noreferrer">View Clerk Source ↗</a>`:'Source: '+escapeHtml(source||'Not supplied');
+}
+function revealButton(kind,index){
+ return `<button type="button" class="btn orange" onclick="revealOwner('${kind}',${index},this)">Reveal Owner &amp; Phone (1 Credit)</button>`;
+}
+async function revealOwner(kind,index,button){
+ const rec=kind==='lead'?leads[index]:surplus[index];
+ if(!rec)return;
+ let mail=rec.mail||[rec.a,rec.city].filter(Boolean).join(', ');
+ if(splitMailing(mail).length<4){
+  const typed=prompt('Enter '+(rec.owner||'the owner')+'\'s full mailing address: street, city, state ZIP (for example 123 Main St, Ocala, FL 34470).',mail);
+  if(typed===null)return;
+  mail=typed.trim();
+  if(splitMailing(mail).length>=4){rec.mail=mail;save();}
+ }
+ button.dataset.owner=rec.owner||'';
+ button.dataset.mail=mail;
+ const data=await skipTraceOwner(button);
+ if(!data)return;
+ const want=nameWords(rec.owner).filter(w=>w.length>1);
+ const matches=!data.names?.length||data.names.some(n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length));
+ const fmtPhone=n=>String(n).replace(/(\d{3})(\d{3})(\d{4})$/,'($1) $2-$3');
+ rec.contactDetails={phones:data.phones||[],emails:data.emails||[],names:data.names||[],at:new Date().toISOString()};
+ for(const phone of data.phones||[])if(phone.dnc&&typeof orSuppress==='function')orSuppress(phone.number,'On the Do Not Call list (BatchData)');
+ if(matches){
+  const callable=(data.phones||[]).find(p=>!p.dnc);
+  if(!rec.phone&&callable)rec.phone=fmtPhone(callable.number);
+  if(!rec.email&&data.emails?.length)rec.email=data.emails[0];
+ }
+ save();
+}
+function followUpBox(s,index){
+ if(!s.followUp||s.followUp.done)return '';
+ return `<div class="followup small"><b>Follow up now:</b> ${escapeHtml(s.followUp.text)} <button type="button" onclick="doneFollowUp(${index})">Mark done</button></div>`;
+}
+function doneFollowUp(index){
+ if(!surplus[index]?.followUp)return;
+ surplus[index].followUp.done=new Date().toISOString();
+ save();render();
+}
+function filingAutoCounties(kind){
+ const auto=Object.keys(privateLists?.filings||{}).filter(c=>privateLists.filings[c]?.[kind]);
+ return auto.length?auto:['Hillsborough'];
+}
+function fillFilingCounties(kind){
+ const select=document.getElementById('filingCounty-'+kind);
+ const auto=filingAutoCounties(kind);
+ const current=select.value||auto[0];
+ const others=[...document.querySelectorAll('#sourceCounty option')].map(o=>o.value).filter(v=>v&&!auto.includes(v));
+ if(select.dataset.auto!==auto.join('|')){
+  const group=(label,values,mark)=>{const g=document.createElement('optgroup');g.label=label;g.append(...values.map(v=>new Option((mark?'✓ ':'')+v,v)));return g;};
+  select.replaceChildren(group('Automatic list',auto,true),group('Official-notice search',others,false));
+  select.dataset.auto=auto.join('|');
+ }
+ select.value=[...select.options].some(o=>o.value===current)?current:auto[0];
+ return select.value;
+}
+// A tracked foreclosure that sold above its judgment becomes a surplus case, keeping its contact history.
+function rolloverSoldForeclosures(){
+ const today=new Date().toISOString().slice(0,10);
+ const log=typeof orLogKey!=='undefined'?JSON.parse(localStorage.getItem(orLogKey)||'[]'):[];
+ let moved=0,changed=false;
+ for(const [key,entry] of Object.entries(foreclosureWatch)){
+  if(entry.rolledOver)continue;
+  const listed=(countyDiscovery?.foreclosureSales?.[entry.county]?.records||[]).find(r=>String(r.caseNo).trim().toUpperCase()===String(entry.caseNo).trim().toUpperCase());
+  if(listed){
+   if(!Number(entry.judgment)&&listed.judgment){entry.judgment=String(listed.judgment);changed=true;}
+   if(!Number(entry.saleAmount)&&listed.bid){entry.saleAmount=String(listed.bid);changed=true;}
+  }
+  const passed=entry.stage==='Sale completed'||(entry.stage==='Sale scheduled'&&entry.saleDate&&entry.saleDate<today);
+  const sale=Number(entry.saleAmount),debt=Number(entry.judgment);
+  if(!passed||!(debt>0)||!(sale>debt))continue;
+  const address=String(entry.property||'').trim().toLowerCase();
+  const lead=leads.find(l=>String(l.a||'').trim().toLowerCase()===address);
+  const sends=log.filter(e=>e.action==='Sent'&&String(e.detail||'').includes('|lead:'+address+'|')).map(e=>({at:e.at,contact:e.contact,detail:e.detail}));
+  const owner=entry.owner||lead?.owner||'';
+  const before=sends.filter(e=>!entry.saleDate||String(e.at).slice(0,10)<=entry.saleDate);
+  const stage=entry.contact||(before.length?'Contacted':'');
+  const lastContact=[entry.contactedAt,...before.map(e=>e.at.slice(0,10))].filter(Boolean).sort().at(-1)||'';
+  const warm=Boolean(stage);
+  const exists=surplus.some(x=>String(x.caseNo).trim().toUpperCase()===String(entry.caseNo).trim().toUpperCase()&&x.c===entry.county);
+  if(!exists){
+   surplus.unshift({a:entry.property,c:entry.county,caseNo:entry.caseNo,owner:owner||'Former owner (see court record)',sale,debt,auction:entry.saleDate||today,status:'Open',source:entry.source,claimStage:warm?'Owner contacted':'Researching',
+    phone:entry.phone||lead?.phone||'',email:entry.email||lead?.email||'',mail:lead?.mail||'',priorNotes:[entry.notes,lead?.notes].filter(Boolean).join(' · '),
+    contactDetails:lead?.contactDetails||null,outreachHistory:sends,priorContact:stage,rolledFrom:'Pre-foreclosure',warm,
+    followUp:warm?{due:today,text:(owner||'The former owner')+': you '+(stage==='Contacted'?'contacted':stage==='Replied'?'heard back from':'got an opt-in from')+' them before the '+(entry.saleDate||'')+' auction'+(lastContact?' (last contact '+lastContact+')':'')+'. Reach out now, mention your earlier conversation, and offer to check the Clerk\'s records for about '+fmt(sale-debt)+' in surplus.'}:null});
+   moved++;
+  }
+  entry.rolledOver=true;changed=true;
+ }
+ if(changed)localStorage.setItem(foreclosureWatchKey,JSON.stringify(foreclosureWatch));
+ if(moved){
+  save();
+  const status=document.getElementById('foreclosureWatchStatus');
+  if(status)status.textContent='Moved '+moved+' sold case'+(moved>1?'s':'')+' to Surplus cases.';
+ }
+}
+
 function render(){
  renderStart();
  renderStartTop();
+ rolloverSoldForeclosures();
  renderForeclosureWatch();
  renderDailyReview();
  if (tab === "county-funds") renderCountyFunds();
@@ -1089,10 +1200,10 @@ function render(){
  document.getElementById('cTotal').textContent=leads.length; document.getElementById('cHot').textContent=hot; document.getElementById('cVault').textContent=vault; document.getElementById('cInv').textContent=investors.length;
  let totalSurplus=surplus.reduce((s,x)=>s+Math.max(0,(x.sale-x.debt)),0); let openSurplus=surplus.filter(s=>s.status!='Claimed').length;
  document.getElementById('sTotal').textContent=fmt(totalSurplus); document.getElementById('sOpen').textContent=openSurplus;
- let badge=document.getElementById('modeBadge');badge.textContent=document.getElementById('cloudMsg').textContent;
+ setModeBadge(document.getElementById('cloudMsg').textContent);
  document.getElementById('logs').innerHTML=logs.length?logs.map(l=>`<div class="log"><b>${escapeHtml(l.d)} — ${escapeHtml(l.c)}</b><br>Found ${escapeHtml(l.found)} • Hot ${escapeHtml(l.hot)} • Fetched contacts 0 • Vaulted ${escapeHtml(l.vaulted)} • Surplus Checked ${escapeHtml(l.sFound||0)}</div>`).join(''):'<p class="small">No processing runs yet.</p>';
  let q=(document.getElementById('search')?.value||'').toLowerCase(); let fc=document.getElementById('fCounty')?.value||''; let fs=document.getElementById('fScore')?.value||'';
- document.getElementById('leadsList').innerHTML=leads.map((l,i)=>({l,i})).filter(x=>{let l=x.l; return (!q||l.a.toLowerCase().includes(q)||l.owner.toLowerCase().includes(q)||(l.email||'').toLowerCase().includes(q)||(l.phone||'').includes(q)) && (!fc||l.c==fc) && (!fs||labelOf(scoreOf(l))===fs) && matchesLeadType(l, document.getElementById('fLeadType').value)}).map(x=>{let l=x.l,i=x.i; let cls=labelOf(scoreOf(l)).toLowerCase(); let matched=investors.filter(v=>matchesBuyer(v,l)).slice(0,5); return `<div class="lead"><b>${escapeHtml(l.a)}</b> ${acceptanceBadge(l,cls)}<div class="small">${acceptanceDetails(l)}</div>${researchSummary(l)}${l.c === 'Polk' && /^\d{18}$/.test(l.parcelId) ? `<a href="${escapeHtml(polkParcelUrl("PARCELID = '" + l.parcelId + "'",1))}">Official Polk parcel record</a>` : ''}<div class="small"><b>CONTACT:</b> ${escapeHtml(l.owner)} • Phone: ${escapeHtml(l.phone||'Not supplied')} • Email: ${escapeHtml(l.email||'—')} • Mailing: ${escapeHtml(l.mail||'—')}<br>Notes: ${escapeHtml(l.notes||'—')} • ${escapeHtml(l.c)} • Equity ${l.equity==null?'Unknown':escapeHtml(l.equity)+'%'} ${l.vacant?'• Vacant':''} ${l.tax?'• Tax':''} ${l.fore?'• Foreclosure':''}</div><div class="small" style="margin-top:6px">Potential Buyers (confirm price and buy box): ${matched.length?matched.map(m=>escapeHtml(m.n)).join(', '):'No match'}</div><div class="flex" style="margin-top:8px">${l.bankruptcyState === "pending" ? "" : leadContactActions(l.phone)}<button type="button" onclick="openLeadResearch(${i})">Research</button><button onclick="moveVault(${i})">Vault</button><button onclick="delLead(${i})">Delete</button></div></div>`}).join('')||'<p class="small">No leads match.</p>';
+ document.getElementById('leadsList').innerHTML=leads.map((l,i)=>({l,i})).filter(x=>{let l=x.l; return (!q||l.a.toLowerCase().includes(q)||l.owner.toLowerCase().includes(q)||(l.email||'').toLowerCase().includes(q)||(l.phone||'').includes(q)) && (!fc||l.c==fc) && (!fs||labelOf(scoreOf(l))===fs) && matchesLeadType(l, document.getElementById('fLeadType').value)}).map(x=>{let l=x.l,i=x.i; let cls=labelOf(scoreOf(l)).toLowerCase(); let matched=investors.filter(v=>matchesBuyer(v,l)).slice(0,5); return `<div class="lead"><b>${escapeHtml(l.a)}</b> ${acceptanceBadge(l,cls)}<div class="small">${acceptanceDetails(l)}</div>${researchSummary(l)}${l.c === 'Polk' && /^\d{18}$/.test(l.parcelId) ? `<a href="${escapeHtml(polkParcelUrl("PARCELID = '" + l.parcelId + "'",1))}">Official Polk parcel record</a>` : ''}<div class="small"><b>CONTACT:</b> ${escapeHtml(l.owner)} • Phone: ${escapeHtml(l.phone||'Not supplied')} • Email: ${escapeHtml(l.email||'—')} • Mailing: ${escapeHtml(l.mail||'—')}<br>Notes: ${escapeHtml(l.notes||'—')} • ${escapeHtml(l.c)} • Equity ${l.equity==null?'Unknown':escapeHtml(l.equity)+'%'} ${l.vacant?'• Vacant':''} ${l.tax?'• Tax':''} ${l.fore?'• Foreclosure':''}</div><div class="small" style="margin-top:6px">Potential Buyers (confirm price and buy box): ${matched.length?matched.map(m=>escapeHtml(m.n)).join(', '):'No match'}</div><div class="flex" style="margin-top:8px">${l.bankruptcyState === "pending" ? "" : leadContactActions(l.phone)}${revealButton('lead',i)}<button type="button" onclick="openLeadResearch(${i})">Research</button><button onclick="moveVault(${i})">Vault</button><button onclick="delLead(${i})">Delete</button></div></div>`}).join('')||'<p class="small">No leads match.</p>';
  document.getElementById('vaultList').innerHTML=leads.filter(l=>l.vault).map(l=>`<div class="lead"><b>${escapeHtml(l.a)}</b> ${acceptanceBadge(l)}<div class="small">${escapeHtml(l.c)} • ${escapeHtml(l.owner)} • ${escapeHtml(l.phone||'Not supplied')} • ${escapeHtml(l.email||'')}</div></div>`).join('')||'<p class="small">Vault is empty. Process saved records or add a qualifying lead.</p>';
  document.getElementById('kanban').innerHTML=['Hot','Warm','Cold'].map(s=>`<h3>${s}</h3>`+leads.filter(l=>labelOf(scoreOf(l))===s).map(l=>`<div class="lead">${escapeHtml(l.a)} ${acceptanceBadge(l)}</div>`).join('')).join('');
  let fs2=document.getElementById('fSurplus')?.value||''; let fc2=document.getElementById('fSurplusCounty')?.value||'';
@@ -1103,8 +1214,9 @@ function render(){
  const near=cases.filter(({record})=>caseState(record)==='Near Deadline').length;
  const unverified=cases.filter(({record})=>caseState(record)==='Needs verification').length;
  renderClaimPipeline();
- document.getElementById('surplusReview').textContent=near+' planning dates within 14 days · '+unverified+' cases need verification';
- document.getElementById('surplusList').innerHTML=cases.filter(({record})=>!fs2||caseState(record)===fs2).map(({record:s,index})=>{let amt=Math.max(0,s.sale-s.debt); let dl=deadlineOf(s); let state=caseState(s); let cls=state==='Near Deadline'?'urgent':'surplus'; return `<div class="lead"><b>${escapeHtml(s.a)}</b> <span class="pill ${cls}">${state} • ${fmt(amt)} Estimated</span><div class="small">Case: ${escapeHtml(s.caseNo)} • ${escapeHtml(s.c)} • Former Owner: ${escapeHtml(s.owner)}<br>Sale ${fmt(s.sale)} — Debt ${fmt(s.debt)} = Estimated difference ${fmt(amt)}<br>Auction: ${escapeHtml(s.auction)} • Planning date: ${dl||'Needs verification'}<br>Source: ${escapeHtml(s.source||'Not supplied')}<br><b>Next Step:</b> Check with Clerk for this case number. General info only.</div><label>Claim stage <select onchange="setClaimStage(${index},this.value)">${CLAIM_STAGES.map(stage=>`<option${(s.claimStage||CLAIM_STAGES[0])===stage?' selected':''}>${stage}</option>`).join('')}</select></label> <button type="button" onclick="openSurplusSheet(${index})">Open surplus info sheet</button> <button type="button" onclick="downloadCaseReminder(${index})">Download calendar reminder</button> ${caseHoldControls(s,index)} ${surplusOutreachPanel(s,index)}</div>`}).join('')||'<p class="small">No surplus cases match.</p>';
+ const warmDue=surplus.filter(x=>x.followUp&&!x.followUp.done).length;
+ document.getElementById('surplusReview').textContent=near+' planning dates within 14 days · '+unverified+' cases need verification'+(warmDue?' · '+warmDue+' warm follow-up'+(warmDue>1?'s':'')+' due now':'');
+ document.getElementById('surplusList').innerHTML=cases.filter(({record})=>!fs2||caseState(record)===fs2).map(({record:s,index})=>{let amt=Math.max(0,s.sale-s.debt); let dl=deadlineOf(s); let state=caseState(s); let cls=state==='Near Deadline'?'urgent':'surplus'; return `<div class="lead"><b>${escapeHtml(s.a)}</b> <span class="pill ${cls}">${state} • ${fmt(amt)} Estimated</span>${s.warm?' <span class="pill warm">Warm Prior Contact</span>':''}<div class="small">Case: ${escapeHtml(s.caseNo)} • ${escapeHtml(s.c)} • Former Owner: ${escapeHtml(s.owner)}<br>Sale ${fmt(s.sale)} — Debt ${fmt(s.debt)} = Estimated difference ${fmt(amt)}<br>Auction: ${escapeHtml(s.auction)} • Planning date: ${dl||'Needs verification'}<br>${clerkSourceLink(s.source)}${s.phone||s.email?`<br>Contact: ${escapeHtml([s.phone,s.email].filter(Boolean).join(' · '))}`:''}${s.priorNotes?`<br>Before the sale: ${escapeHtml(s.priorNotes)}`:''}<br><b>Next Step:</b> Check with Clerk for this case number. General info only.</div>${followUpBox(s,index)}${revealButton('surplus',index)}<label>Claim stage <select onchange="setClaimStage(${index},this.value)">${CLAIM_STAGES.map(stage=>`<option${(s.claimStage||CLAIM_STAGES[0])===stage?' selected':''}>${stage}</option>`).join('')}</select></label> <button type="button" onclick="openSurplusSheet(${index})">Open surplus info sheet</button> <button type="button" onclick="downloadCaseReminder(${index})">Download calendar reminder</button> ${caseHoldControls(s,index)} ${surplusOutreachPanel(s,index)}</div>`}).join('')||'<p class="small">No surplus cases match.</p>';
  let qi=(document.getElementById('searchInv')?.value||'').toLowerCase();
  document.getElementById('invList').innerHTML=investors.filter(v=>!qi||v.n.toLowerCase().includes(qi)||(v.city||'').toLowerCase().includes(qi)||(v.box||'').toLowerCase().includes(qi)).map(v=>`<div class="lead"><b>${escapeHtml(v.n)}</b> <span class="pill surplus">${escapeHtml(v.type||'Buyer')}</span><div class="small"><b>CONTACT:</b> Phone: ${escapeHtml(v.p)} • Email: ${escapeHtml(v.e||'—')} • City: ${escapeHtml(v.city||'—')} • Max: ${v.max?fmt(v.max):'—'}<br>Buy Box: ${escapeHtml(v.box)}<br>Notes: ${escapeHtml(v.notes||'')}</div></div>`).join('');
 
@@ -1428,9 +1540,10 @@ if(!localStorage.getItem('rdpTourDone')&&!navigator.webdriver&&!/billing=/.test(
 // Publishable project key only. Authentication tokens stay in memory.
 const CLOUD_URL='https://jfmedjpcvbwmkytdjbmm.supabase.co';
 const CLOUD_KEY='sb_publishable_2wx2AEIzFiUwFvPkwV9x8A_rtbUxftX';
+function setModeBadge(m){const b=document.getElementById('modeBadge');b.textContent=m;b.classList.toggle('ok',/^Cloud synced/.test(m));}
 const cloudMsg=m=>{
  document.getElementById('cloudMsg').textContent=m;
- document.getElementById('modeBadge').textContent=m;
+ setModeBadge(m);
 };
 let privateLists=null;
 async function openPrivateLists(){
@@ -1534,6 +1647,14 @@ async function loadFilings(kind){
  const output=document.getElementById('filings-'+kind);
  const request=Symbol();
  output.namedRequest=request;
+ const county=fillFilingCounties(kind);
+ if(!filingAutoCounties(kind).includes(county)){
+  const [name,st='FL']=county.split(/, (?=[A-Z]{2}$)/);
+  const words=kind==='probate'?'probate estate notice to creditors':'lis pendens foreclosure notice of sale';
+  const link=Object.assign(document.createElement('a'),{href:'https://www.google.com/search?q='+encodeURIComponent('"'+name+' County" '+({FL:'Florida',GA:'Georgia',NC:'North Carolina',SC:'South Carolina'})[st]+' '+words),target:'_blank',rel:'noopener noreferrer',textContent:'Search '+name+' County official notices ↗'});
+  output.replaceChildren(name+' County doesn\'t have an automatic '+FILING_LABELS[kind].replace(/s$/,'')+' list yet. ',link,'. Save any case you find as a lead.');
+  return;
+ }
  if(!cloudSession){
   const signIn=Object.assign(document.createElement('button'),{type:'button',className:'btn',textContent:'Go to Settings to sign in'});
   signIn.addEventListener('click',()=>go('settings'));
@@ -1543,12 +1664,13 @@ async function loadFilings(kind){
   await cloudRefresh();
   privateLists ||= await openPrivateLists();
   if(output.namedRequest!==request)return;
-  const result=privateLists.filings?.Hillsborough?.[kind];
+  fillFilingCounties(kind);
+  const result=privateLists.filings?.[county]?.[kind];
   if(!result){output.textContent='These filings appear after the next county scan (weekday mornings).';return;}
-  if(result.status!=='ok'){output.textContent='The Hillsborough clerk feed was unavailable on the last scan. It will retry on the next weekday scan.';return;}
+  if(result.status!=='ok'){output.textContent='The '+county+' clerk feed was unavailable on the last scan. It will retry on the next weekday scan.';return;}
   const records=result.records;
   const heading=document.createElement('h3');
-  heading.textContent='Hillsborough · '+records.length+' new '+FILING_LABELS[kind]+' in the last 30 days';
+  heading.textContent=county+' · '+records.length+' new '+FILING_LABELS[kind]+' in the last 30 days';
   const note=document.createElement('p');note.className='small';
   note.textContent=(kind==='probate'
    ?'From the clerk\'s daily probate filings. Confirm the estate owns the property and who has authority to sell before making an offer, and contact families respectfully. '
@@ -1624,6 +1746,7 @@ async function skipTraceOwner(button){
   const relative=wrong&&data.names.some(n=>want.slice(1).some(w=>n.split(/[^A-Z']+/).includes(w)));
   out.textContent=(wrong?'WARNING: these records are for '+data.names.join(', ')+', not '+expected+'. '+(relative?'They share a last name and may be a relative, but these aren\'t '+expected+'\'s own numbers. ':'Don\'t contact them. '):'')
    +(differs?'CAUTION: the middle initial doesn\'t match '+expected+', so this may be a different person. Confirm before contacting. ':'')+(data.names?.length&&!wrong?'Records for '+data.names.join(', ')+': ':'')+(found.length?found.join(' · '):(data.matched===0?'BatchData has no record of anyone at this address.':'BatchData found no phone or email for this address.')+' Try an owner-name match above, or the mailing address on the clerk record.');
+ return data;
  }catch(error){out.textContent=error.message;button.disabled=false;}
 }
 async function findSurplusOwner(button){
@@ -1881,6 +2004,6 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your RealDealsPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=36',{updateViaCache:'none'}).catch(()=>{});
-</script><script src="property-search.js?v=36"></script><script src="deal-desk.js?v=36"></script><script src="outreach.js?v=36"></script></body></html>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=37',{updateViaCache:'none'}).catch(()=>{});
+</script><script src="property-search.js?v=37"></script><script src="deal-desk.js?v=37"></script><script src="outreach.js?v=37"></script></body></html>
 
