@@ -541,3 +541,126 @@ if (typeof window !== 'undefined') {
     }, 800);
   }
 }
+
+// ---- State expansion directory and votes ----
+let statesData = null;
+async function statesShown() {
+  const out = document.getElementById('statesStatus');
+  out.textContent = 'Loading states…';
+  try {
+    const ref = window.usCountiesRef || await fetch('./us-counties.json').then(r => r.json());
+    const headers = {apikey: CLOUD_KEY};
+    const [live, counts] = await Promise.all([
+      fetch(CLOUD_URL + '/rest/v1/us_states_ref?select=code,scraper_status', {headers}).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(CLOUD_URL + '/rest/v1/rpc/state_vote_counts', {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: '{}'}).then(r => r.ok ? r.json() : []).catch(() => []),
+    ]);
+    let mine = null, owner = false;
+    if (cloudSession) {
+      await cloudRefresh();
+      [mine] = await cloudRequest('/rest/v1/state_expansion_votes?select=state_code').catch(() => []);
+      owner = (await orAdminCall({action: 'probe'}).catch(() => ({}))).owner === true;
+    }
+    const status = new Map(live.map(r => [r.code, r.scraper_status]));
+    const votes = new Map(counts.map(r => [r.state_code, Number(r.votes)]));
+    statesData = {states: ref.states.map(s => ({...s, status: status.get(s.code) || s.status, votes: votes.get(s.code) || 0, counties: (ref.counties[s.code] || []).length})), mine: mine?.state_code || null, owner};
+    out.textContent = (cloudSession ? (statesData.mine ? 'Your vote: ' + ref.states.find(s => s.code === statesData.mine)?.name + '. ' : 'You have not voted yet. ') : 'Sign in under Settings to vote. ')
+      + statesData.states.reduce((n, s) => n + s.counties, 0).toLocaleString() + ' counties in ' + (statesData.states.length - 1) + ' states and DC.';
+    statesRender();
+  } catch (error) { out.textContent = 'The state directory is unavailable right now.'; }
+}
+function statesRender() {
+  const box = document.getElementById('statesBoard');
+  if (!statesData || !box) return;
+  const q = (document.getElementById('statesSearch').value || '').trim().toLowerCase();
+  const label = {ACTIVE: 'Active', COMING_SOON: 'Coming soon', ATTORNEY_ONLY: 'Attorney only'};
+  const cls = {ACTIVE: 'surplus', COMING_SOON: 'cold', ATTORNEY_ONLY: 'urgent'};
+  const rows = [...statesData.states].filter(s => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase() === q)
+    .sort((a, b) => (a.status === 'ACTIVE') - (b.status === 'ACTIVE') || b.votes - a.votes || a.name.localeCompare(b.name));
+  const table = document.createElement('table');
+  table.innerHTML = '<thead><tr><th>State</th><th>Status</th><th>Counties</th><th>Votes</th><th></th></tr></thead>';
+  const body = table.createTBody();
+  for (const s of rows) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = s.name;
+    const st = tr.insertCell();
+    st.innerHTML = `<span class="pill ${cls[s.status]}">${label[s.status]}</span>`;
+    tr.insertCell().textContent = s.counties;
+    tr.insertCell().textContent = s.votes;
+    const act = tr.insertCell();
+    if (s.status !== 'ACTIVE' && cloudSession) {
+      const vote = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: statesData.mine === s.code ? 'Your vote ✓' : 'Vote'});
+      vote.disabled = statesData.mine === s.code;
+      vote.addEventListener('click', () => statesVote(s.code));
+      act.append(vote);
+    }
+    if (statesData.owner) {
+      const pick = document.createElement('select');
+      pick.setAttribute('aria-label', 'Status for ' + s.name);
+      pick.append(...Object.entries(label).map(([k, v]) => new Option(v, k)));
+      pick.value = s.status;
+      pick.addEventListener('change', () => statesSetStatus(s.code, pick.value));
+      act.append(' ', pick);
+    }
+  }
+  box.replaceChildren(table);
+}
+async function statesVote(code) {
+  try {
+    await cloudRefresh();
+    await cloudRequest('/rest/v1/state_expansion_votes?on_conflict=user_id', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates'},
+      body: JSON.stringify({user_id: cloudSession.user.id, state_code: code, created_at: new Date().toISOString()})});
+    await statesShown();
+  } catch (error) { document.getElementById('statesStatus').textContent = error.message; }
+}
+async function statesSetStatus(code, status) {
+  const name = statesData.states.find(s => s.code === code)?.name;
+  if (status === 'ACTIVE' && !confirm('Mark ' + name + ' active? Everyone who voted for it gets a "Your Voted State Is Now Live!" email.')) { statesRender(); return; }
+  try {
+    const data = await orAdminCall({action: 'state_status', state: code, status});
+    document.getElementById('statesStatus').textContent = data.message;
+    await statesShown();
+  } catch (error) { document.getElementById('statesStatus').textContent = error.message; }
+}
+
+// ---- Partner network directory ----
+async function partnersShown() {
+  const list = document.getElementById('partnersList');
+  if (!cloudSession) { list.innerHTML = '<p class="small">Sign in under Settings to see vetted partners.</p>'; return; }
+  try {
+    await cloudRefresh();
+    const [rows, probe] = await Promise.all([cloudRequest('/rest/v1/partner_directory?select=*&order=kind,name'), orAdminCall({action: 'probe'}).catch(() => ({}))]);
+    const owner = probe.owner === true;
+    document.getElementById('partnerAdmin').classList.toggle('hidden', !owner);
+    const kinds = {attorney: 'Attorneys', title: 'Title companies', notary: 'Mobile notaries'};
+    list.replaceChildren(...(rows.length ? Object.entries(kinds).flatMap(([k, heading]) => {
+      const mine = rows.filter(r => r.kind === k);
+      if (!mine.length) return [];
+      const h = Object.assign(document.createElement('h3'), {textContent: heading});
+      return [h, ...mine.map(r => {
+        const card = document.createElement('div');
+        card.className = 'lead';
+        const title = Object.assign(document.createElement('b'), {textContent: r.name});
+        const info = Object.assign(document.createElement('div'), {className: 'small', textContent: [r.states && 'Serves ' + r.states, r.phone, r.email, r.notes].filter(Boolean).join(' · ')});
+        card.append(title, info);
+        if (r.website) card.append(Object.assign(document.createElement('a'), {href: r.website, target: '_blank', rel: 'noopener noreferrer', textContent: 'Website ↗'}));
+        if (owner) {
+          const del = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: 'Remove'});
+          del.addEventListener('click', async () => { if (confirm('Remove ' + r.name + '?')) { await orAdminCall({action: 'partner_remove', id: r.id}).catch(e => alert(e.message)); partnersShown(); } });
+          card.append(' ', del);
+        }
+        return card;
+      })];
+    }) : [Object.assign(document.createElement('p'), {className: 'small', textContent: 'No vetted partners listed yet. Use the official directories below to find a licensed professional.'})]));
+  } catch (error) { list.textContent = error.message; }
+}
+async function partnerAdd(event) {
+  event.preventDefault();
+  const form = event.target;
+  const out = document.getElementById('partnerAddStatus');
+  try {
+    const data = await orAdminCall({action: 'partner_add', partner: Object.fromEntries(new FormData(form))});
+    out.textContent = data.message;
+    form.reset();
+    partnersShown();
+  } catch (error) { out.textContent = error.message; }
+}

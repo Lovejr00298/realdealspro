@@ -12,6 +12,7 @@ canvas{display:block;border:1px solid #888;border-radius:6px;width:100%;max-widt
 button{padding:10px 16px;font-size:16px;margin:6px 6px 0 0}
 input[type=text]{width:100%;max-width:600px;padding:10px;font-size:16px;box-sizing:border-box}
 .small{font-size:13px;color:#555}
+#vault{border:1px solid #ccc;border-radius:8px;padding:12px;margin-top:18px}#vault label{display:block;margin:10px 0 4px;font-weight:600}#vault input[type=file]{font-size:16px;max-width:100%}.ron{display:inline-block;background:#0b1e3a;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;margin-top:6px}
 </style>
 </head>
 <body>
@@ -28,6 +29,19 @@ input[type=text]{width:100%;max-width:600px;padding:10px;font-size:16px;box-sizi
 <button type="button" id="clear">Clear signature</button>
 <p><label><input type="checkbox" id="consent"> I agree to sign this document electronically. My electronic signature has the same effect as my handwritten signature.</label></p>
 <button type="button" id="sign">Sign document</button>
+</div>
+<div id="vault" hidden>
+<h2>Upload your documents</h2>
+<p class="small">The sender needs these to file your claim. Files go to a private, secure folder that only the sender can open. On a phone you can take a photo.</p>
+<label for="photoId">1. Government photo ID (driver's license, state ID or passport), front side</label>
+<input id="photoId" type="file" accept="image/*,application/pdf">
+<button type="button" data-kind="photo_id" data-input="photoId" class="upload">Upload photo ID</button>
+<label for="w9">2. Signed IRS Form W-9</label>
+<p class="small">Don't have one? <a href="https://www.irs.gov/pub/irs-pdf/fw9.pdf" target="_blank" rel="noopener">Download Form W-9 from the IRS</a>, fill it in and sign it, then take a photo or upload the PDF.</p>
+<input id="w9" type="file" accept="image/*,application/pdf">
+<button type="button" data-kind="w9" data-input="w9" class="upload">Upload W-9</button>
+<p id="vaultStatus" role="status"></p>
+<div id="ronBox" hidden><h2>Notarize online</h2><p class="small">Some claim forms must be notarized. If the sender asked you to, you can meet a licensed notary by video.</p><a id="ron" class="ron" target="_blank" rel="noopener noreferrer">Launch Online Notary (RON)</a></div>
 </div>
 <script>
 const API = 'https://jfmedjpcvbwmkytdjbmm.supabase.co/rest/v1/rpc/';
@@ -55,6 +69,8 @@ function show(doc) {
   $('doc').hidden = false;
   $('print').hidden = false;
   $('signing').hidden = doc.status !== 'sent';
+  $('vault').hidden = false;
+  if (/^https:\/\//.test(doc.ron_url || '')) { $('ron').href = doc.ron_url; $('ronBox').hidden = false; }
   if (doc.status === 'signed') status('Signed by ' + doc.signed_name + ' on ' + new Date(doc.signed_at).toLocaleString() + '. Keep a copy for your records.');
   else { status('Prepared for ' + doc.signer_name + '.'); $('name').value ||= doc.signer_name; }
 }
@@ -90,6 +106,24 @@ $('sign').addEventListener('click', async () => {
   } catch (error) { status(error.message); }
   finally { $('sign').disabled = false; }
 });
+const VAULT = 'https://jfmedjpcvbwmkytdjbmm.supabase.co/functions/v1/case-vault';
+const readBase64 = file => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1]); r.onerror = reject; r.readAsDataURL(file); });
+document.querySelectorAll('.upload').forEach(button => button.addEventListener('click', async () => {
+  const file = $(button.dataset.input).files[0];
+  const out = $('vaultStatus');
+  if (!file) { out.textContent = 'Choose a file or take a photo first.'; return; }
+  if (file.size > 10 * 1024 * 1024) { out.textContent = 'The file is larger than 10 MB. Take a smaller photo or scan.'; return; }
+  button.disabled = true;
+  out.textContent = 'Uploading…';
+  try {
+    const response = await fetch(VAULT, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'},
+      body: JSON.stringify({request_id: requestId, kind: button.dataset.kind, content_type: file.type || 'application/octet-stream', data: await readBase64(file)})});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || 'Upload failed. Try again.');
+    out.textContent = data.message + ' Thank you.';
+    button.textContent = 'Uploaded ✓';
+  } catch (error) { out.textContent = error.message; button.disabled = false; }
+}));
 load();
 </script>
 </body>
