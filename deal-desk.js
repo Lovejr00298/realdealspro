@@ -229,9 +229,9 @@ const ddClaimForms = {
 const ddNoPoaCounties = {GA: ['DeKalb', 'Chatham']};
 
 const ddDocs = {
-  surplusAgreement: {title: 'Surplus Funds Recovery Services Agreement', fields: ['client', 'caseNo', 'county', 'property', 'saleDate', 'salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'saleType']},
-  flTaxDeedClaim: {title: 'Claim to Receive Surplus Proceeds of a Tax Deed Sale', fields: ['client', 'claimantAddress', 'claimantPhone', 'claimantEmail', 'caseNo', 'county', 'property', 'saleDate', 'surplus'], states: ['FL']},
-  surplusPoa: {title: 'Limited Power of Attorney — Surplus Funds Claim', fields: ['client', 'caseNo', 'county', 'property', 'surplus']},
+  surplusAgreement: {title: 'Surplus Funds Recovery Services Agreement', fields: ['client', 'caseNo', 'parcelId', 'county', 'property', 'saleDate', 'salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'saleType']},
+  flTaxDeedClaim: {title: 'Florida Tax Deed Owner Packet: Clerk Cover Sheet and Claim to Receive Surplus Proceeds', fields: ['client', 'claimantAddress', 'claimantPhone', 'claimantEmail', 'caseNo', 'parcelId', 'county', 'property', 'saleDate', 'noticeDate', 'surplus'], states: ['FL']},
+  surplusPoa: {title: 'Limited Power of Attorney — Surplus Funds Claim', fields: ['client', 'caseNo', 'parcelId', 'county', 'property', 'surplus']},
   purchase: {title: 'Real Estate Purchase and Sale Agreement (As-Is Cash)', fields: ['seller', 'buyer', 'property', 'county', 'price', 'deposit', 'closeDate', 'inspectionDays']},
   assignment: {title: 'Assignment of Purchase and Sale Agreement', fields: ['seller', 'buyer', 'assignee', 'property', 'contractDate', 'assignFee', 'deposit']},
   jv: {title: 'Joint Venture Agreement (Single Transaction)', fields: ['partner', 'property', 'county', 'splitPct', 'duties']},
@@ -242,7 +242,8 @@ const ddFieldLabels = {client: 'Client / former owner name', caseNo: 'Case or ta
   salePrice: 'Sale price $', surplus: 'Surplus amount $', assessed: 'Assessed value $', debt: 'Approximate debt $', feePct: 'Fee % of surplus', saleType: 'Sale type',
   seller: 'Seller name', buyer: 'Buyer name', assignee: 'Assignee (end buyer)', price: 'Purchase price $', deposit: 'Earnest money deposit $', closeDate: 'Closing date',
   inspectionDays: 'Inspection period (days)', contractDate: 'Original contract date', assignFee: 'Assignment fee $', partner: 'Joint venture partner name',
-  splitPct: 'Your share of net profit %', duties: 'Partner responsibilities', termMonths: 'Term (months)', claimantAddress: 'Claimant mailing address', claimantPhone: 'Claimant phone', claimantEmail: 'Claimant email'};
+  splitPct: 'Your share of net profit %', duties: 'Partner responsibilities', termMonths: 'Term (months)', claimantAddress: 'Claimant mailing address', claimantPhone: 'Claimant phone', claimantEmail: 'Claimant email', parcelId: 'Parcel ID (optional)', noticeDate: 'Date on the clerk\'s surplus notice (optional)'};
+const ddOptionalFields = new Set(['parcelId', 'noticeDate']);
 const ddNumberFields = new Set(['salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'price', 'deposit', 'inspectionDays', 'assignFee', 'splitPct', 'termMonths']);
 
 function ddDocFields() {
@@ -250,7 +251,7 @@ function ddDocFields() {
   document.getElementById('ddDocFields').innerHTML = doc.fields.map(name => {
     if (name === 'saleType') return `<label class="small">${ddFieldLabels[name]}<select name="saleType"><option value="mortgage">Mortgage foreclosure sale</option><option value="taxdeed">Tax deed / tax sale</option></select></label>`;
     const type = ddNumberFields.has(name) ? 'number" min="0" step="any' : /Date$/.test(name) ? 'date' : 'text';
-    return `<label class="small">${ddFieldLabels[name]}<input name="${name}" type="${type}" required></label>`;
+    return `<label class="small">${ddFieldLabels[name]}<input name="${name}" type="${type}"${ddOptionalFields.has(name) ? '' : ' required'}></label>`;
   }).join('');
   ddRenderRules();
 }
@@ -276,7 +277,7 @@ function ddDocBody(kind, state, v, b) {
     const fee = Number(v.feePct);
     const feeAmt = Number(v.surplus) * fee / 100;
     const flMortgage = state === 'FL' && v.saleType === 'mortgage';
-    return `<p>This Agreement is between <b>${escapeHtml(v.client)}</b> ("Client") and <b>${escapeHtml(you)}</b> ("Company") regarding surplus funds from the ${v.saleType === 'taxdeed' ? 'tax deed / tax sale' : 'foreclosure sale'} in Case No. <b>${escapeHtml(v.caseNo)}</b>, ${escapeHtml(v.county)} County, ${st}, for the property at <b>${escapeHtml(v.property)}</b>.</p>
+    return `${flMortgage ? '<p style="border:2px solid #111;padding:10px;font-size:16px"><b>NOTICE REQUIRED BY FLA. STAT. § 45.033(3)(a)2: THE OWNER DOES NOT NEED AN ATTORNEY OR OTHER REPRESENTATIVE TO RECOVER SURPLUS FUNDS IN A FORECLOSURE. TOTAL COMPENSATION UNDER THIS ASSIGNMENT MAY NOT EXCEED 12 PERCENT OF THE SURPLUS (§ 45.033(3)(d)).</b></p>' : ''}${v.parcelId ? `<p class="small">Parcel ID: ${escapeHtml(v.parcelId)}</p>` : ''}<p>This Agreement is between <b>${escapeHtml(v.client)}</b> ("Client") and <b>${escapeHtml(you)}</b> ("Company") regarding surplus funds from the ${v.saleType === 'taxdeed' ? 'tax deed / tax sale' : 'foreclosure sale'} in Case No. <b>${escapeHtml(v.caseNo)}</b>, ${escapeHtml(v.county)} County, ${st}, for the property at <b>${escapeHtml(v.property)}</b>.</p>
     <h3>1. Important notice to Client</h3><p><b>You do not need an attorney or any other representative to recover surplus funds. You may file a claim directly with the Clerk of Court at no cost other than any filing or service fees the Clerk requires.</b> You may cancel this Agreement as provided in Section 7.</p>
     <h3>2. Financial disclosure</h3><table><tr><td>Sale date</td><td>${escapeHtml(v.saleDate)}</td></tr><tr><td>Sale price</td><td>${ddMoney(v.salePrice)}</td></tr><tr><td>Assessed value (may be lower than actual market value)</td><td>${ddMoney(v.assessed)}</td></tr><tr><td>Approximate debt encumbering the property</td><td>${ddMoney(v.debt)}</td></tr><tr><td>Approximate equity</td><td>${ddMoney(Math.max(0, v.assessed - v.debt))}</td></tr><tr><td>Surplus reported by the Clerk (subject to change and to timely lienholder claims)</td><td>${ddMoney(v.surplus)}</td></tr></table>
     <h3>3. Services</h3><p>Company will research the case record, locate and prepare claim documents, coordinate filings with the Clerk and the court, and keep Client informed. Company is not a law firm and does not give legal advice. If a hearing or contested proceeding is required, Client may retain an attorney of Client's choosing.</p>
@@ -287,7 +288,7 @@ function ddDocBody(kind, state, v, b) {
     <h3>8. Other terms</h3><p>Governed by the laws of ${st}. This is the entire agreement and may be changed only in writing signed by both parties.</p>
     ${sig(v.client + ' (Client)', you + (b.agent ? ' — by ' + b.agent : '') + ' (Company)')}${notary}`;
   }
-  if (kind === 'flTaxDeedClaim') return `<p class="small">Statutory form under Fla. Stat. 197.582(3). If the clerk mailed its own claim form, you may use that instead. Attach a copy of the clerk's Notice of Surplus Funds. File within 120 days of the notice date.</p>
+  if (kind === 'flTaxDeedClaim') return ddClerkCover(v, b) + `<h2 style="page-break-before:always;text-align:center">Claim to Receive Surplus Proceeds of a Tax Deed Sale</h2><p class="small">Statutory form under Fla. Stat. 197.582(3). If the clerk mailed its own claim form, you may use that instead. Attach a copy of the clerk's Notice of Surplus Funds. File within 120 days of the notice date.</p>
     <p>Complete and return to: Clerk of the Circuit Court, ${escapeHtml(v.county)} County, Florida, Tax Deed Department.</p>
     <p><b>Note:</b> The Clerk of the Court must pay all valid liens before distributing surplus funds to a titleholder.</p>
     <table><tr><td>Claimant's name</td><td>${escapeHtml(v.client)}</td></tr><tr><td>Contact name, if applicable</td><td>${escapeHtml(b.agent || '')}</td></tr><tr><td>Address</td><td>${escapeHtml(v.claimantAddress)}</td></tr><tr><td>Telephone number</td><td>${escapeHtml(v.claimantPhone)}</td></tr><tr><td>E-mail address</td><td>${escapeHtml(v.claimantEmail)}</td></tr><tr><td>Tax deed no.</td><td>${escapeHtml(v.caseNo)}</td></tr><tr><td>Property</td><td>${escapeHtml(v.property)}</td></tr><tr><td>Date of sale (if known)</td><td>${escapeHtml(v.saleDate)}</td></tr></table>
@@ -327,7 +328,7 @@ function ddBuildDoc() {
   const state = document.getElementById('ddDocState').value;
   const v = Object.fromEntries(new FormData(document.getElementById('ddDocForm')));
   for (const name of ddDocs[kind].fields) {
-    if (!String(v[name] ?? '').trim()) throw Error('Complete: ' + ddFieldLabels[name] + '.');
+    if (!String(v[name] ?? '').trim()) { if (ddOptionalFields.has(name)) continue; throw Error('Complete: ' + ddFieldLabels[name] + '.'); }
     if (ddNumberFields.has(name) && (!Number.isFinite(Number(v[name])) || Number(v[name]) < 0)) throw Error(ddFieldLabels[name] + ' must be a non-negative number.');
   }
   if (kind === 'surplusAgreement') {
@@ -339,7 +340,7 @@ function ddBuildDoc() {
   if (kind === 'surplusPoa' && noPoa) throw Error(noPoa + ' County does not accept powers of attorney for excess funds. The owner must file the claim directly (or through a Georgia-licensed attorney).');
   if (kind === 'jv' && Number(v.splitPct) > 100) throw Error('Profit share cannot exceed 100%.');
   const b = ddBrand();
-  const title = ddDocs[kind].title;
+  const title = ddDocTitle(kind, state, v);
   const contact = [b.company || b.name, b.address, b.phone, b.email].filter(Boolean).map(escapeHtml).join(' · ');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Georgia,serif;max-width:780px;margin:24px auto;padding:0 18px;line-height:1.45;color:#111}h1{font-size:22px;text-align:center}h3{font-size:15px;margin:16px 0 4px}table{border-collapse:collapse;width:100%}td{border:1px solid #999;padding:5px}.draft{border:2px solid #b91c1c;color:#b91c1c;padding:8px;font-family:Arial,sans-serif;font-size:13px}.sig{display:flex;gap:30px;flex-wrap:wrap;margin-top:28px}.sig>div{flex:1;min-width:220px}.line{border-bottom:1px solid #000;height:34px}.hdr{text-align:center;font-family:Arial,sans-serif;font-size:12px}@media print{.noprint{display:none}}</style></head><body>
     ${b.logo ? `<div style="text-align:center"><img src="${escapeHtml(b.logo)}" alt="" style="max-height:60px"></div>` : ''}<div class="hdr">${contact}</div>
@@ -358,13 +359,13 @@ async function ddSendForSignature() {
     const {title, html, signer, v} = ddBuildDoc();
     await cloudRefresh();
     const [row] = await cloudRequest('/rest/v1/signature_requests?select=id', {method: 'POST', headers: {Prefer: 'return=representation'},
-      body: JSON.stringify({title, document_html: html, signer_name: signer, case_key: v.caseNo ? String(v.caseNo).trim().toUpperCase() : null})});
+      body: JSON.stringify({title, document_html: html, signer_name: signer, case_key: v.caseNo ? String(v.caseNo).trim().toUpperCase() : null, ron_url: ddRonUrl()})});
     const link = location.origin + '/sign.html?id=' + encodeURIComponent(row.id);
     const field = Object.assign(document.createElement('input'), {readOnly: true, value: link});
     field.setAttribute('aria-label', 'Signing link');
     const copy = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: 'Copy link'});
     copy.addEventListener('click', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = 'Copied'; }));
-    const message = 'Please review and sign: ' + title + ' ' + link;
+    const message = 'Please review and sign: ' + title + '. After signing, the page asks for a photo of your government ID and a signed IRS Form W-9. ' + link;
     const email = Object.assign(document.createElement('a'), {href: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message), textContent: 'Email it'});
     const text = Object.assign(document.createElement('a'), {href: 'sms:?&body=' + encodeURIComponent(message), textContent: 'Text it'});
     const label = document.createElement('p');
@@ -398,6 +399,8 @@ async function ddLoadSignatures() {
       });
     }
     if (advanced) { save(); render(); }
+    const uploads = await ddUploadsFor(rows.map(row => row.id));
+    if (list.signRequest !== request) return;
     list.replaceChildren(...(rows.length ? rows.map(row => {
       const line = document.createElement('div');
       line.className = 'lead';
@@ -411,6 +414,12 @@ async function ddLoadSignatures() {
         button.addEventListener('click', () => navigator.clipboard?.writeText(location.origin + '/sign.html?id=' + encodeURIComponent(row.id)).then(() => { button.textContent = 'Copied'; }));
       }
       line.append(button);
+      for (const file of uploads.filter(u => u.request_id === row.id)) {
+        const open = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: (file.kind === 'w9' ? 'W-9' : 'Photo ID') + ' ↗'});
+        open.title = 'Uploaded ' + new Date(file.created_at).toLocaleString() + '. Opens a private link that expires in 5 minutes.';
+        open.addEventListener('click', () => ddOpenUpload(file.path));
+        line.append(' ', open);
+      }
       return line;
     }) : [Object.assign(document.createElement('p'), {textContent: 'No documents sent for signature yet.'})]));
   } catch (error) {
@@ -451,3 +460,80 @@ function dealDeskInit() {
   ddDocFields();
 }
 dealDeskInit();
+
+// ---- Saved-case autofill and Florida routing ----
+function ddRonUrl() {
+  const saved = localStorage.getItem('rdp_ron_url') || '';
+  return /^https:\/\//.test(saved) ? saved : 'https://www.proof.com/';
+}
+function ddCaseState(record) {
+  const m = String(record.c || '').match(/, ([A-Z]{2})$/);
+  return m ? m[1] : 'FL';
+}
+function ddSaleType(record) {
+  if (record.saleType) return record.saleType;
+  return record.rolledFrom || /(^|[\s-])CA([\s-]|$)/i.test(String(record.caseNo || '')) ? 'mortgage' : 'taxdeed';
+}
+function ddFillCasePicker() {
+  const select = document.getElementById('ddCasePick');
+  if (!select) return;
+  const ron = document.getElementById('ddRonUrl');
+  if (ron && !ron.value) ron.value = localStorage.getItem('rdp_ron_url') || '';
+  const current = select.value;
+  select.replaceChildren(new Option('Start blank', ''), ...surplus.map((r, i) => new Option(`${r.owner || 'Unknown owner'} · ${r.c} · ${r.caseNo} · ${fmt(Math.max(0, r.sale - r.debt))}`, String(i))));
+  select.value = current;
+}
+function ddDocTitle(kind, state, v) {
+  if (kind === 'surplusAgreement' && state === 'FL' && v.saleType === 'mortgage') return 'Assignment of Right to Surplus Funds — Mortgage Foreclosure (Fla. Stat. § 45.033)';
+  return ddDocs[kind].title;
+}
+function ddUseCase(value) {
+  const route = document.getElementById('ddRoute');
+  const record = surplus[Number(value)];
+  if (value === '' || !record) { route.textContent = ''; return; }
+  const state = ddCaseState(record);
+  const saleType = ddSaleType(record);
+  document.getElementById('ddDocState').value = state;
+  document.getElementById('ddDocType').value = state === 'FL' && saleType === 'taxdeed' ? 'flTaxDeedClaim' : 'surplusAgreement';
+  ddDocFields();
+  const county = String(record.c || '').replace(/, [A-Z]{2}$/, '');
+  const amount = Math.max(0, Number(record.sale) - Number(record.debt || 0));
+  const parcel = record.parcelId || (/^[\d-]{8,}$/.test(String(record.a || '')) ? record.a : '');
+  const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : 100);
+  const values = {client: record.owner, caseNo: record.caseNo, parcelId: parcel, county, property: record.a, saleDate: /^\d{4}-\d{2}-\d{2}$/.test(record.auction || '') ? record.auction : '',
+    salePrice: record.sale, surplus: amount, assessed: record.assessed ?? '', debt: record.debt ?? 0, feePct: fee, saleType,
+    claimantAddress: record.mail || '', claimantPhone: record.phone || '', claimantEmail: record.email || record.emailPreference?.email || ''};
+  for (const [name, val] of Object.entries(values)) {
+    const field = document.querySelector(`#ddDocFields [name="${name}"]`);
+    if (field && val !== undefined && val !== null && val !== '') field.value = val;
+  }
+  route.textContent = state !== 'FL' ? `${ddStates[state].name} case: surplus recovery agreement selected. Check the county's official claim form below.`
+    : saleType === 'mortgage' ? 'Florida mortgage foreclosure: Assignment of surplus under Fla. Stat. § 45.033 selected. Fee is capped at 12%, the statutory notice is printed in bold, and it must be filed with the court within 60 days after the certificate of disbursements.'
+    : 'Florida tax deed: Owner Packet under Fla. Stat. § 197.582 selected (clerk cover sheet plus the statutory claim). The claim must reach the clerk within 120 days of the clerk\'s notice.';
+}
+function ddClerkCover(v, b) {
+  const notice = /^\d{4}-\d{2}-\d{2}$/.test(v.noticeDate || '') ? new Date(v.noticeDate + 'T12:00:00') : null;
+  const deadline = notice ? new Date(notice.getTime() + 120 * 86400000).toLocaleDateString('en-US', {year: 'numeric', month: 'long', day: 'numeric'}) : '____________ (120 days after the date on the clerk\'s notice)';
+  return `<h2 style="text-align:center">Cover Sheet: Claim for Tax Deed Surplus Funds</h2>
+    <table><tr><td>To</td><td>Clerk of the Circuit Court, ${escapeHtml(v.county)} County, Florida, Tax Deed Division</td></tr>
+    <tr><td>Tax deed no.</td><td>${escapeHtml(v.caseNo)}</td></tr>${v.parcelId ? `<tr><td>Parcel ID</td><td>${escapeHtml(v.parcelId)}</td></tr>` : ''}
+    <tr><td>Property</td><td>${escapeHtml(v.property)}</td></tr><tr><td>Sale date</td><td>${escapeHtml(v.saleDate)}</td></tr>
+    <tr><td>Surplus claimed</td><td>${ddMoney(v.surplus)}</td></tr><tr><td>Claimant</td><td>${escapeHtml(v.client)} · ${escapeHtml(v.claimantAddress)} · ${escapeHtml(v.claimantPhone)} · ${escapeHtml(v.claimantEmail)}</td></tr>
+    <tr><td>Clerk's notice date</td><td>${notice ? escapeHtml(v.noticeDate) : '____________'}</td></tr><tr><td><b>Filing deadline (Fla. Stat. 197.582(3))</b></td><td><b>${deadline}</b></td></tr></table>
+    <h3>Enclosed</h3><p>☐ Notarized Claim to Receive Surplus Proceeds (attached)<br>☐ Copy of the clerk's Notice of Surplus Funds<br>☐ Copy of claimant's government-issued photo ID<br>☐ Proof of ownership or interest (recorded deed, or for heirs: death certificate, will or heirship documents, letters of administration)<br>☐ IRS Form W-9, if the clerk requests it<br>☐ Any other documents the clerk's instructions require</p>
+    <p class="small">File by mail (the postmark is the filing date), by commercial delivery or in person (the delivery date is the filing date), or by fax or e-mail if the clerk allows it (Fla. Stat. 197.582(4)). Keep a copy and proof of delivery.</p>
+    <p class="small">Prepared ${new Date().toLocaleDateString()}${b.company || b.name ? ' with the help of ' + escapeHtml(b.company || b.name) : ''}.</p>`;
+}
+
+// ---- Claimant uploads (photo ID, W-9) for e-signature requests ----
+async function ddUploadsFor(ids) {
+  if (!ids.length) return [];
+  return cloudRequest('/rest/v1/signature_uploads?select=id,request_id,kind,path,created_at&order=created_at.desc&request_id=in.(' + ids.join(',') + ')').catch(() => []);
+}
+async function ddOpenUpload(path) {
+  try {
+    await cloudRefresh();
+    const data = await cloudRequest('/storage/v1/object/sign/case-vault/' + path.split('/').map(encodeURIComponent).join('/'), {method: 'POST', body: JSON.stringify({expiresIn: 300})});
+    window.open(CLOUD_URL + '/storage/v1' + data.signedURL, '_blank', 'noopener');
+  } catch (error) { alert(error.message); }
+}
