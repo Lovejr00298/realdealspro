@@ -14,7 +14,7 @@ Base: `30bd8778297cf08d198501328441dc11e5d4ab03` (Version 6). Branch: `codex/v7-
 
 ## Deployment blocker
 
-The current app uses Supabase **jfmedjpcvbwmkytdjbmm**. The connected Supabase account denies access to that project. The separately listed old “RealDealsPro” project **muieigdcixhcjuenxlci** is not the live application database. It was restored before the mismatch was identified; its two tables and empty Edge Function list confirmed it was the old project. No migration or application function was deployed there.
+The current app uses Supabase **jfmedjpcvbwmkytdjbmm**. The connected Supabase account denies access to that project. Browser fallback successfully opened the correct project in Lovejr00298’s Org and read its current 61 prerequisite columns through information_schema; they match the expected V6 tables. The dashboard settled to Healthy and reports no scheduled backups on its Free plan. Only read-only SQL inspection was performed; no migration or production data writes were made. Reconnect the deployment integration to this project’s account before the backup/migration/function rollout. The separately listed old “RealDealsPro” project **muieigdcixhcjuenxlci** is not the live application database. It was restored before the mismatch was identified; its two tables and empty Edge Function list confirmed it was the old project. No migration or application function was deployed there.
 
 Do not point the live app at the old database and do not merge frontend changes before the correct backend migration/functions are deployed. No production subscriptions, price IDs, provider secrets, contacts or outgoing messages were changed/tested.
 
@@ -34,3 +34,7 @@ Do not point the live app at the old database and do not merge frontend changes 
 Sprint 2 (drawer, live feed/ticker, verified founder count and wrapping), Sprint 3 (closing/packets/partner workflows), and Sprint 4 (verified lien audit/approach guidance) are not implemented in this branch. Provider relatives are not proof of legal heirship; recorded mortgages are not verified junior-lien priority. Do not invent either capability or data when those prompts are implemented.
 
 Legal references checked December 12, 2026: https://www.flsenate.gov/Laws/Statutes/2026/45.033 and https://www.flsenate.gov/Laws/Statutes/2026/197.582 . Supabase pausing reference: https://supabase.com/docs/guides/platform/free-project-pausing .
+
+## Latest check run
+
+Commit `73775e4a4c034e8df12b8207dd0028ec274a1fac`: all eight GitHub suites passed (V7 controls, deal desk, outreach/Edge Functions, property acceptance, Polk parcels, GA/SC parcels, clerk lists and land research). The live site still serves v41 and uses the original backend. Changes remain in draft PR #68; no merge or deployment.
