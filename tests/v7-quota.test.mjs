@@ -9,10 +9,23 @@ create table public.skip_trace_lookups(id bigint generated always as identity,us
 create table public.lookup_credits(id bigint generated always as identity,user_id uuid,credits integer,source text,stripe_session_id text unique);
 create table public.lookup_credit_uses(id bigint generated always as identity primary key,user_id uuid,kind text);alter table public.lookup_credit_uses enable row level security;create policy credit_uses_own_insert on public.lookup_credit_uses for insert to authenticated with check(true);
 create table public.alert_settings(user_id uuid primary key);create table public.signature_requests(id uuid primary key,title text,document_html text);`);
+// Seed representative pre-upgrade records before applying the real migration.
+const legacy={leads:[{id:'saved-deal',a:'Existing property',notes:'Keep notes',custom:{source:'manual'}}],surplus:[{case:'OLD-CASE',claim_status:'unverified'}],buyers:[{name:'Saved buyer'}],draft:{stage:'hold'},unknownFutureField:{retain:true}};
+await db.exec(`create table public.workspaces(user_id uuid primary key,data jsonb,version bigint);`);
+await db.query('insert into workspaces values($1,$2::jsonb,7)',[id,JSON.stringify(legacy)]);
+await db.exec(`insert into signature_requests values('${id}','Surplus Recovery Agreement','Existing signed document');insert into alert_settings(user_id)values('${id}');insert into skip_trace_lookups(user_id,query_key,created_at)values('${id}','OLD-CACHED-RESULT',now()-interval '1 second');`);
+const beforeUpgrade=JSON.stringify((await db.query('select * from workspaces')).rows);
 await db.exec(fs.readFileSync('supabase/migrations/20261212232857_v7_sprint1_controls.sql','utf8'));
+test('migration preserves existing workspace JSON, versions, signed documents and lookup history',async()=>{
+ assert.equal(JSON.stringify((await db.query('select * from workspaces')).rows),beforeUpgrade);
+ assert.equal((await db.query('select document_html from signature_requests where id=$1',[id])).rows[0].document_html,'Existing signed document');
+ assert.equal((await db.query('select query_key from skip_trace_lookups')).rows[0].query_key,'OLD-CACHED-RESULT');
+ assert.equal((await db.query('select auto_enrich_hot from alert_settings where user_id=$1',[id])).rows[0].auto_enrich_hot,false);
+});
+
 await db.exec(`set request.jwt.claim.sub='${id}';set request.jwt.claims='{"role":"authenticated"}';insert into subscriptions values('${id}','active','starter_monthly');`);
 const reserve=async key=>(await db.query(`select public.v7_reserve_lookup('skip',$1) as result`,[key])).rows[0].result;
-test('monthly budget stops at the actual plan boundary with serialized concurrent requests',async()=>{const results=await Promise.all(Array.from({length:102},(_,i)=>reserve('SIM-'+i)));assert.equal(results.filter(r=>r.allowed).length,100);assert.equal(results.filter(r=>!r.allowed).length,2);const usage=(await db.query('select public.v7_lookup_usage() as u')).rows[0].u;assert.equal(usage.used,100);});
+test('monthly budget stops at the actual plan boundary with serialized concurrent requests',async()=>{const results=await Promise.all(Array.from({length:102},(_,i)=>reserve('SIM-'+i)));assert.equal(results.filter(r=>r.allowed).length,99);assert.equal(results.filter(r=>!r.allowed).length,3);const usage=(await db.query('select public.v7_lookup_usage() as u')).rows[0].u;assert.equal(usage.used,100);});
 test('same in-flight lookup does not reserve twice',async()=>{await db.exec(`update subscriptions set plan='growth_monthly'`);const a=await reserve('DUPLICATE'),b=await reserve('DUPLICATE');assert(a.allowed);assert(!b.allowed);});
 test('quota cannot be reserved for another user by changing the user argument',async()=>{await assert.rejects(db.query(`select public.v7_reserve_lookup('skip','ATTACK',$1::uuid)`,[other]),/Unauthorized/);});
 test('inactive plan cannot spend a monthly allowance',async()=>{await db.exec(`update subscriptions set status='past_due'`);assert(!(await reserve('PAST-DUE')).allowed);});

@@ -49,7 +49,7 @@ export function savedItems(data: Record<string,any>): Item[] {
   if(r.test===true||/^(test|sample)/i.test(String(r.caseNo||r.owner||'')))continue;
   const deadline=verifiedDeadline(r);const scored={...r,deadline,deadlineVerified:Boolean(deadline)};
   const key=kind==='surplus'?['SAVED-S',r.c,r.caseNo].join('|'):['SAVED-P',r.a].join('|');
-  rows.push({key,kind,county:r.c||'',label:kind==='surplus'?`Case ${r.caseNo||'unverified'} · ${r.a||''}`:String(r.a||'Property'),amount:kind==='surplus'?Math.max(0,Number(r.sale||0)-Number(r.debt||0)):Number(r.debt||0),source:String(r.source||''),score:kind==='surplus'?surplusScore(scored):propertyScore(scored),spread:netSpread(r,kind==='surplus'),claimStatus:r.claim_status||claimSignal(r).claim_status,deadline});
+  rows.push({key,kind,county:r.c||'',label:kind==='surplus'?`Case ${r.caseNo||'unverified'} · ${r.a||''}`:String(r.a||'Property'),amount:kind==='surplus'?Math.max(0,Number(r.sale||0)-Number(r.debt||0)):Number(r.debt||0),source:String(r.source||''),score:kind==='surplus'?surplusScore(scored):propertyScore(scored),spread:netSpread(r,kind==='surplus'),claimStatus:claimSignal(r).claim_status,deadline});
  }
  return rows;
 }

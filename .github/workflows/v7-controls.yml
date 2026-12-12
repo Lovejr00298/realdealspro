@@ -15,3 +15,7 @@ jobs:
       - run: npm test
       - run: python -m unittest discover -s discovery -p test_claim_status.py
       - run: node --check outreach.js && node --check deal-desk.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --allow-env supabase/functions/_shared/auto_enrich_test.ts
