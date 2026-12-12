@@ -1,6 +1,6 @@
 // Looks up owner phone numbers and emails through BatchData. The provider key lives only in Supabase secrets.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
-import { lookupAccess } from '../_shared/access.ts';
+import { lookupAccess, reserveLookup, finishLookup, featureAccess } from '../_shared/access.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const cors = {
@@ -73,8 +73,6 @@ if (import.meta.main) Deno.serve(async req => {
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } });
   const { data: { user } } = await db.auth.getUser();
   if (!user) return reply(401, { error: 'Sign in to look up owners.' });
-  const denied = await lookupAccess(db, user, 'skip');
-  if (denied) return reply(403, { error: denied });
   if (!env('BATCHDATA_API_KEY')) return reply(503, { error: "Phone and email lookup isn't connected yet. Add your BatchData API key in Supabase secrets as BATCHDATA_API_KEY." });
 
   let p: Lookup;
@@ -88,16 +86,22 @@ if (import.meta.main) Deno.serve(async req => {
   const { count } = await db.from('skip_trace_lookups').select('id', { count: 'exact', head: true }).gte('created_at', since);
   if ((count ?? 0) >= Number(env('SKIP_TRACE_DAILY_LIMIT') || 50)) return reply(429, { error: 'Daily lookup limit reached.' });
 
+  const reservation=await reserveLookup(db,user,'skip',key);
+  if(reservation.error)return reply(403,{error:reservation.error});
+  try{
   const r = await fetch('https://api.batchdata.com/api/v1/property/skip-trace', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env('BATCHDATA_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ requests: [skipTraceRequest(p)] }),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) return reply(502, { error: 'BatchData rejected the lookup: ' + (data?.status?.message ?? r.status) });
+  if (!r.ok) {await finishLookup(db,reservation.id,'failed');return reply(502, { error: 'BatchData rejected the lookup: ' + (data?.status?.message ?? r.status) });}
   const failed = batchError(data);
-  if (failed) return reply(502, { error: failed });
+  if (failed) {await finishLookup(db,reservation.id,'failed');return reply(502, { error: failed });}
   const result = { ...extractContacts(data), matched: data?.results?.meta?.results?.matchCount ?? null };
   await db.from('skip_trace_lookups').insert({ query_key: key, result });
+  await finishLookup(db,reservation.id,'completed');
   return reply(200, result);
+  }catch{await finishLookup(db,reservation.id,'failed');return reply(502,{error:'Provider request failed. The attempt was recorded; no automatic paid retry was made.'});}
+
 });

@@ -1,0 +1,17 @@
+name: V7 Sprint 1 controls
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: python -m unittest discover -s discovery -p test_claim_status.py
+      - run: node --check outreach.js && node --check deal-desk.js

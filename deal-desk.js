@@ -349,6 +349,7 @@ function ddBuildDoc() {
     if (ddNumberFields.has(name) && (!Number.isFinite(Number(v[name])) || Number(v[name]) < 0)) throw Error(ddFieldLabels[name] + ' must be a non-negative number.');
   }
   if (kind === 'surplusAgreement') {
+    if(state!=='FL')throw Error('Attorney review required: no verified recovery agreement rule is configured for this state.');
     if (Number(v.feePct) > 100) throw Error('Fee % cannot exceed 100.');
     if (state === 'FL' && v.saleType === 'mortgage' && Number(v.feePct) > 12) throw Error('Florida mortgage foreclosure surplus assignments are limited to 12% total compensation (Fla. Stat. 45.033(3)(d)).');
   }
@@ -373,10 +374,10 @@ async function ddSendForSignature() {
   const out = document.getElementById('ddSignLink');
   try {
     if (!cloudSession) throw Error('Sign in under Settings to send documents for e-signature.');
-    const {title, html, signer, v} = ddBuildDoc();
+    const {kind, title, html, signer, v} = ddBuildDoc();
     await cloudRefresh();
     const [row] = await cloudRequest('/rest/v1/signature_requests?select=id', {method: 'POST', headers: {Prefer: 'return=representation'},
-      body: JSON.stringify({title, document_html: html, signer_name: signer, case_key: v.caseNo ? String(v.caseNo).trim().toUpperCase() : null, ron_url: ddRonUrl()})});
+      body: JSON.stringify({title, document_html: html, signer_name: signer, document_kind:kind, jurisdiction:document.getElementById("ddDocState").value, sale_type:v.saleType||null, recovery_fee_pct:kind==="surplusAgreement"?Number(v.feePct):null, case_key: v.caseNo ? String(v.caseNo).trim().toUpperCase() : null, ron_url: ddRonUrl()})});
     const link = location.origin + '/sign.html?id=' + encodeURIComponent(row.id);
     const field = Object.assign(document.createElement('input'), {readOnly: true, value: link});
     field.setAttribute('aria-label', 'Signing link');
@@ -554,3 +555,15 @@ async function ddOpenUpload(path) {
     window.open(CLOUD_URL + '/storage/v1' + data.signedURL, '_blank', 'noopener');
   } catch (error) { alert(error.message); }
 }
+
+// Inline fee guard complements, but does not replace, the database trigger.
+function v7FeeWarning(){
+ const form=document.getElementById('ddDocForm');if(!form)return;
+ const kind=document.getElementById('ddDocType').value,state=document.getElementById('ddDocState').value;
+ const fee=Number(form.elements.feePct?.value),sale=form.elements.saleType?.value;
+ const warning=kind==='surplusAgreement'?(state!=='FL'?'Attorney review required: no verified recovery agreement rule is configured for this state.':sale==='mortgage'&&fee>12?'Florida mortgage-foreclosure assignment compensation cannot exceed 12%. Tax-deed claims use a different rule.':''):'';
+ let output=document.getElementById('v7FeeWarning');if(!output){output=document.createElement('p');output.id='v7FeeWarning';output.className='small';output.setAttribute('role','status');form.append(output);}output.textContent=warning;
+ const generate=form.querySelector('button[type="submit"]');if(generate)generate.disabled=Boolean(warning);
+}
+document.getElementById('ddDocForm')?.addEventListener('input',v7FeeWarning);
+document.getElementById('ddDocForm')?.addEventListener('change',v7FeeWarning);

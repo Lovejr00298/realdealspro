@@ -19,5 +19,5 @@ Deno.test('filters by county, minimum surplus and foreclosure choice', () => {
   assertEquals(pickForUser(items, { counties: ['Pasco'], min_surplus: 0, foreclosures: true }).length, 2);
   assertEquals(pickForUser(items, { counties: [], min_surplus: 0, foreclosures: false }).map(i => i.kind), ['surplus', 'surplus']);
   const html = digestHtml(items);
-  assert(html.includes('2 new surplus cases') && html.includes('1 new foreclosure sale') && html.indexOf('23,011') < html.indexOf('$900'));
+  assert(html.includes('Hot Deals (80+)') && html.includes('Warm Watchlist (50–79)') && html.includes('Statutory Deadline Alerts') && html.includes('3 new records scanned'));
 });

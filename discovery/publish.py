@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from urllib.request import Request, urlopen
 
+from claim_status import classify
 import osceola
 from clerk_lists import foreclosure_sales, gather, merge_sale_history
 from run import run
@@ -51,7 +52,7 @@ def public_batch(batch, previous=None):
             snapshot = Path(__file__).with_name("hillsborough-last-verified.json")
             result = {"status": "ok", "records": json.loads(snapshot.read_text(encoding="utf-8")), "stale": True}
         records = [
-            {field: record[field] for field in PUBLIC_FIELDS if field in record}
+            {**{field: record[field] for field in PUBLIC_FIELDS if field in record}, **classify(record)}
             for record in result["records"]
         ]
         print(f"{county}: {len(records)} records", file=sys.stderr)
