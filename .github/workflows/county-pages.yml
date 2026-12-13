@@ -29,6 +29,7 @@ on:
       - property-search.js
       - deal-desk.js
       - outreach.js
+      - expansion-addons.mjs
       - us-counties.json
       - 'icons/**'
       - 'discovery/**'
@@ -69,7 +70,7 @@ jobs:
         run: |
           (cd discovery && python -m unittest test_georgia test_counties test_clerk_lists test_excess_lists)
           mkdir site
-          cp -r vault-packet.mjs signed-pdf.mjs deal-dispatch.mjs deal-intel.js deal-intel.mjs claimant-updates.js claimant-rules.mjs index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js sprint4.js lien-audit.mjs case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
+          cp -r expansion-addons.mjs vault-packet.mjs signed-pdf.mjs deal-dispatch.mjs deal-intel.js deal-intel.mjs claimant-updates.js claimant-rules.mjs index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js sprint4.js lien-audit.mjs case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
           python discovery/publish.py > site/county-discovery.json
           python discovery/publish_private.py > site/county-private.json
       - uses: actions/upload-pages-artifact@v3

@@ -1,0 +1,100 @@
+name: Block 2 comparison table and expansion add-ons
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  block2-chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - run: |
+          python -m http.server 8758 &
+          sleep 1
+          python - <<'PY'
+          import json
+          from playwright.sync_api import sync_playwright, expect
+          NOTE='Future community-voted states unlock automatically at no extra monthly fee, while nationwide BatchData skip-tracing, Twilio outreach, mobile e-signs, and Smart CSV imports remain included in all base plans.'
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--no-sandbox'])
+              for width in [320,375,414]:
+                  page=browser.new_page(viewport={'width':width,'height':800})
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.goto('http://localhost:8758/pricing.html')
+                  vs=page.locator('#vsTable')
+                  expect(vs).to_be_visible()
+                  assert [t.strip() for t in vs.locator('thead th').all_inner_texts()]==['Feature','Other Tools','RealDealsPro™']
+                  assert vs.locator('tbody tr').count()==5
+                  for label in ['Dual Pre-Foreclosure Wholesaling + Post-Sale Surplus Lists','Already Claimed','Statutory Fee-Cap & State Contract Routing','BatchData Skip-Tracing + Mobile ID/W-9 Closing Vault','Turnkey White-Label Sub-Accounts']:
+                      expect(vs).to_contain_text(label)
+                  assert vs.bounding_box()['y']<page.locator('#plans').bounding_box()['y']
+                  assert vs.evaluate('t=>t.scrollWidth<=t.clientWidth+1'),'table overflows'
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),'pricing page overflows'
+                  expect(page.get_by_text('How it compares')).to_have_count(0)
+                  assert not errors,errors
+                  page.close()
+
+                  page=browser.new_page(viewport={'width':width,'height':820})
+                  errors=[];bodies=[];active={'rows':[]}
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':12,'cap':15,'override':False}))
+                  page.route('**/rpc/active_expansion_states',lambda r:r.fulfill(json=active['rows']))
+                  page.route('**/rpc/state_vote_counts',lambda r:r.fulfill(json=[{'state_code':'OH','votes':12},{'state_code':'TN','votes':5},{'state_code':'FL','votes':40}]))
+                  page.route('**/rest/v1/us_states_ref*',lambda r:r.fulfill(json=[{'code':'FL','scraper_status':'ACTIVE'},{'code':'OH','scraper_status':'COMING_SOON'},{'code':'TN','scraper_status':'COMING_SOON'}]))
+                  def billing(route):
+                      bodies.append(json.loads(route.request.post_data or '{}'))
+                      route.fulfill(json={'url':'http://localhost:8758/pricing.html?checkout=test'})
+                  page.route('**/functions/v1/billing',billing)
+                  page.goto('http://localhost:8758')
+                  if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
+                  page.get_by_role('button',name='Settings',exact=True).first.click()
+                  page.get_by_text('Subscription & billing',exact=True).click()
+                  vs=page.locator('#billingBox #vsTable')
+                  expect(vs).to_be_visible()
+                  assert vs.bounding_box()['y']<page.locator('#tierGrid').bounding_box()['y']
+                  assert vs.evaluate('t=>t.scrollWidth<=t.clientWidth+1')
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),'settings overflows'
+                  page.wait_for_timeout(500)
+                  expect(page.locator('#addonBox')).to_be_hidden()
+                  assert page.locator('#addonBox button').count()==0
+                  expect(page.locator('#billingBox')).not_to_contain_text('$39')
+                  # A state outside FL, GA, NC and SC goes ACTIVE: both add-ons appear.
+                  active['rows']=[{'code':'OH','name':'Ohio','counties':88},{'code':'FL','name':'Florida','counties':67}]
+                  page.evaluate("orAddonsShown()")
+                  box=page.locator('#addonBox')
+                  expect(box).to_be_visible()
+                  expect(box.locator('#addonStatePack')).to_contain_text('Extra Active State Pack')
+                  expect(box.locator('#addonStatePack')).to_contain_text('$39/mo')
+                  expect(box.locator('#addonAllStates')).to_contain_text('All Active Expansion States Pass')
+                  expect(box.locator('#addonAllStates')).to_contain_text('$97/mo')
+                  expect(box.locator('#addonAllStates')).to_contain_text('Active expansion states now: Ohio.')
+                  expect(box.locator('#addonAllStates')).to_contain_text(NOTE)
+                  assert box.locator('#addonState option').all_inner_texts()==['Ohio']
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                  box.get_by_role('button',name='Add State Pack').click()
+                  expect(page.locator('#billingStatus')).to_contain_text('sign in')
+                  assert not bodies
+                  page.evaluate("""()=>{cloudSession={access_token:'t',user:{id:'u1',email:'a@b.co'}};cloudRefresh=async()=>{};document.getElementById('checkoutAgree').checked=true;}""")
+                  box.get_by_role('button',name='Add State Pack').click()
+                  page.wait_for_url('**/pricing.html?checkout=test')
+                  assert bodies[-1]=={'action':'checkout','plan':'addon_state_pack','state':'OH','agree_terms':True,'consent_version':'2026-12-07'},bodies
+                  page.goto('http://localhost:8758')
+                  if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
+                  # Free voting progress bar on the leaderboard.
+                  page.evaluate("go('states')")
+                  wave=page.locator('#waveProgress')
+                  expect(wave).to_contain_text('17 of 100 votes toward next Wave unlock')
+                  expect(wave).to_contain_text('Leading: Ohio (12)')
+                  expect(wave).to_contain_text('Voting is free')
+                  expect(wave.get_by_role('progressbar')).to_have_attribute('aria-valuenow','17')
+                  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                  assert not errors,errors
+                  page.close()
+              browser.close()
+          PY

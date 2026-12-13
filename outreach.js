@@ -377,6 +377,7 @@ const OR_BILLING_LABEL = {trialing: 'Free trial', active: 'Active', past_due: 'P
 async function orBillingShown(note) {
   const out = document.getElementById('billingStatus');
   if (!out) return;
+  void orAddonsShown();
   if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then start your free trial.'; return; }
   try {
     const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
@@ -542,7 +543,7 @@ async function orAdmin(action, email) {
 const OR_CONSENT_VERSION = '2026-12-07';
 const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Dialer Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
 
-async function orBilling(action, plan) {
+async function orBilling(action, plan, state) {
   const out = document.getElementById('billingStatus');
   try {
     if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
@@ -551,11 +552,48 @@ async function orBilling(action, plan) {
     out.textContent = action === 'portal' ? 'Opening billing…' : 'Opening secure checkout…';
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
-      body: JSON.stringify(action === 'checkout' ? {action, plan, agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
+      body: JSON.stringify(action === 'checkout' ? {action, plan, ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
     location.href = data.url;
   } catch (error) { out.textContent = error.message; }
+}
+
+// Optional expansion-state add-ons ($39 / $97). Hidden until a state outside FL, GA, NC and SC has an ACTIVE county.
+async function orAddonsShown() {
+  const box = document.getElementById('addonBox');
+  if (!box) return;
+  const hide = () => { box.replaceChildren(); box.hidden = true; };
+  try {
+    const {addonOffers, PASS_NOTE} = await import('./expansion-addons.mjs?v=55');
+    const rows = await fetch(CLOUD_URL + '/rest/v1/rpc/active_expansion_states', {method: 'POST', headers: {apikey: CLOUD_KEY, 'Content-Type': 'application/json'}, body: '{}'}).then(r => r.ok ? r.json() : []).catch(() => []);
+    const owned = cloudSession ? await cloudRequest('/rest/v1/subscription_addons?select=addon,state_code,status').catch(() => []) : [];
+    const offer = addonOffers(rows, owned);
+    if (!offer) return hide();
+    const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+    const names = offer.states.map(s => s.name).join(', ');
+    const pick = el('select', {id: 'addonState'});
+    pick.setAttribute('aria-label', 'Expansion state for the State Pack');
+    pick.append(...offer.packChoices.map(s => new Option(s.name, s.code)));
+    const packBtn = el('button', {type: 'button', className: 'btn orange', textContent: 'Add State Pack', disabled: !offer.packChoices.length});
+    packBtn.addEventListener('click', () => orBilling('checkout', 'addon_state_pack', pick.value));
+    const passBtn = el('button', {type: 'button', className: 'btn orange', textContent: offer.pass ? 'Pass active ✓' : 'Add All States Pass', disabled: offer.pass});
+    passBtn.addEventListener('click', () => orBilling('checkout', 'addon_all_states'));
+    const pack = el('div', {className: 'tier', id: 'addonStatePack'},
+      el('h3', {textContent: 'Extra Active State Pack'}), el('div', {className: 'tprice', innerHTML: '$39<small>/mo</small>'}),
+      el('p', {className: 'small', textContent: 'Unlocks automated daily county scrapers, morning surplus alerts and state-routed contracts for 1 additional active expansion state.'}),
+      offer.packs.length ? el('p', {className: 'small', textContent: 'Your State Packs: ' + offer.packs.map(s => s.name).join(', ') + '.'}) : '',
+      offer.pass ? el('p', {className: 'small', textContent: 'Your All Active Expansion States Pass already covers every active expansion state.'}) : offer.packChoices.length ? pick : el('p', {className: 'small', textContent: 'You have a State Pack for every active expansion state.'}),
+      ' ', packBtn);
+    const pass = el('div', {className: 'tier', id: 'addonAllStates'},
+      el('h3', {textContent: 'All Active Expansion States Pass'}), el('div', {className: 'tprice', innerHTML: '$97<small>/mo</small>'}),
+      el('p', {className: 'small', textContent: 'Active expansion states now: ' + names + '. Unlocks automated daily county feeds across all of them.'}),
+      el('p', {className: 'small', textContent: PASS_NOTE}), passBtn);
+    box.replaceChildren(el('h3', {textContent: 'Expansion state add-ons (optional)'}),
+      el('p', {className: 'small', textContent: 'Monthly add-ons on top of your base plan, for states outside FL, GA, NC and SC. No setup fee. Cancel anytime in Manage billing.'}),
+      el('div', {className: 'tiers'}, pack, pass));
+    box.hidden = false;
+  } catch { hide(); }
 }
 
 if (typeof window !== 'undefined') {
@@ -622,7 +660,22 @@ async function statesShown() {
     out.textContent = (cloudSession ? (statesData.mine ? 'Your vote: ' + ref.states.find(s => s.code === statesData.mine)?.name + '. ' : 'You have not voted yet. ') : 'Sign in under Settings to vote. ')
       + statesData.states.reduce((n, s) => n + s.counties, 0).toLocaleString() + ' counties in ' + (statesData.states.length - 1) + ' states and DC.';
     statesRender();
+    void statesWave();
   } catch (error) { out.textContent = 'The state directory is unavailable right now.'; }
+}
+async function statesWave() {
+  const box = document.getElementById('waveProgress');
+  if (!box || !statesData) return;
+  const {waveProgress} = await import('./expansion-addons.mjs?v=55');
+  const p = waveProgress(statesData.states);
+  const bar = Object.assign(document.createElement('div'), {className: 'wave-bar'});
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', 'Votes toward next Wave unlock');
+  bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(p.goal)); bar.setAttribute('aria-valuenow', String(Math.min(p.votes, p.goal)));
+  bar.append(Object.assign(document.createElement('span'), {style: 'width:' + p.pct + '%'}));
+  const text = Object.assign(document.createElement('div'), {className: 'small', textContent: p.label + (p.leader ? ' · Leading: ' + p.leader.name + ' (' + p.leader.votes + ')' : '') + ' · Voting is free, 1 vote per account.'});
+  box.replaceChildren(Object.assign(document.createElement('b'), {textContent: 'State Expansion Leaderboard'}), bar, text);
+  box.hidden = false;
 }
 function statesRender() {
   const box = document.getElementById('statesBoard');
