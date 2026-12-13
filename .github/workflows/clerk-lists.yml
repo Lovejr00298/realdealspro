@@ -154,7 +154,7 @@ jobs:
                    sign_state.update(status='signed', signature=payload['signature_png'])
                    body = True
                route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*'}, content_type='application/json', body=json.dumps(body))
-           signer = b.new_page()
+           signer = b.new_page(accept_downloads=True)
            signer.on('pageerror', lambda e: errors.append(str(e)))
            signer.route('https://jfmedjpcvbwmkytdjbmm.supabase.co/rest/v1/rpc/**', sign_rpc)
            signer.goto('http://localhost:8754/sign.html?id=11111111-2222-3333-4444-555555555555')
@@ -167,8 +167,13 @@ jobs:
            signer.mouse.move(box['x'] + 160, box['y'] + 60, steps=8)
            signer.mouse.up()
            signer.get_by_label('I agree to sign').check()
-           signer.get_by_role('button', name='Sign document').click()
+           with signer.expect_download() as signed_pdf:
+               signer.get_by_role('button', name='Sign document').click()
+           assert signed_pdf.value.suggested_filename.endswith('.pdf')
+           assert open(signed_pdf.value.path(), 'rb').read(5) == b'%PDF-'
            expect(signer.locator('#status')).to_contain_text('Signed by DOE JOHN')
+           expect(signer.locator('#status')).to_contain_text('signed PDF was downloaded')
+           expect(signer.get_by_role('button', name='Download signed PDF')).to_be_visible()
            expect(signer.locator('#signing')).to_be_hidden()
            assert not errors, errors
            restored = b.new_page()
