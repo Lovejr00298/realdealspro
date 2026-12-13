@@ -858,3 +858,8 @@ async function psNearMe() {
       : 'No parcels found here. Automatic lookup covers all of Florida and North Carolina, and Chatham, Cobb, DeKalb, Fulton, Gwinnett, Horry and York counties.';
   } catch (error) { status.textContent = error.message; }
 }
+
+// Reuse the existing county search rather than advertising unsupported direct parcel endpoints.
+const opportunityCountyPicker=document.getElementById('opportunityCounty');
+opportunityCountyPicker.replaceChildren(...PS_FL_COUNTIES.slice().sort().map(c=>new Option(c,c)));opportunityCountyPicker.value='Polk';
+document.getElementById('opportunityOpenSearch').addEventListener('click',()=>{const county=opportunityCountyPicker.value;if(courtOptions[opportunityType.value]){go('surplus');return;}const form=document.getElementById('psForm');if(form.querySelector('button[type=submit]').disabled){document.getElementById('opportunityOtherNote').textContent='A property search is still running. Wait for it to finish, then open your chosen county.';return;}form.reset();psResults=[];psActiveSaved=null;psRender();form.state.value='FL';psCounties();form.county.value=county;form.type.value=opportunityType.value==='vacant'?'vacant':'';go('prop-search');document.getElementById('psStatus').textContent=county+' selected. Review the filters, then press Search properties. No search was run automatically.';});
