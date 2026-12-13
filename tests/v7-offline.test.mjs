@@ -24,5 +24,5 @@ test('an offline request returns its cached asset without clearing saved data',a
 
 test('Pages deploy copies every top-level cached asset and vendor library',()=>{
  const workflow=fs.readFileSync('.github/workflows/county-pages.yml','utf8');
- for(const name of ['sprint3.js','closing-rules.mjs','packet.mjs','vendor'])assert(workflow.split('cp -r ')[1].split('site/')[0].split(/\s+/).includes(name),'Publish misses '+name);
+ for(const name of ['sprint3.js','closing-rules.mjs','packet.mjs','case-history.mjs','vendor'])assert(workflow.split('cp -r ')[1].split('site/')[0].split(/\s+/).includes(name),'Publish misses '+name);
 });

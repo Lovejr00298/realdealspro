@@ -1,5 +1,5 @@
-const CACHE = 'realdealspro-v44';
-const SHELL = ['/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/sprint2.css?v=44', '/sprint2.js?v=44', '/sprint3.js?v=44', '/closing-rules.mjs?v=44', '/packet.mjs?v=44', '/vendor/pdf-lib-1.17.1.min.js', '/v7-ui-rules.mjs?v=43', '/property-search.js?v=41', '/deal-desk.js?v=43', '/outreach.js?v=44', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'realdealspro-v45';
+const SHELL = ['/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/sprint2.css?v=45', '/sprint2.js?v=44', '/sprint3.js?v=45', '/closing-rules.mjs?v=45', '/packet.mjs?v=45', '/case-history.mjs?v=45', '/vendor/pdf-lib-1.17.1.min.js', '/v7-ui-rules.mjs?v=43', '/property-search.js?v=41', '/deal-desk.js?v=45', '/outreach.js?v=44', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

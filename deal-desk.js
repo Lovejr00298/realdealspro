@@ -411,7 +411,8 @@ async function ddLoadSignatures() {
       if (row.status !== 'signed' || !row.case_key) continue;
       surplus.forEach((record, index) => {
         if (record.caseNo.trim().toUpperCase() === row.case_key && CLAIM_STAGES.indexOf(record.claimStage || CLAIM_STAGES[0]) < CLAIM_STAGES.indexOf('Agreement signed')) {
-          surplus[index] = {...record, claimStage: 'Agreement signed'};
+          const tracked=typeof v7CaseEvent==='function'?v7CaseEvent(record,'Agreement signature confirmed','Signed agreement found by the existing signature-request lookup.'):record;
+          surplus[index] = {...tracked, claimStage: 'Agreement signed'};
           advanced = true;
         }
       });
