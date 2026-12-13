@@ -10,7 +10,7 @@ test('offline shell includes the exact scripts requested by the updated page',as
  handlers.install({waitUntil:p=>done=p});await done;
  const scripts=[...fs.readFileSync('index.html','utf8').matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>'/'+m[1]);
  for(const script of scripts)assert(installed.includes(script),'Offline shell misses '+script);
- const dependencies=[...['sprint2.js','sprint3.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n').matchAll(/from ['"]([^'"]+)['"]/g)].map(m=>m[1].replace(/^\./,''));
+ const dependencies=[...['sprint2.js','sprint3.js','sprint4.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n').matchAll(/from ['"]([^'"]+)['"]/g)].map(m=>m[1].replace(/^\./,''));
  for(const script of dependencies)assert(installed.includes(script),'Offline shell misses module dependency '+script);
 });
 test('an offline request returns its cached asset without clearing saved data',async()=>{
@@ -24,5 +24,5 @@ test('an offline request returns its cached asset without clearing saved data',a
 
 test('Pages deploy copies every top-level cached asset and vendor library',()=>{
  const workflow=fs.readFileSync('.github/workflows/county-pages.yml','utf8');
- for(const name of ['sprint3.js','closing-rules.mjs','packet.mjs','case-history.mjs','vendor'])assert(workflow.split('cp -r ')[1].split('site/')[0].split(/\s+/).includes(name),'Publish misses '+name);
+ for(const name of ['sprint4.js','lien-audit.mjs','sprint3.js','closing-rules.mjs','packet.mjs','case-history.mjs','vendor'])assert(workflow.split('cp -r ')[1].split('site/')[0].split(/\s+/).includes(name),'Publish misses '+name);
 });
