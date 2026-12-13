@@ -415,5 +415,8 @@ enabled = true
 # and column/key alignment. Set to "null" to emit raw, unformatted SQL.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":180,\"commaStyle\":\"trailing\"}"
 
+[functions.inspection-webhook]
+verify_jwt = false # ProVerifyField callbacks are authenticated by an HMAC signature.
+
 [functions.claimant-updates]
 verify_jwt = false # The function verifies user sessions itself; cron and unsubscribe use separate tokens.

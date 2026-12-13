@@ -15,7 +15,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts supabase/functions/deal-dispatch/index.ts
+      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts supabase/functions/deal-dispatch/index.ts supabase/functions/inspection-request/index.ts supabase/functions/inspection-webhook/index.ts supabase/functions/skip-trace/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -107,8 +107,16 @@ jobs:
                   assert page.evaluate('surplus.at(-1).owner')=='PRIVATE OWNER'
                   page.get_by_role('button',name='Close',exact=True).click()
                   page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
+                  inspection_calls=[];inspection_state={'configured':False,'rows':[]}
+                  def inspection_route(route):
+                      body=route.request.post_data_json or {};inspection_calls.append(body)
+                      if body.get('action')=='status':route.fulfill(json={'configured':inspection_state['configured'],'inspections':inspection_state['rows']});return
+                      row={'id':'00000000-0000-0000-0000-0000000000a1','deal_ref':body['deal_ref'],'status':'sent','external_id':'PVF-QA-1','detail':'Received by ProVerifyField (PVF-QA-1).','updated_at':'2026-12-13T15:05:00Z','report_url':None}
+                      inspection_state['rows']=[row];route.fulfill(json={'ok':True,'inspection':row})
+                  page.route('**/functions/v1/inspection-request',inspection_route)
                   page.get_by_role('button',name='Inspection request',exact=True).click()
-                  expect(page.locator('#v7Closing')).to_contain_text('has not been verified')
+                  expect(page.locator('#v7InspectState')).to_contain_text("isn't connected yet")
+                  expect(page.get_by_role('button',name='Send to ProVerifyField',exact=True)).to_be_disabled()
                   assert not page.locator('#v7Closing').inner_text().find('PRIVATE OWNER')>=0
                   assert page.locator('#v7Closing').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                   expect(page.locator('#v7Closing .v7-request-summary')).to_contain_text('QA Property')
@@ -118,14 +126,53 @@ jobs:
                   assert request_download.value.suggested_filename=='Inspection-request.txt'
                   assert 'INSPECTION REQUEST — NOT SENT' in open(request_download.value.path()).read()
                   page.keyboard.press('Escape')
+                  inspection_state['configured']=True
+                  page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
+                  page.get_by_role('button',name='Inspection request',exact=True).click()
+                  expect(page.locator('#v7InspectState')).to_contain_text('Ready to send')
+                  assert page.locator('#v7InspectOwner').input_value()=='unknown'
+                  page.locator('#v7InspectChecklist input[value=roof]').check()
+                  page.once('dialog',lambda dialog:dialog.accept())
+                  page.get_by_role('button',name='Send to ProVerifyField',exact=True).click()
+                  expect(page.locator('#v7InspectHistory')).to_contain_text('PVF-QA-1')
+                  sent=[c for c in inspection_calls if c.get('action')=='send']
+                  assert len(sent)==1 and sent[0]['address']=='QA Property' and sent[0]['county']=='Polk' and sent[0]['deal_ref']=='QA-CLOSING' and 'roof' in sent[0]['checklist'] and 'occupancy' in sent[0]['checklist']
+                  assert 'PRIVATE OWNER' not in str(sent[0])
+                  expect(page.get_by_role('button',name='Send to ProVerifyField',exact=True)).to_be_disabled()
+                  assert page.evaluate('surplus.at(-1).inspection.status')=='sent'
+                  page.keyboard.press('Escape')
+                  page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
+                  expect(page.locator('#v7Drawer .v7-intel')).to_contain_text('Field inspection: Sent')
+                  expect(page.locator('#v7Drawer .v7-net')).to_contain_text('Net Estimated Surplus $40,000')
+                  page.get_by_role('button',name='Close',exact=True).first.click()
                   page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
                   page.get_by_role('button',name='Case history',exact=True).click()
                   expect(page.locator('#v7Closing')).to_contain_text('Claim stage changed')
                   expect(page.locator('#v7Closing')).to_contain_text('Inspection request download started')
+                  expect(page.locator('#v7Closing')).to_contain_text('Inspection request sent to ProVerifyField')
                   page.get_by_role('textbox',name='Case note',exact=True).fill('QA verified source reference')
                   page.get_by_role('button',name='Save case note',exact=True).click()
                   expect(page.locator('#v7Closing .v7-history')).to_contain_text('QA verified source reference')
                   page.keyboard.press('Escape')
+                  # Relatives/heirs with probate routing and itemized open liens with Net Estimated Surplus, on the drawer and the case card.
+                  page.evaluate('''() => {surplus.unshift({a:'QA Estate Property',c:'Polk',caseNo:'QA-HEIRS',owner:'ESTATE OF QA OWNER',sale:90000,debt:40000,contactDetails:{people:[{name:'QA OWNER',owner:true,deceased:true},{name:'QA RELATIVE',owner:false,relation:'relative'}]},heirs:[{name:'QA Personal Rep',role:'Personal Representative',source:'Clerk probate filing QA-P1'}],lienAudit:JSON.stringify({basis:'sale',gross:'90000',judgment:'40000',source:'Clerk docket',reviewComplete:false,reviewSource:'',items:[{creditor:'QA First Bank',type:'Mortgage',recorded:'2019-04-02',amount:'12000',source:'OR 1/2',verified:true,priority:'junior'},{creditor:'QA City Lien',type:'Code lien',amount:'',estimate:'3000',origin:'Provider estimate',verified:false,priority:'unreviewed'}]})});save();go('surplus');render();v7OpenDeal('surplus',0);}''')
+                  intel=page.locator('#v7Drawer .v7-intel')
+                  expect(intel.locator('.v7-probate')).to_contain_text('Probate routing')
+                  expect(intel).to_contain_text('QA Personal Rep')
+                  expect(intel).to_contain_text('Verified in court filing')
+                  expect(intel).to_contain_text('QA RELATIVE')
+                  expect(intel).to_contain_text('Not verified')
+                  expect(intel.locator('.v7-liens tbody tr')).to_have_count(2)
+                  expect(intel.locator('.v7-liens')).to_contain_text('QA City Lien')
+                  expect(intel.locator('.v7-net')).to_contain_text('Gross surplus $50,000 − open liens $15,000 =')
+                  expect(intel.locator('.v7-net')).to_contain_text('Net Estimated Surplus $35,000')
+                  assert page.locator('#v7Drawer').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                  page.get_by_role('button',name='Close',exact=True).first.click()
+                  card=page.locator('#surplusList [data-v7-kind=surplus][data-v7-index="0"] .v7-intel-pills')
+                  expect(card).to_contain_text('Net est. surplus $35,000 after 2 open liens')
+                  expect(card).to_contain_text('Probate routing')
+                  assert page.evaluate('validateCloudData(workspaceData())') is not None
+                  page.evaluate('surplus.shift();save();render()')
                   page.evaluate("go('investors');investors.push({n:'QA Actual Buyer',p:'8637771212',e:'qa@buyer.biz',city:'Polk',type:'Cash Buyer',max:120000});")
                   page.locator('#v7BuyerPreferences summary').click()
                   page.locator('#v7BuyerPick').select_option(label='QA Actual Buyer')
