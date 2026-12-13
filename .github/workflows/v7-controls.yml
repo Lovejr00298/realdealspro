@@ -1,4 +1,4 @@
-name: V7 Sprint 1 controls
+name: V7 data and billing controls
 on: [pull_request]
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: python -m unittest discover -s discovery -p test_claim_status.py
-      - run: node --check outreach.js && node --check deal-desk.js
+      - run: node --check outreach.js && node --check deal-desk.js && node --check sprint2.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

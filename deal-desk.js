@@ -184,12 +184,12 @@ function ddRenderReview() {
   const shown = ddShown = deals.filter(d => (!status || d.review.status === status) && (!kind || d.kind === kind) && d.score >= min);
   list.innerHTML = shown.map((d, rank) => {
     const cls = d.score >= 80 ? 'hot' : d.score >= 50 ? 'warm' : 'cold';
-    return `<article class="lead"><div class="small">#${rank + 1} · ${d.kind} · ${escapeHtml(d.county || '')} County</div>
+    return `<article class="lead" data-v7-kind="${d.kind==='Property'?'lead':'surplus'}" data-v7-index="${d.index}"><div class="small">#${rank + 1} · ${d.kind} · ${escapeHtml(d.county || '')} County</div>
       <strong>${escapeHtml(d.title)}</strong> <span class="pill ${cls}">Deal score ${d.score}/100</span> <span class="pill ${d.review.status === 'Approved' || d.review.status === 'Shared' ? 'surplus' : d.review.status === 'Rejected' ? 'urgent' : 'cold'}">${escapeHtml(d.review.status)}</span>
       <div class="small">${escapeHtml(d.detail)}${d.owner ? ' · Owner: ' + escapeHtml(d.owner) : ''}</div>
       <div class="small">${d.factors.map(([label, points]) => escapeHtml(label) + ' (' + (points >= 0 ? '+' : '') + points + ')').join(' · ') || 'No scoring signals recorded.'}</div>
       <input id="ddNote${rank}" placeholder="Review note (required to reject)" value="${escapeHtml(d.review.note || '')}">
-      <div class="flex"><button type="button" onclick="ddSetReview(${rank},'Approved')">Approve</button><button type="button" onclick="ddSetReview(${rank},'Rejected')">Reject</button><button type="button" onclick="ddSetReview(${rank},'New')">Reset</button>
+      <div class="v7-review-actions"><button type="button" onclick="ddSetReview(${rank},'Approved')">Approve</button><button type="button" onclick="ddSetReview(${rank},'Rejected')">Reject</button><button type="button" onclick="ddSetReview(${rank},'New')">Reset</button>
       ${d.kind === 'Property' ? `<button type="button" onclick="ddShare(${rank})" ${d.review.status === 'Approved' || d.review.status === 'Shared' ? '' : 'disabled title="Approve first"'}>Share with buyers</button>` : ''}</div>
       <div id="ddShare${rank}"></div></article>`;
   }).join('') || '<p class="small">No deals match these filters.</p>';
