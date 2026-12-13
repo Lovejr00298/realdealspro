@@ -18,7 +18,7 @@ async function open(row){
   if(!data.settings.length)settings.textContent='No updates enabled for this case.';
   const configured=document.createElement('p');configured.textContent='Sender configured: email '+(data.configured.email?'yes':'no')+', text '+(data.configured.sms?'yes':'no')+'. Configuration does not confirm delivery.';settings.append(configured);
   const history=d.querySelector('#claimHistory');history.replaceChildren();
-  for(const job of data.jobs){const p=document.createElement('p');p.textContent=job.stage+' · '+job.status+(job.detail?' · '+job.detail:'');history.append(p);}
+  for(const job of data.jobs){const p=document.createElement('p');p.textContent=job.stage+' · '+(job.channel||'')+' · '+job.status+(job.detail?' · '+job.detail:'');history.append(p);}
   if(!data.jobs.length)history.textContent='No messages queued or sent for this case.';
   const note=document.createElement('p');note.textContent='Accepted means the sender accepted the request; delivery has not been confirmed. Unknown or failed messages are not retried automatically.';history.append(note);
  }
@@ -32,7 +32,7 @@ const stopMatch=location.hash.match(/^#stop-updates=([0-9a-f-]{36})$/i);
 if(stopMatch){
  const token=stopMatch[1];history.replaceState(null,'',location.pathname+location.search);
  const d=document.createElement('dialog');d.id='v7ClaimantUpdates';d.setAttribute('aria-label','Stop case updates');
- d.innerHTML='<header class="v7-drawer-head"><h2>Stop case updates</h2><button type="button">Close</button></header><div class="v7-drawer-body"><p>Stop future automated updates for this recipient and case. Messages already accepted by a sender cannot be recalled.</p><button type="button" id="stopClaimUpdates" class="btn">Stop updates</button><p role="status"></p></div>';
+ d.innerHTML='<header class="v7-drawer-head"><h2>Stop case updates</h2><button type="button">Close</button></header><div class="v7-drawer-body"><p>Stop future automated case updates to this recipient. Messages already accepted by a sender cannot be recalled.</p><button type="button" id="stopClaimUpdates" class="btn">Stop updates</button><p role="status"></p></div>';
  document.body.append(d);d.querySelector('header button').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());d.showModal();
  d.querySelector('#stopClaimUpdates').onclick=async e=>{e.target.disabled=true;try{
   const response=await fetch(CLOUD_URL+'/functions/v1/claimant-updates?unsubscribe='+encodeURIComponent(token),{method:'POST',headers:{apikey:CLOUD_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});

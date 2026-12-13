@@ -34,6 +34,12 @@ if(import.meta.main)Deno.serve(async req=>{
   if(req.headers.has('x-cron')){
    const cron=check(await db.from('alert_cron').select('token').limit(1).maybeSingle());
    if(!cron?.token||req.headers.get('x-cron')!==cron.token)return reply(403,{error:'Forbidden.'});
+   const payload=await req.json().catch(()=>({}));
+   if(payload.probe===true){
+    const settings=await db.from('claimant_update_settings').select('id',{count:'exact',head:true});check(settings);
+    const jobs=await db.from('claimant_update_jobs').select('id',{count:'exact',head:true});check(jobs);
+    return reply(200,{settings:settings.count,jobs:jobs.count,configured:{email:providerReady('email',env),sms:providerReady('sms',env)},sent:0});
+   }
    return reply(200,await runClaimantUpdates(db,{get:env,allowed}));
   }
   const caller=createClient(env('SUPABASE_URL'),env('SUPABASE_ANON_KEY'),{global:{headers:{Authorization:req.headers.get('Authorization')||''}}});
@@ -54,7 +60,7 @@ if(import.meta.main)Deno.serve(async req=>{
    check(await db.from('claimant_update_settings').update({enabled:false,updated_at:new Date().toISOString()}).eq('user_id',user.id).eq('case_key',p.case_key));
   }else if(p.action!=='status')return reply(400,{error:'Unknown action.'});
   const settings=check(await db.from('claimant_update_settings').select('id,channel,contact,consent_source,enabled,updated_at').eq('user_id',user.id).eq('case_key',p.case_key));
-  const jobs=settings.length?check(await db.from('claimant_update_jobs').select('stage,status,detail,created_at').eq('user_id',user.id).in('setting_id',settings.map((s:any)=>s.id)).order('created_at',{ascending:false}).limit(20)):[];
-  return reply(200,{settings,jobs,configured:{email:providerReady('email',env),sms:providerReady('sms',env)}});
+  const jobs=settings.length?check(await db.from('claimant_update_jobs').select('setting_id,stage,status,detail,created_at').eq('user_id',user.id).in('setting_id',settings.map((s:any)=>s.id)).order('created_at',{ascending:false}).limit(20)):[];
+  return reply(200,{settings,jobs:jobs.map((job:any)=>({...job,channel:settings.find((s:any)=>s.id===job.setting_id)?.channel})),configured:{email:providerReady('email',env),sms:providerReady('sms',env)}});
  }catch{return reply(503,{error:'Update service unavailable. Refresh its status before trying again; do not assume a message was sent.'});}
 });
