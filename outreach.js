@@ -715,7 +715,9 @@ async function partnerAdd(event) {
   const form = event.target;
   const out = document.getElementById('partnerAddStatus');
   try {
-    const data = await orAdminCall({action: 'partner_add', partner: Object.fromEntries(new FormData(form))});
+    const partner=Object.fromEntries(new FormData(form));
+    partner.counties_served=String(partner.counties_served||'').split(',').map(s=>s.trim()).filter(Boolean);partner.vetted=partner.vetted==='on';partner.flat_fee_review_accepted=partner.flat_fee_review_accepted==='on';
+    const data = await orAdminCall({action: 'partner_add', partner});
     out.textContent = data.message;
     form.reset();
     partnersShown();
