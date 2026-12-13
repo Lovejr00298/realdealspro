@@ -52,6 +52,20 @@ jobs:
                   expect(page.locator('#v7Closing')).to_contain_text('has not been verified')
                   assert not page.locator('#v7Closing').inner_text().find('PRIVATE OWNER')>=0
                   assert page.locator('#v7Closing').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                  expect(page.locator('#v7Closing .v7-request-summary')).to_contain_text('QA Property')
+                  assert not page.locator('#v7Closing pre').is_visible()
+                  assert page.locator('#v7Closing header button').bounding_box()['width']<120
+                  with page.expect_download() as request_download:page.get_by_role('button',name='Download inspection request',exact=True).click()
+                  assert request_download.value.suggested_filename=='Inspection-request.txt'
+                  assert 'INSPECTION REQUEST — NOT SENT' in open(request_download.value.path()).read()
+                  page.keyboard.press('Escape')
+                  page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
+                  page.get_by_role('button',name='Case history',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('Claim stage changed')
+                  expect(page.locator('#v7Closing')).to_contain_text('Inspection request download started')
+                  page.get_by_role('textbox',name='Case note',exact=True).fill('QA verified source reference')
+                  page.get_by_role('button',name='Save case note',exact=True).click()
+                  expect(page.locator('#v7Closing .v7-history')).to_contain_text('QA verified source reference')
                   page.keyboard.press('Escape')
                   page.evaluate("go('investors');investors.push({n:'QA Actual Buyer',p:'8637771212',e:'qa@buyer.biz',city:'Polk',type:'Cash Buyer',max:120000});")
                   page.locator('#v7BuyerPreferences summary').click()
@@ -70,6 +84,12 @@ jobs:
                   page.evaluate("v7OpenDeal('lead',leads.length-1)")
                   page.get_by_role('button',name='Buyer match',exact=True).click()
                   expect(page.locator('#v7Closing')).to_contain_text('Growth required')
+                  page.reload()
+                  page.wait_for_function('typeof v7CaseEvent === "function"')
+                  page.evaluate("validateCloudData(workspaceData());v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
+                  page.get_by_role('button',name='Case history',exact=True).click()
+                  expect(page.locator('#v7Closing .v7-history')).to_contain_text('QA verified source reference')
+                  assert page.evaluate("surplus.find(r=>r.caseNo==='QA-CLOSING').owner")=='PRIVATE OWNER'
                   assert not errors,errors
                   page.close()
               browser.close()
