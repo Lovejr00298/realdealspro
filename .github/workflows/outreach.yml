@@ -115,6 +115,8 @@ jobs:
               assert not sent_bodies
               page.clock.set_fixed_time(datetime.datetime(2026,12,13,17,0,tzinfo=datetime.timezone.utc))
               page.get_by_role('button', name='Send all due now').click()
+              # A concurrent batch request must not duplicate provider calls.
+              page.evaluate('orSendAll()')
               expect(q).to_have_count(0, timeout=30000)
               print('sent', len(sent_bodies), 'of', before)
               assert len(sent_bodies) == before and all('unsubscribe' in b['body'] and b['campaignKey'] for b in sent_bodies)

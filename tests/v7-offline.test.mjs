@@ -13,9 +13,9 @@ test('offline shell includes the exact scripts requested by the updated page',as
 });
 test('an offline request returns its cached asset without clearing saved data',async()=>{
  const handlers={};const cached={body:'cached script'};let response;
- const context={URL,self:{location:{origin:'https://example.test'},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async()=>{throw Error('offline')},caches:{match:async request=>request.url?.endsWith('outreach.js?v=42')?cached:undefined}};
+ const context={URL,self:{location:{origin:'https://example.test'},addEventListener:(name,fn)=>handlers[name]=fn},fetch:async()=>{throw Error('offline')},caches:{match:async request=>request.url?.endsWith('outreach.js?v=43')?cached:undefined}};
  vm.runInNewContext(worker,context);
- handlers.fetch({request:{url:'https://example.test/outreach.js?v=42',method:'GET'},respondWith:p=>response=p});
+ handlers.fetch({request:{url:'https://example.test/outreach.js?v=43',method:'GET'},respondWith:p=>response=p});
  assert.equal(await response,cached);
  assert(!/localStorage\.clear|indexedDB\.deleteDatabase/.test(worker));
 });
