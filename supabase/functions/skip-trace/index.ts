@@ -35,10 +35,19 @@ export function skipTraceRequest(p: Lookup) {
   };
 }
 
+type Person = { name: string; owner: boolean; deceased?: boolean; relation?: string };
+const fullName = (n: unknown) => {
+  if (typeof n === 'string') return n.trim().toUpperCase();
+  const o = (n && typeof n === 'object' ? n : {}) as Record<string, unknown>;
+  return String(o.full ?? [o.first, o.middle, o.last].filter(Boolean).join(' ')).trim().toUpperCase();
+};
+
 export function extractContacts(data: unknown) {
   const phones = new Map<string, Phone>();
   const emails = new Set<string>();
   const names = new Set<string>();
+  const people = new Map<string, Person>();
+  const person = (p: Person) => { const key = p.name + '|' + (p.relation ?? ''); if (p.name && !people.has(key)) people.set(key, p); };
   const walk = (value: unknown, depth: number) => {
     if (depth > 8 || value === null || typeof value !== 'object') return;
     if (Array.isArray(value)) return value.forEach(item => walk(item, depth + 1));
@@ -56,10 +65,18 @@ export function extractContacts(data: unknown) {
       const email = String(typeof e === 'string' ? e : (e as Record<string, unknown>)?.email ?? '').trim().toLowerCase();
       if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) emails.add(email);
     }
+    // V1 returns one person (the owner match); V3 marks each person with propertyOwner and deceased.
+    if (Array.isArray(o.persons)) for (const p of o.persons as Record<string, unknown>[]) {
+      const death = (p?.death && typeof p.death === 'object' ? p.death : {}) as Record<string, unknown>;
+      person({ name: fullName(p?.name), owner: p?.propertyOwner !== false, deceased: p?.deceased === true || death.deceased === true });
+    }
+    for (const key of ['relatives', 'associates']) if (Array.isArray(o[key])) for (const r of o[key] as Record<string, unknown>[]) {
+      person({ name: fullName(r?.name ?? r), owner: false, relation: String(r?.relationship ?? r?.relation ?? r?.type ?? (key === 'relatives' ? 'relative' : 'associate')).slice(0, 60) });
+    }
     for (const [key, item] of Object.entries(o)) if (key !== 'phoneNumbers' && key !== 'emails') walk(item, depth + 1);
   };
   walk(data, 0);
-  return { names: [...names].slice(0, 5), phones: [...phones.values()].slice(0, 10), emails: [...emails].slice(0, 10) };
+  return { names: [...names].slice(0, 5), phones: [...phones.values()].slice(0, 10), emails: [...emails].slice(0, 10), people: [...people.values()].slice(0, 12) };
 }
 
 export function batchError(data: any): string | null {

@@ -623,6 +623,7 @@ function psLeadFrom(p) {
     owner: p.owner, mail: p.mail, equity: psEquity(p)?.pct ?? null, vault: 0,
     absentee: +(p.absentee || p.outOfState), vacant: 0, tax: 0, fore: +(p.lists || []).some(e => /foreclosure/i.test(e.label)),
     estimatedValue: p.value, source: p.source,
+    ...(p.data ? {propertyData: p.data} : {}),
     notes: ['Property Search', p.use, ...psFlags(p).map(([label]) => label), p.value ? 'Assessed value ' + fmt(p.value) : ''].filter(Boolean).join(' · ')
   };
   lead.score = scoreOf(lead);

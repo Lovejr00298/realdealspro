@@ -1177,7 +1177,8 @@ async function revealOwner(kind,index,button){
  const want=nameWords(rec.owner).filter(w=>w.length>1);
  const matches=!data.names?.length||data.names.some(n=>want.filter(w=>n.split(/[^A-Z']+/).includes(w)).length>=Math.min(2,want.length));
  const fmtPhone=n=>String(n).replace(/(\d{3})(\d{3})(\d{4})$/,'($1) $2-$3');
- rec.contactDetails={phones:data.phones||[],emails:data.emails||[],names:data.names||[],at:new Date().toISOString()};
+ rec.contactDetails={phones:data.phones||[],emails:data.emails||[],names:data.names||[],people:data.people||[],at:new Date().toISOString()};
+ if(matches&&(data.people||[]).some(p=>p.owner&&p.deceased===true))rec.deceased=true;
  for(const phone of data.phones||[])if(phone.dnc&&typeof orSuppress==='function')orSuppress(phone.number,'On the Do Not Call list (BatchData)');
  if(matches){
   const callable=(data.phones||[]).find(p=>!p.dnc);
@@ -1687,6 +1688,7 @@ function saveFilingLead(kind,row,button){
  const notes=kind==='probate'?['Probate '+row.caseNo,row.type,row.died?'Died '+row.died:'',row.contacts.map(c=>c.role+': '+c.name).join('; '),row.attorney?'Attorney: '+row.attorney:''].filter(Boolean).join(' · ')
   :['Pre-foreclosure '+row.caseNo,row.kind,row.homestead?'Homestead':'','Plaintiff: '+row.plaintiff,'Filed '+row.filed].filter(Boolean).join(' · ');
  const lead={a:a.street,c:row.county,city:a.city,state:a.state,propertyType:'',owner,mail:filingAddress(a),equity:null,vault:0,absentee:0,vacant:0,tax:0,fore:kind==='preforeclosure'?1:0,source:row.source,caseNo:row.caseNo,notes};
+ if(kind==='probate'){lead.deceased=true;lead.died=row.died||'';lead.probateFiling=row.caseNo;lead.heirs=row.contacts.filter(c=>c.name).slice(0,20).map(c=>({name:c.name,role:c.role||'Estate contact',source:'Clerk probate filing '+row.caseNo}));}
  lead.score=scoreOf(lead);lead.status=labelOf(lead.score);
  leads.unshift(lead);
  try{save()}catch{leads.shift();button.textContent='Could not save';return;}
@@ -1933,7 +1935,8 @@ async function cloudTask(fn){if(cloudBusy)return;cloudBusy=true;document.querySe
 function validateCloudData(data){
  if(!data||typeof data!=='object'||JSON.stringify(data).length>5*1024*1024)throw Error('Cloud data format or size needs review.');
  for(const k of ['leads','investors','surplus','logs'])if(!Array.isArray(data[k])||data[k].length>10000)throw Error('Invalid cloud collection: '+k);
- for(const k of ['leads','investors','surplus','logs'])for(const row of data[k])if(!row||typeof row!=='object'||Array.isArray(row)||Object.entries(row).some(([key,value])=>['__proto__','constructor','prototype'].includes(key)||value!==null&&!['string','number','boolean'].includes(typeof value)||typeof value==='number'&&!Number.isFinite(value)))throw Error('Invalid cloud record.');
+ const plain=(value,depth)=>value===null||['string','boolean'].includes(typeof value)||typeof value==='number'&&Number.isFinite(value)||depth<5&&typeof value==='object'&&(Array.isArray(value)?value.length<=200&&value.every(v=>plain(v,depth+1)):Object.getPrototypeOf(value)===Object.prototype&&Object.entries(value).every(([key,v])=>!['__proto__','constructor','prototype'].includes(key)&&plain(v,depth+1)));
+ for(const k of ['leads','investors','surplus','logs'])for(const row of data[k])if(!row||typeof row!=='object'||Array.isArray(row)||Object.entries(row).some(([key,value])=>['__proto__','constructor','prototype'].includes(key)||!plain(value,1)))throw Error('Invalid cloud record.');
  for(const r of data.leads)if(typeof r.a!=='string'||typeof r.c!=='string'||typeof r.owner!=='string')throw Error('Invalid cloud lead.');
  for(const r of data.investors)if(typeof r.n!=='string')throw Error('Invalid cloud buyer.');
  for(const r of data.surplus)if(typeof r.a!=='string'||typeof r.c!=='string'||typeof r.caseNo!=='string'||!Number.isFinite(r.sale)||!Number.isFinite(r.debt)||r.sale<0||r.debt<0)throw Error('Invalid cloud surplus case.');
@@ -2098,5 +2101,5 @@ function v7OpenDigestLink(){
  else if(bits[0]==='F'){go('foreclosure');}
 }
 addEventListener('DOMContentLoaded',v7OpenDigestLink);
-</script><script src="property-search.js?v=48"></script><script src="deal-desk.js?v=46"></script><script src="outreach.js?v=44"></script><script type="module" src="sprint2.js?v=44"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=53"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="claimant-updates.js?v=51"></script></body></html>
+</script><script src="property-search.js?v=49"></script><script src="deal-desk.js?v=46"></script><script src="outreach.js?v=44"></script><script type="module" src="sprint2.js?v=44"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=54"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=54"></script><script type="module" src="claimant-updates.js?v=51"></script></body></html>
 
