@@ -58,7 +58,7 @@ jobs:
                   title=first_card.locator('b').first.bounding_box()
                   assert title['y']>=opener['y']+opener['height']-1
 
-                  page.evaluate('''() => {cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};surplus.push({a:'QA Property',c:'Polk',caseNo:'QA-CLOSING',owner:'PRIVATE OWNER',sale:50000,debt:10000,claimStage:'Agreement signed'});save();v7OpenDeal('surplus',surplus.length-1);}''')
+                  page.evaluate('''() => {cloudSession={user:{id:'00000000-0000-0000-0000-000000000001'},access_token:'mock',expires_at:Date.now()/1000+3600};surplus.push({a:'QA Property',c:'Polk',caseNo:'QA-CLOSING',owner:'PRIVATE OWNER',sale:50000,debt:10000,claimStage:'Agreement signed'});save();v7OpenDeal('surplus',surplus.length-1);}''')
                   head=page.locator('#v7Drawer .v7-drawer-head').bounding_box()
                   close=page.locator('#v7Drawer .v7-drawer-head button').bounding_box()
                   body=page.locator('#v7Drawer .v7-drawer-body').bounding_box()
@@ -68,8 +68,37 @@ jobs:
                   page.get_by_role('button',name='Compile claim packet',exact=True).click()
                   expect(page.locator('#v7Closing')).to_be_visible()
                   page.get_by_role('button',name='Compile and download PDF',exact=True).click()
-                  expect(page.locator('#v7Closing [role=status]')).to_contain_text('Review and confirm')
-                  for f in page.locator('#v7Closing input[type=file]').all():f.set_input_files('/tmp/claim.pdf')
+                  expect(page.locator('#packetCompileStatus')).to_contain_text('Review and confirm')
+                  from pathlib import Path
+                  uid='00000000-0000-0000-0000-000000000001'
+                  rid='00000000-0000-0000-0000-000000000002'
+                  fixture_pdf=Path('/tmp/claim.pdf').read_bytes()
+                  saved_request={'id':rid,'owner_id':uid,'title':'QA signed recovery agreement','signer_name':'QA claimant','case_key':'QA-CLOSING','status':'signed','document_kind':'surplusAgreement','jurisdiction':'FL','signed_at':'2026-12-13T15:00:00Z'}
+                  vault_calls=[]
+                  page.route('**/rest/v1/signature_requests?*',lambda r:r.fulfill(json=[saved_request]))
+                  uploads=[{'id':i+1,'request_id':rid,'owner_id':uid,'kind':kind,'path':uid+'/'+rid+'/'+kind+'-1.pdf','content_type':'application/pdf','size_bytes':len(fixture_pdf),'created_at':'2026-12-13T15:00:00Z'} for i,kind in enumerate(['photo_id','w9'])]
+                  page.route('**/rest/v1/signature_uploads?*',lambda r:r.fulfill(json=uploads))
+                  def vault_route(route):
+                      vault_calls.append(route.request.method)
+                      if route.request.method=='POST':
+                          path=route.request.url.split('/case-vault/')[1].split('?')[0]
+                          route.fulfill(json={'signedURL':'/object/sign/case-vault/'+path+'?token=QA-ONLY'})
+                      else:route.fulfill(status=200,content_type='application/pdf',body=fixture_pdf)
+                  page.route('**/storage/v1/object/sign/case-vault/**',vault_route)
+                  page.get_by_role('button',name='Load saved requests',exact=True).click()
+                  expect(page.locator('#packetVaultStatus')).to_contain_text('1 signed request')
+                  page.locator('#packetVaultRequest').select_option(rid)
+                  expect(page.locator('#packetVaultStatus')).to_contain_text('Choose each saved file explicitly')
+                  assert vault_calls==[]
+                  page.locator('#packetVaultPhoto').select_option('1')
+                  page.locator('#packetVaultW9').select_option('2')
+                  page.get_by_role('button',name='Use selected saved ID / W-9',exact=True).click()
+                  expect(page.locator('#packetVaultStatus')).to_contain_text('Selected identity documents are ready')
+                  assert vault_calls==['POST','GET','POST','GET']
+                  assert 'Source: saved private file' in page.locator('#v7Closing').inner_text()
+                  # Only the agreement and official form need local copies when saved ID/W-9 were chosen.
+                  page.locator('#v7Closing input[type=file]').nth(0).set_input_files('/tmp/claim.pdf')
+                  page.locator('#v7Closing input[type=file]').nth(3).set_input_files('/tmp/claim.pdf')
                   page.locator('#v7Closing input[type=checkbox]').check()
                   with page.expect_download() as d:page.get_by_role('button',name='Compile and download PDF',exact=True).click()
                   assert d.value.suggested_filename=='Claim-packet-QA-CLOSING.pdf'
