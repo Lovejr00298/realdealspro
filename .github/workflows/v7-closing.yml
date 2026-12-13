@@ -1,0 +1,76 @@
+name: V7 closing checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  closing-mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts && npm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: |
+          node --input-type=module -e "import{PDFDocument}from'pdf-lib';import{writeFileSync}from'node:fs';const p=await PDFDocument.create();p.addPage();writeFileSync('/tmp/claim.pdf',await p.save());"
+          python -m http.server 8755 >/tmp/server.log 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright,expect
+          with sync_playwright() as p:
+              browser=p.chromium.launch(args=['--no-sandbox'])
+              for width in [375,414]:
+                  page=browser.new_page(viewport={'width':width,'height':820},accept_downloads=True)
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(json={'allowed':True}))
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':15,'cap':15,'override':False}))
+                  page.goto('http://localhost:8755')
+                  page.wait_for_function('typeof v7OpenDeal === "function"')
+                  page.evaluate('''() => {cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};surplus.push({a:'QA Property',c:'Polk',caseNo:'QA-CLOSING',owner:'PRIVATE OWNER',sale:50000,debt:10000,claimStage:'Agreement signed'});save();v7OpenDeal('surplus',surplus.length-1);}''')
+                  page.get_by_role('button',name='Compile claim packet',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_be_visible()
+                  page.get_by_role('button',name='Compile and download PDF',exact=True).click()
+                  expect(page.locator('#v7Closing [role=status]')).to_contain_text('Review and confirm')
+                  for f in page.locator('#v7Closing input[type=file]').all():f.set_input_files('/tmp/claim.pdf')
+                  page.locator('#v7Closing input[type=checkbox]').check()
+                  with page.expect_download() as d:page.get_by_role('button',name='Compile and download PDF',exact=True).click()
+                  assert d.value.suggested_filename=='Claim-packet-QA-CLOSING.pdf'
+                  assert page.evaluate('surplus.at(-1).claimStage')=='Packet compiled'
+                  assert page.evaluate('surplus.at(-1).owner')=='PRIVATE OWNER'
+                  page.get_by_role('button',name='Close',exact=True).click()
+                  page.evaluate("v7OpenDeal('surplus',surplus.length-1)")
+                  page.get_by_role('button',name='Inspection request',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('has not been verified')
+                  assert not page.locator('#v7Closing').inner_text().find('PRIVATE OWNER')>=0
+                  assert page.locator('#v7Closing').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                  page.keyboard.press('Escape')
+                  page.evaluate("go('investors');investors.push({n:'QA Actual Buyer',p:'8637771212',e:'qa@buyer.biz',city:'Polk',type:'Cash Buyer',max:120000});")
+                  page.locator('#v7BuyerPreferences summary').click()
+                  page.locator('#v7BuyerPick').select_option(label='QA Actual Buyer')
+                  page.locator('#v7BuyerCounties').fill('Polk')
+                  page.locator('#v7BuyerType').select_option('House')
+                  page.locator('#v7BuyerMax').fill('150000')
+                  page.locator('#v7BuyerSave').click()
+                  assert page.evaluate("investors.at(-1).p")=='8637771212'
+                  page.evaluate("validateCloudData(workspaceData());leads.push({a:'QA Buyer Match',c:'Polk',owner:'PRIVATE OWNER',phone:'PRIVATE PHONE',propertyType:'House',askingPrice:100000});const rev=ddRead(ddReviewKey,{});rev['lead:qa buyer match']={status:'Approved'};localStorage.setItem(ddReviewKey,JSON.stringify(rev));v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('QA Actual Buyer')
+                  assert 'PRIVATE' not in page.locator('#v7Closing textarea').input_value()
+                  page.keyboard.press('Escape')
+                  page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(status=403,json={'error':'Growth required'}))
+                  page.evaluate("v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('Growth required')
+                  assert not errors,errors
+                  page.close()
+              browser.close()
+          PY

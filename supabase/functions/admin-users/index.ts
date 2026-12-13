@@ -40,11 +40,13 @@ const PAID = ['active', 'trialing', 'past_due'];
 export const STATUSES = ['ACTIVE', 'COMING_SOON', 'ATTORNEY_ONLY', 'RESTRICTED'];
 export const KINDS = ['attorney', 'title', 'notary'];
 
-type PartnerEntry = { kind?: unknown; name?: unknown; states?: unknown; phone?: unknown; email?: unknown; website?: unknown; notes?: unknown };
+type PartnerEntry = { kind?: unknown; name?: unknown; states?: unknown; phone?: unknown; email?: unknown; website?: unknown; notes?: unknown; state?: unknown; firm_name?: unknown; counties_served?: unknown; flat_fee_review_accepted?: unknown; vetted?: unknown };
 export function checkPartner(p: PartnerEntry): string | null {
   if (!KINDS.includes(String(p.kind))) return 'Pick attorney, title company or notary.';
   const name = String(p.name ?? '').trim();
   if (name.length < 2 || name.length > 200) return 'Enter the name.';
+  if (p.vetted === true && (!String(p.notes??'').trim() || !/^[A-Z]{2}$/.test(String(p.state??'')) || !Array.isArray(p.counties_served) || !p.counties_served.length)) return 'Vetted entries need a state, county coverage and verification notes.';
+  if (p.counties_served !== undefined && (!Array.isArray(p.counties_served) || p.counties_served.length > 100 || p.counties_served.some(c=>typeof c!=='string'||!c.trim()||c.length>100))) return 'Provide up to 100 county names.';
   if (p.website && !/^https:\/\//.test(String(p.website))) return 'The website must start with https://';
   return null;
 }
@@ -108,7 +110,7 @@ if (import.meta.main) Deno.serve(async req => {
     const invalid = checkPartner(p);
     if (invalid) return reply(400, { error: invalid });
     const clip = (v: unknown, n: number) => (String(v ?? '').trim().slice(0, n)) || null;
-    const { error: e } = await db.from('partner_directory').insert({ kind: p.kind, name: clip(p.name, 200), states: clip(p.states, 200) ?? '', phone: clip(p.phone, 40), email: clip(p.email, 200), website: clip(p.website, 500), notes: clip(p.notes, 1000) });
+    const { error: e } = await db.from('partner_directory').insert({ kind: p.kind, name: clip(p.name, 200), states: clip(p.states, 200) ?? '', phone: clip(p.phone, 40), email: clip(p.email, 200), website: clip(p.website, 500), notes: clip(p.notes, 1000), state: clip(p.state,2), firm_name: clip(p.firm_name,200), counties_served: Array.isArray(p.counties_served)?p.counties_served.map(c=>String(c).trim()):[], flat_fee_review_accepted:p.flat_fee_review_accepted===true,vetted:p.vetted===true });
     if (e) return reply(502, { error: e.message });
     return reply(200, { message: 'Partner added.' });
   }
@@ -145,13 +147,13 @@ if (import.meta.main) Deno.serve(async req => {
   ]);
   const rows = summarize(users, subs ?? [], lookups ?? []);
   const partners = rows.filter(r => r.plan === 'partner').map(r => r.id);
-  if (!partners.length) return reply(200, { users: rows });
+  if (!partners.length) return reply(200, { owner:true, users: rows });
   const [{ data: fees }, { data: spaces }, discovery] = await Promise.all([
     db.from('partner_fees').select('user_id,amount_due,status').in('user_id', partners),
     db.from('workspaces').select('user_id,data').in('user_id', partners),
     fetch('https://realdeals.proverifyfield.com/county-discovery.json').then(r => r.json()).catch(() => ({})),
   ]);
-  return reply(200, { users: rows.map(r => r.plan !== 'partner' ? r : {
+  return reply(200, { owner:true, users: rows.map(r => r.plan !== 'partner' ? r : {
     ...r,
     partner_due: (fees ?? []).filter(f => f.user_id === r.id && ['due', 'invoiced'].includes(f.status)).reduce((t, f) => t + Number(f.amount_due), 0),
     partner_paid: (fees ?? []).filter(f => f.user_id === r.id && f.status === 'paid').reduce((t, f) => t + Number(f.amount_due), 0),

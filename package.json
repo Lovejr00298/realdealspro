@@ -1,1 +1,1 @@
-{"name":"realdealspro-checks","private":true,"type":"module","scripts":{"test":"node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs"},"devDependencies":{"@electric-sql/pglite":"0.3.14","@supabase/supabase-js":"2.49.4"}}
+{"name":"realdealspro-checks","private":true,"type":"module","scripts":{"test":"node --experimental-strip-types --test tests/*.test.ts tests/*.test.mjs"},"devDependencies":{"@electric-sql/pglite":"0.3.14","@supabase/supabase-js":"2.49.4","pdf-lib":"1.17.1"}}
