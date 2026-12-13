@@ -12,6 +12,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts && npm test
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
