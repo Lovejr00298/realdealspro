@@ -8,6 +8,7 @@ Deno.test('extracts unique phones and emails from nested results', () => {
     names: ['ELLEN WALKER'],
     phones: [{ number: '8135550101', type: 'Mobile', dnc: true }, { number: '7275550199', type: 'Land Line', dnc: false }],
     emails: ['owner@example.com', 'two@example.com'],
+    people: [{ name: 'ELLEN WALKER', owner: true, deceased: false }],
   });
 });
 
