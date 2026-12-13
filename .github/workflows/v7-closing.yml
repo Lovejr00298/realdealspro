@@ -138,6 +138,7 @@ jobs:
                   page.reload()
                   page.wait_for_function('typeof v7CaseEvent === "function"')
                   page.evaluate("validateCloudData(workspaceData());v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
+                  expect(page.locator('#v7Drawer .v7-math')).to_contain_text('$45,000')
                   page.get_by_role('button',name='Recorded liens & recovery',exact=True).click()
                   expect(page.locator('#auditResult')).to_contain_text('$45,000')
                   assert not errors,errors
