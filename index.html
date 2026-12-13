@@ -521,7 +521,7 @@ function renderStart(){
   [investors.some(investor=>!/test/i.test(investor.notes||'')),'Optional: add real buyers, approve your best deals and send them out.','investors','Buyers']];
  box.innerHTML=steps.map(([done,text,view,label])=>`<li class="${done?'done':''}">${done?'✓ ':''}${text} <button type="button" onclick="go('${view}')">Open ${label}</button></li>`).join('');
 }
-const NEXT_STEP={Researching:'Find the owner and confirm the balance with the clerk.','Owner contacted':'Send the fee agreement for e-signature.','Agreement sent':'Follow up until the owner signs.','Agreement signed':'File the claim with the clerk.','Claim filed':'Check the claim status with the clerk.'};
+const NEXT_STEP={Researching:'Find the owner and confirm the balance with the clerk.','Owner contacted':'Send the fee agreement for e-signature.','Agreement sent':'Follow up until the owner signs.','Agreement signed':'Compile and review the claim packet.','Packet compiled':'File the reviewed claim packet with the clerk.','Court approved':'Confirm funds disbursement with the clerk.','Claim filed':'Check the claim status with the clerk.'};
 let startScanRequested=false;
 function startTopItems(){
  const money=[],deals=[];
@@ -593,7 +593,7 @@ function renderClaimPipeline(){
   const stage=CLAIM_STAGES.includes(record.claimStage)?record.claimStage:CLAIM_STAGES[0];
   counts[stage]++;
   const amount=Math.max(0,record.sale-record.debt);
-  if(['Agreement signed','Claim filed'].includes(stage))pending+=amount;
+  if(['Agreement signed','Packet compiled','Claim filed','Court approved'].includes(stage))pending+=amount;
   if(stage==='Paid')paid+=amount;
  }
  const pct=claimFeePct();
