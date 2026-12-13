@@ -510,7 +510,7 @@ async function psPropertyData(index) {
   try {
     if (typeof cloudSession === 'undefined' || !cloudSession) throw Error('Sign in under Settings first.');
     if (!p.city || /^Parcel /.test(p.address)) throw Error('This record has no street address and city to look up.');
-    if (!confirm('Get mortgage, lien and equity data for ' + p.address + '? This uses 1 paid lookup only if the property is found: one of your plan\'s monthly lookups, or about $0.53 on the BatchData account of the app owner. Repeat lookups of the same address are free.')) return;
+    if (!confirm('Get mortgage, lien and equity estimates for ' + p.address + '? This request may use one lookup allowance or purchased credit, including an unsuccessful attempt. A matching cached result is reused without a new provider request. An uncertain request is not retried automatically. These estimates do not establish title or claim priority.')) return;
     out.textContent = 'Looking up…';
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/property-data', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
