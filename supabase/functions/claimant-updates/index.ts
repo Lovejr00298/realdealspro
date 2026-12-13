@@ -1,7 +1,8 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4';
 import {featureAccess} from '../_shared/access.ts';
-import {caseKey,currentCase,enrollmentError,normalizeContact,sendWindow,updateMessage} from '../_shared/claimant-rules.ts';
-import {deliverUpdate,providerReady} from '../_shared/claimant-provider.ts';
+import {caseKey,currentCase,enrollmentError,normalizeContact} from '../_shared/claimant-rules.ts';
+import {providerReady} from '../_shared/claimant-provider.ts';
+import {runClaimantUpdates} from '../_shared/claimant-worker.ts';
 const env=(key:string)=>Deno.env.get(key)||'';
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
 const reply=(status:number,data:unknown)=>Response.json(data,{status,headers:cors});
@@ -15,48 +16,6 @@ async function allowed(db:any,userId:string){
  return sub?.status==='active'&&['growth','agency'].includes(String(sub.plan).split('_')[0]);
 }
 async function suppressed(db:any,s:any){return !!check(await db.from('outreach_suppression').select('contact').eq('user_id',s.user_id).eq('contact',s.contact).maybeSingle());}
-async function run(db:any){
- if(!sendWindow())return {quietHours:true,attempted:0};
- // A crashed or uncertain attempt must never be retried automatically.
- check(await db.from('claimant_update_jobs').update({status:'unknown',detail:'No confirmed provider result. Review before contacting the recipient.'}).eq('status','sending').lt('attempted_at',new Date(Date.now()-300000).toISOString()));
- const workspaces=new Map<string,any>(),permissions=new Map<string,boolean>();
- const workspace=async(uid:string)=>{if(!workspaces.has(uid))workspaces.set(uid,check(await db.from('workspaces').select('data').eq('user_id',uid).maybeSingle())?.data);return workspaces.get(uid);};
- const permission=async(uid:string)=>{if(!permissions.has(uid))permissions.set(uid,await allowed(db,uid));return permissions.get(uid);};
- for(let offset=0;;offset+=200){
-  const settings=check(await db.from('claimant_update_settings').select('*').eq('enabled',true).order('id').range(offset,offset+199));
-  for(const s of settings){
-   if(!await permission(s.user_id))continue;
-   const row=currentCase(await workspace(s.user_id),s.case_key);
-   const stage=row?String(row.claimStage||'Researching'):'';
-   if(stage!==s.last_stage)check(await db.rpc('v7_queue_claimant_stage',{p_setting:s.id,p_previous:s.last_stage,p_stage:stage}));
-  }
-  if(settings.length<200)break;
- }
- const jobs=check(await db.from('claimant_update_jobs').select('*').eq('status','queued').order('created_at').limit(5));let attempted=0;
- for(const job of jobs){
-  if(!sendWindow())break;
-  const s=check(await db.from('claimant_update_settings').select('*').eq('id',job.setting_id).maybeSingle());
-  // Fetch the current workspace again at dispatch; a withdrawn or superseded stage is not sent.
-  const data=s?check(await db.from('workspaces').select('data').eq('user_id',s.user_id).maybeSingle())?.data:null;
-  const row=s?currentCase(data,s.case_key):null;
-  if(!s?.enabled||!row||row.claimStage!==job.stage||await suppressed(db,s)){
-   check(await db.from('claimant_update_jobs').update({status:'cancelled',detail:'Updates stopped, recipient suppressed or case stage changed.'}).eq('id',job.id).eq('status','queued'));continue;
-  }
-  if(!providerReady(s.channel,env)||!await allowed(db,s.user_id)){check(await db.from('claimant_update_jobs').update({status:'cancelled',detail:'Sender unavailable or account no longer eligible. No request sent.'}).eq('id',job.id).eq('status','queued'));continue;}
-  const body=updateMessage(job.stage,String(row.caseNo||row.a||'Saved case'),s.channel,env('SUPABASE_URL')+'/functions/v1/claimant-updates?unsubscribe='+s.unsubscribe_token);
-  if(!check(await db.rpc('v7_reserve_claimant_job',{p_job:job.id})))continue;
-  attempted++;
-  let result:any;
-  try{result=await deliverUpdate(s.channel,s.contact,body,env);}catch{result={status:'unknown',detail:'Provider result uncertain. No automatic retry.'};}
-  // A failure to record a provider response leaves sending -> unknown, never queued again.
-  check(await db.from('claimant_update_jobs').update(result).eq('id',job.id).eq('status','sending'));
-  if(result.status==='blocked'){
-   check(await db.from('claimant_update_settings').update({enabled:false}).eq('id',s.id));
-   check(await db.from('outreach_suppression').upsert({user_id:s.user_id,contact:s.contact,reason:'Claimant update STOP'},{onConflict:'user_id,contact'}));
-  }
- }
- return {quietHours:false,attempted};
-}
 if(import.meta.main)Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
  const url=new URL(req.url),token=url.searchParams.get('unsubscribe');
@@ -75,7 +34,7 @@ if(import.meta.main)Deno.serve(async req=>{
   if(req.headers.has('x-cron')){
    const cron=check(await db.from('alert_cron').select('token').limit(1).maybeSingle());
    if(!cron?.token||req.headers.get('x-cron')!==cron.token)return reply(403,{error:'Forbidden.'});
-   return reply(200,await run(db));
+   return reply(200,await runClaimantUpdates(db,{get:env,allowed}));
   }
   const caller=createClient(env('SUPABASE_URL'),env('SUPABASE_ANON_KEY'),{global:{headers:{Authorization:req.headers.get('Authorization')||''}}});
   const {data:{user},error}=await caller.auth.getUser();if(error||!user)return reply(401,{error:'Sign in first.'});

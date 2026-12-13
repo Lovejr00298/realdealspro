@@ -154,11 +154,11 @@ jobs:
                   def claimant_route(route):
                       payload=route.request.post_data_json
                       actions_seen.append(payload['action'])
-                      route.fulfill(json={'settings':[],'jobs':[],'configured':{'email':False,'sms':False}})
+                      route.fulfill(json={'settings':[{'channel':'email','contact':'test@example.invalid','enabled':True}] if payload['action']=='enable' else [],'jobs':[],'configured':{'email':True,'sms':False}})
                   page.route('**/functions/v1/claimant-updates',claimant_route)
                   page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
                   page.get_by_role('button',name='Claimant updates',exact=True).click()
-                  panel=page.locator('#v7Closing')
+                  panel=page.get_by_role('dialog',name='Claimant updates',exact=True)
                   expect(panel).to_contain_text('No updates enabled for this case')
                   assert actions_seen==['status']
                   panel.locator('[name=to]').fill('test@example.invalid')
@@ -169,9 +169,15 @@ jobs:
                   panel.get_by_role('button',name='Enable future updates',exact=True).click()
                   expect(panel.locator('#claimStatus')).to_contain_text('Wait for Cloud synced')
                   assert actions_seen==['status']
+                  page.evaluate('syncedSnapshot=workspaceSnapshot(workspaceData())')
+                  page.once('dialog',lambda dialog:dialog.accept())
+                  panel.get_by_role('button',name='Enable future updates',exact=True).click()
+                  expect(panel.locator('#claimStatus')).to_contain_text('No historical milestone was sent')
+                  expect(panel.locator('#claimSettings')).to_contain_text('Enabled · email · test@example.invalid')
+                  assert actions_seen==['status','enable']
                   panel.get_by_role('button',name='Stop this case’s updates',exact=True).click()
                   expect(panel.locator('#claimStatus')).to_contain_text('Future updates stopped')
-                  assert actions_seen==['status','disable']
+                  assert actions_seen==['status','enable','disable']
                   assert not errors,errors
                   page.close()
               browser.close()
