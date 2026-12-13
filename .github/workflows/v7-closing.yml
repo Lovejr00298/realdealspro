@@ -40,7 +40,10 @@ jobs:
                   page.locator('#opportunityCounty').select_option('Orange')
                   page.locator('#opportunityType').select_option('vacant')
                   expect(page.locator('#opportunityOtherNote')).to_contain_text('Orange')
+                  page.evaluate("psResults=[{address:'Prior county result'}]")
                   page.locator('#opportunityOpenSearch').click()
+                  assert page.evaluate('psResults.length')==0
+                  assert page.locator('#psResults').inner_text()==''
                   expect(page.locator('#psForm [name=county]')).to_have_value('Orange')
                   expect(page.locator('#psForm [name=state]')).to_have_value('FL')
                   expect(page.locator('#psForm [name=type]')).to_have_value('vacant')
