@@ -15,7 +15,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts
+      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts supabase/functions/deal-dispatch/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -73,7 +73,9 @@ jobs:
                   uid='00000000-0000-0000-0000-000000000001'
                   rid='00000000-0000-0000-0000-000000000002'
                   fixture_pdf=Path('/tmp/claim.pdf').read_bytes()
-                  saved_request={'id':rid,'owner_id':uid,'title':'QA signed recovery agreement','signer_name':'QA claimant','case_key':'QA-CLOSING','status':'signed','document_kind':'surplusAgreement','jurisdiction':'FL','signed_at':'2026-12-13T15:00:00Z'}
+                  import base64
+                  signature_png='data:image/png;base64,'+base64.b64encode(Path('icons/icon-192.png').read_bytes()).decode()
+                  saved_request={'id':rid,'owner_id':uid,'title':'QA signed recovery agreement','signer_name':'QA claimant','case_key':'QA-CLOSING','status':'signed','document_kind':'surplusAgreement','jurisdiction':'FL','signed_at':'2026-12-13T15:00:00Z','document_html':'<html><body><h1>QA Surplus Recovery Agreement</h1><p>Fla. Stat. &sect; 45.032 terms.</p></body></html>','signature':signature_png,'signed_name':'QA Claimant','signer_user_agent':'QA'}
                   vault_calls=[]
                   page.route('**/rest/v1/signature_requests?*',lambda r:r.fulfill(json=[saved_request]))
                   uploads=[{'id':i+1,'request_id':rid,'owner_id':uid,'kind':kind,'path':uid+'/'+rid+'/'+kind+'-1.pdf','content_type':'application/pdf','size_bytes':len(fixture_pdf),'created_at':'2026-12-13T15:00:00Z'} for i,kind in enumerate(['photo_id','w9'])]
@@ -92,12 +94,11 @@ jobs:
                   assert vault_calls==[]
                   page.locator('#packetVaultPhoto').select_option('1')
                   page.locator('#packetVaultW9').select_option('2')
-                  page.get_by_role('button',name='Use selected saved ID / W-9',exact=True).click()
-                  expect(page.locator('#packetVaultStatus')).to_contain_text('Selected identity documents are ready')
+                  page.get_by_role('button',name='Use signed agreement and saved ID / W-9',exact=True).click()
+                  expect(page.locator('#packetVaultStatus')).to_contain_text('Signed agreement PDF and selected identity documents are ready')
                   assert vault_calls==['POST','GET','POST','GET']
                   assert 'Source: saved private file' in page.locator('#v7Closing').inner_text()
-                  # Only the agreement and official form need local copies when saved ID/W-9 were chosen.
-                  page.locator('#v7Closing input[type=file]').nth(0).set_input_files('/tmp/claim.pdf')
+                  # The signed agreement PDF was generated automatically; only the official form needs a local copy.
                   page.locator('#v7Closing input[type=file]').nth(3).set_input_files('/tmp/claim.pdf')
                   page.locator('#v7Closing input[type=checkbox]').check()
                   with page.expect_download() as d:page.get_by_role('button',name='Compile and download PDF',exact=True).click()
@@ -137,6 +138,38 @@ jobs:
                   page.get_by_role('button',name='Buyer match',exact=True).click()
                   expect(page.locator('#v7Closing')).to_contain_text('QA Actual Buyer')
                   assert 'PRIVATE' not in page.locator('#v7Closing textarea').input_value()
+                  sends=[]
+                  def dispatch_route(route):
+                      body=route.request.post_data_json
+                      if body['action']=='send':
+                          sends.append(body)
+                          route.fulfill(json={'ok':True,'dispatch':{'status':'provider_accepted'}})
+                      else:route.fulfill(json={'configured':{'email':True,'sms':True},'checked':0,'dispatches':[{'recipient_name':'QA Actual Buyer','contact':'qa@buyer.biz','channel':'email','status':'delivered','created_at':'2026-12-13T15:00:00Z','detail':'Receiving mail server accepted the message.'}] if sends else []})
+                  page.route('**/functions/v1/deal-dispatch',dispatch_route)
+                  page.evaluate("cloudRefresh=async()=>{}")
+                  page.get_by_role('button',name='Close',exact=True).click()
+                  page.evaluate("v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.locator('.v7-dispatch-log')).to_contain_text('Nothing sent')
+                  email_box=page.get_by_label('Email qa@buyer.biz')
+                  expect(email_box).to_be_enabled()
+                  expect(page.locator('.v7-dispatch')).to_contain_text('No recorded text consent')
+                  email_box.check()
+                  page.get_by_role('button',name='Send to selected recipients',exact=True).click()
+                  expect(page.locator('.v7-dispatch-status')).to_contain_text('Confirm you reviewed')
+                  assert sends==[]
+                  page.get_by_label('I reviewed this summary').check()
+                  page.get_by_role('button',name='Send to selected recipients',exact=True).click()
+                  expect(page.locator('.v7-dispatch-status')).to_contain_text('Sent — provider accepted')
+                  expect(page.locator('.v7-dispatch-log')).to_contain_text('Delivered')
+                  assert len(sends)==1 and sends[0]['channel']=='email' and sends[0]['recipient_kind']=='buyer' and sends[0]['deal_ref']=='lead:qa buyer match' and sends[0]['to']=='qa@buyer.biz'
+                  assert 'PRIVATE' not in sends[0]['summary']
+                  page.evaluate("localStorage.setItem('rdp_suppression_v1',JSON.stringify(['qa@buyer.biz']))")
+                  page.get_by_role('button',name='Close',exact=True).click()
+                  page.evaluate("v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.get_by_label('Email qa@buyer.biz — On the do-not-contact list')).to_be_disabled()
+                  page.evaluate("localStorage.removeItem('rdp_suppression_v1')")
                   page.keyboard.press('Escape')
                   page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(status=403,json={'error':'Growth required'}))
                   page.evaluate("v7OpenDeal('lead',leads.length-1)")

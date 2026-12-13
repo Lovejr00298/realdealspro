@@ -428,6 +428,9 @@ async function ddLoadSignatures() {
       if (row.status === 'signed') {
         button.textContent = 'View signed copy';
         button.addEventListener('click', () => ddOpenSigned(row.id));
+        const pdf = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: 'Download signed PDF'});
+        pdf.addEventListener('click', () => ddDownloadSignedPdf(row.id, pdf));
+        line.append(pdf, ' ');
       } else {
         button.textContent = 'Copy link';
         button.addEventListener('click', () => navigator.clipboard?.writeText(location.origin + '/sign.html?id=' + encodeURIComponent(row.id)).then(() => { button.textContent = 'Copied'; }));
@@ -454,6 +457,28 @@ async function ddOpenSigned(id) {
     <p>${escapeHtml(row.signed_name)} · ${escapeHtml(new Date(row.signed_at).toLocaleString())}<br><span style="font-size:12px">Request ${escapeHtml(id)} · ${escapeHtml(row.signer_user_agent || '')}</span></p></div>`;
   const html = row.document_html.includes('</body>') ? row.document_html.replace('</body>', block + '</body>') : row.document_html + block;
   window.open(URL.createObjectURL(new Blob([html], {type: 'text/html'})), '_blank');
+}
+
+async function ddDownloadSignedPdf(id, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Creating PDF…';
+  try {
+    await cloudRefresh();
+    const [row] = await cloudRequest('/rest/v1/signature_requests?select=id,title,status,document_html,signature,signed_name,signed_at,signer_user_agent&id=eq.' + encodeURIComponent(id));
+    if (!row) throw Error('Signed record not found.');
+    const {signedAgreementFile} = await import('./signed-pdf.mjs?v=53');
+    const file = await signedAgreementFile(row, window.PDFLib);
+    const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(file), download: file.name});
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    button.textContent = 'Signed PDF downloaded';
+  } catch (error) {
+    button.textContent = label;
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function ddGenerateDoc(event) {
