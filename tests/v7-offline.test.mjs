@@ -8,8 +8,10 @@ test('offline shell includes the exact scripts requested by the updated page',as
  const context={self:{addEventListener:(name,fn)=>handlers[name]=fn,skipWaiting:async()=>{}},caches:{open:async()=>({addAll:async urls=>installed=urls})}};
  vm.runInNewContext(worker,context);let done;
  handlers.install({waitUntil:p=>done=p});await done;
- const scripts=[...fs.readFileSync('index.html','utf8').matchAll(/<script src="([^"]+)"/g)].map(m=>'/'+m[1]);
+ const scripts=[...fs.readFileSync('index.html','utf8').matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>'/'+m[1]);
  for(const script of scripts)assert(installed.includes(script),'Offline shell misses '+script);
+ const dependencies=[...fs.readFileSync('sprint2.js','utf8').matchAll(/from ['"]([^'"]+)['"]/g)].map(m=>m[1].replace(/^\./,''));
+ for(const script of dependencies)assert(installed.includes(script),'Offline shell misses module dependency '+script);
 });
 test('an offline request returns its cached asset without clearing saved data',async()=>{
  const handlers={};const cached={body:'cached script'};let response;

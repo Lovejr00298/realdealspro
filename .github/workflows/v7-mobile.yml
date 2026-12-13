@@ -55,6 +55,12 @@ jobs:
                       assert button.evaluate('(b)=>getComputedStyle(b).whiteSpace')=='nowrap'
                       assert button.evaluate('(b)=>b.scrollWidth<=b.clientWidth+1')
                   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                  first.get_by_role('button',name='Open deal details',exact=True).click()
+                  title=first.locator('strong').first.inner_text()
+                  page.locator('#v7Drawer').get_by_role('button',name='Generate / e-sign').click()
+                  expect(page.locator('#ddDocType')).to_have_value('purchase')
+                  expect(page.locator('#ddDocFields [name=property]')).to_have_value(title)
+                  expect(page.locator('#ddDocFields [name=price]')).to_have_value('')
                   page.get_by_role('button',name='Settings',exact=True).first.click()
                   page.get_by_text('Subscription & billing',exact=True).click()
                   expect(page.locator('.founder').first).to_contain_text('12 of 15')
