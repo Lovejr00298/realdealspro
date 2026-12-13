@@ -9,6 +9,8 @@ on:
       - pricing.html
       - manifest.webmanifest
       - sw.js
+      - sprint4.js
+      - lien-audit.mjs
       - sprint3.js
       - closing-rules.mjs
       - case-history.mjs
@@ -60,7 +62,7 @@ jobs:
         run: |
           (cd discovery && python -m unittest test_georgia test_counties test_clerk_lists test_excess_lists)
           mkdir site
-          cp -r index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
+          cp -r index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js sprint4.js lien-audit.mjs case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
           python discovery/publish.py > site/county-discovery.json
           python discovery/publish_private.py > site/county-private.json
       - uses: actions/upload-pages-artifact@v3
