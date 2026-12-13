@@ -53,6 +53,23 @@ jobs:
                   assert not page.locator('#v7Closing').inner_text().find('PRIVATE OWNER')>=0
                   assert page.locator('#v7Closing').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                   page.keyboard.press('Escape')
+                  page.evaluate("go('investors');investors.push({n:'QA Actual Buyer',p:'8637771212',e:'qa@buyer.biz',city:'Polk',type:'Cash Buyer',max:120000});")
+                  page.locator('#v7BuyerPreferences summary').click()
+                  page.locator('#v7BuyerPick').select_option(label='QA Actual Buyer')
+                  page.locator('#v7BuyerCounties').fill('Polk')
+                  page.locator('#v7BuyerType').select_option('House')
+                  page.locator('#v7BuyerMax').fill('150000')
+                  page.locator('#v7BuyerSave').click()
+                  assert page.evaluate("investors.at(-1).p")=='8637771212'
+                  page.evaluate("validateCloudData(workspaceData());leads.push({a:'QA Buyer Match',c:'Polk',owner:'PRIVATE OWNER',phone:'PRIVATE PHONE',propertyType:'House',askingPrice:100000});const rev=ddRead(ddReviewKey,{});rev['lead:qa buyer match']={status:'Approved'};localStorage.setItem(ddReviewKey,JSON.stringify(rev));v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('QA Actual Buyer')
+                  assert 'PRIVATE' not in page.locator('#v7Closing textarea').input_value()
+                  page.keyboard.press('Escape')
+                  page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(status=403,json={'error':'Growth required'}))
+                  page.evaluate("v7OpenDeal('lead',leads.length-1)")
+                  page.get_by_role('button',name='Buyer match',exact=True).click()
+                  expect(page.locator('#v7Closing')).to_contain_text('Growth required')
                   assert not errors,errors
                   page.close()
               browser.close()
