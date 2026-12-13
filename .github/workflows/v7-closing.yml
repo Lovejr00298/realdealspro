@@ -59,6 +59,12 @@ jobs:
                   assert title['y']>=opener['y']+opener['height']-1
 
                   page.evaluate('''() => {cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};surplus.push({a:'QA Property',c:'Polk',caseNo:'QA-CLOSING',owner:'PRIVATE OWNER',sale:50000,debt:10000,claimStage:'Agreement signed'});save();v7OpenDeal('surplus',surplus.length-1);}''')
+                  head=page.locator('#v7Drawer .v7-drawer-head').bounding_box()
+                  close=page.locator('#v7Drawer .v7-drawer-head button').bounding_box()
+                  body=page.locator('#v7Drawer .v7-drawer-body').bounding_box()
+                  actions=page.locator('#v7Drawer .v7-drawer-actions').bounding_box()
+                  assert close['width']<130 and head['height']<150
+                  assert actions['height']<=820*.33 and body['height']>200
                   page.get_by_role('button',name='Compile claim packet',exact=True).click()
                   expect(page.locator('#v7Closing')).to_be_visible()
                   page.get_by_role('button',name='Compile and download PDF',exact=True).click()
@@ -117,6 +123,8 @@ jobs:
                   page.evaluate("cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
                   page.get_by_role('button',name='Recorded liens & recovery',exact=True).click()
                   audit=page.locator('#v7LienAudit')
+                  expect(audit.locator('#auditResult')).to_contain_text('No claims have been entered')
+                  expect(audit.locator('#auditResult')).to_contain_text('Priority review is incomplete')
                   expect(audit).to_be_visible()
                   audit.locator('[name=saleType]').select_option('mortgage')
                   audit.locator('[name=gross]').fill('200000')

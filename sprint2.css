@@ -7,3 +7,13 @@
 .v7-lead-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}.v7-lead-actions button{min-width:0;min-height:48px;word-break:normal;overflow-wrap:normal;white-space:normal;width:100%;margin:0;font-size:14px;padding:10px!important}.v7-lead-actions .btn.orange{background:#ea580c;color:#fff}.v7-card-open{display:block;width:100%;text-align:left;border:0!important;box-shadow:none!important;margin:0 0 8px!important}.v7-lead-actions button:first-child:last-child{grid-column:1/-1}#v7Closing[open]{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 24px)}#v7Closing .v7-drawer-head{flex:0 0 auto}#v7Closing .v7-drawer-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:24px}@media(min-width:700px){.v7-lead-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 #v7LienAudit{width:min(760px,calc(100% - 24px));padding:0;border:1px solid #bccbd9;border-radius:16px}#v7LienAudit[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);overflow:hidden}#v7LienAudit::backdrop{background:#0009}#v7LienAudit .v7-drawer-body{overflow-y:auto;min-height:0}#v7LienAudit label{display:block;margin:10px 0}#v7LienAudit input[type=checkbox]{width:auto}#v7LienAudit button{min-height:44px;white-space:normal;max-width:100%;margin:6px 0}#v7LienAudit fieldset{border:1px solid #ddd;border-radius:10px;margin:14px 0;min-width:0}#v7LienAudit h2{margin:0;font-size:22px}
+
+/* Keep the property and review visible above the controls on phones. */
+#v7Drawer[open]{display:flex;flex-direction:column;overflow:hidden}
+#v7Drawer .v7-drawer-head{flex:0 0 auto;align-items:flex-start}
+#v7Drawer .v7-drawer-head>div{flex:1;min-width:0}
+#v7Drawer .v7-drawer-head h2{margin:0;font-size:clamp(20px,4vw,26px)}
+#v7Drawer .v7-drawer-head button,#v7LienAudit .v7-drawer-head button{flex:0 0 auto;width:auto;min-width:72px;min-height:44px;padding:8px 14px;margin:0;font-size:16px}
+#v7Drawer .v7-drawer-body{flex:1 1 auto;min-height:80px;overflow-y:auto;overscroll-behavior:contain}
+#v7Drawer .v7-drawer-actions{position:static;flex:0 1 auto;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
+#v7Drawer .v7-drawer-actions button{width:100%;min-width:0;min-height:44px;font-size:14px;padding:10px 8px;line-height:1.25}
