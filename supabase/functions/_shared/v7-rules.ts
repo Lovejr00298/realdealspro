@@ -19,12 +19,14 @@ export function netSpread(row: Row, surplus = false) {
   const liens = finiteAmount(row.verifiedJuniorLiens);
   return gross === null || debt === null ? null : gross - debt - (liens ?? 0);
 }
+export const AGREEMENT_STATES=['FL','OH','TN'];
 export function feeRule(state: string, saleType: string, fee: unknown) {
   const value = finiteAmount(fee);const st=state.toUpperCase();
   if(value===null||value<0||value>100)return 'Enter a fee between 0 and 100%.';
   if(st==='FL'&&saleType==='mortgage'&&value>12)return 'Florida mortgage-foreclosure surplus assignments: total compensation cannot exceed 12% (Fla. Stat. 45.033(3)(d)).';
-  if(st!=='FL')return 'Attorney review required: no verified fee rule configured for this jurisdiction.';
+  if(!AGREEMENT_STATES.includes(st))return 'Attorney review required: no verified fee rule configured for this jurisdiction.';
   if(!['mortgage','tax-deed','taxdeed','tax'].includes(saleType))return 'Select and verify the sale type before generating an agreement.';
+  if(st==='TN'&&saleType==='mortgage')return 'Tennessee agreements cover delinquent tax sale excess proceeds only (Tenn. Code Ann. 67-5-2702).';
   return null;
 }
 export const tierRank=(plan: string)=>({partner:0,starter:1,growth:2,agency:3,comp:1}[String(plan).split('_')[0]]??-1);
