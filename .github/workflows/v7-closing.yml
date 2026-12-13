@@ -35,6 +35,26 @@ jobs:
                   page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':15,'cap':15,'override':False}))
                   page.goto('http://localhost:8755')
                   page.wait_for_function('typeof v7OpenDeal === "function"')
+                  page.evaluate("go('parcel-search')")
+                  assert page.locator('#opportunityCounty option').count()==67
+                  page.locator('#opportunityCounty').select_option('Orange')
+                  page.locator('#opportunityType').select_option('vacant')
+                  expect(page.locator('#opportunityOtherNote')).to_contain_text('Orange')
+                  page.locator('#opportunityOpenSearch').click()
+                  expect(page.locator('#psForm [name=county]')).to_have_value('Orange')
+                  expect(page.locator('#psForm [name=state]')).to_have_value('FL')
+                  expect(page.locator('#psForm [name=type]')).to_have_value('vacant')
+                  expect(page.locator('#psStatus')).to_contain_text('No search was run automatically')
+                  page.evaluate("go('leads')")
+                  first_card=page.locator('#leadsList .lead').first
+                  assert 'Test Buyer' not in first_card.inner_text()
+                  for action in first_card.locator('.v7-lead-actions button').all():
+                      bounds=action.bounding_box()
+                      assert bounds['width']>120 and bounds['height']<120,bounds
+                  opener=first_card.locator('.v7-card-open').bounding_box()
+                  title=first_card.locator('b').first.bounding_box()
+                  assert title['y']>=opener['y']+opener['height']-1
+
                   page.evaluate('''() => {cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};surplus.push({a:'QA Property',c:'Polk',caseNo:'QA-CLOSING',owner:'PRIVATE OWNER',sale:50000,debt:10000,claimStage:'Agreement signed'});save();v7OpenDeal('surplus',surplus.length-1);}''')
                   page.get_by_role('button',name='Compile claim packet',exact=True).click()
                   expect(page.locator('#v7Closing')).to_be_visible()
