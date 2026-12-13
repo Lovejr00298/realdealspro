@@ -336,7 +336,7 @@ async function orAlertsShown() {
   if (!countyDiscovery) await loadCountyDiscovery().catch(() => {});
   let row = null;
   if (cloudSession) {
-    try { [row] = await cloudRequest('/rest/v1/alert_settings?select=counties,min_surplus,foreclosures,enabled&user_id=eq.' + encodeURIComponent(cloudSession.user.id)); }
+    try { [row] = await cloudRequest('/rest/v1/alert_settings?select=counties,min_surplus,foreclosures,enabled,auto_enrich_hot&user_id=eq.' + encodeURIComponent(cloudSession.user.id)); }
     catch (error) { msg.textContent = error.message; }
   } else msg.textContent = 'Sign in under Storage & Connections to turn on alerts.';
   const chosen = new Set(row?.counties || []);
@@ -346,6 +346,7 @@ async function orAlertsShown() {
     form.enabled.checked = row.enabled;
     form.minSurplus.value = row.min_surplus;
     form.foreclosures.checked = row.foreclosures;
+    form.autoEnrichHot.checked = row.auto_enrich_hot === true;
     msg.textContent = row.enabled ? 'Alerts are on.' : 'Alerts are off.';
   }
 }
@@ -357,7 +358,7 @@ async function orSaveAlerts(event) {
     if (!cloudSession) throw Error('Sign in under Storage & Connections first.');
     await cloudRefresh();
     const body = {user_id: cloudSession.user.id, enabled: form.enabled.checked, foreclosures: form.foreclosures.checked,
-      min_surplus: Math.max(0, Number(form.minSurplus.value) || 0), counties: [...form.querySelectorAll('input[name=county]:checked')].map(i => i.value),
+      auto_enrich_hot: form.autoEnrichHot.checked, min_surplus: Math.max(0, Number(form.minSurplus.value) || 0), counties: [...form.querySelectorAll('input[name=county]:checked')].map(i => i.value),
       updated_at: new Date().toISOString()};
     await cloudRequest('/rest/v1/alert_settings?on_conflict=user_id', {method: 'POST', headers: {Prefer: 'resolution=merge-duplicates'}, body: JSON.stringify(body)});
     msg.textContent = body.enabled ? 'Saved. You\'ll get an email on weekday mornings when new leads match.' : 'Saved. Alerts are off.';
@@ -374,6 +375,8 @@ async function orBillingShown(note) {
     const [row] = await cloudRequest('/rest/v1/subscriptions?select=status,plan,trial_end,current_period_end,cancel_at_period_end&user_id=eq.' + encodeURIComponent(cloudSession.user.id));
     const credits = await cloudRequest('/rest/v1/rpc/credit_balance', {method: 'POST', body: '{}'}).catch(() => 0);
     if (Number(credits) > 0) note = (note ? note + ' ' : '') + Number(credits) + ' lookup credits available.';
+    const usage = await cloudRequest('/rest/v1/rpc/v7_lookup_usage', {method:'POST',body:'{}'});
+    document.getElementById('v7Usage').textContent = usage.used+' / '+usage.limit+' Lookups Used This Month · '+usage.credits+' extra credits';
     const date = d => d ? new Date(d).toLocaleDateString() : '';
     out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
       : row.plan === 'partner' ? 'Partner plan: free access, sharing a percentage of the fees you collect. See Partner plan below.'

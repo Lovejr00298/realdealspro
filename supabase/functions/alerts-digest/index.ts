@@ -1,53 +1,14 @@
 // Emails each subscriber the surplus cases and foreclosure sales that appeared since the last run.
+import {autoEnrichSaved} from '../_shared/auto-enrich.ts';
+import {claimSignal,propertyScore,surplusScore,netSpread,permitsFeature} from '../_shared/v7-rules.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const DISCOVERY = 'https://realdeals.proverifyfield.com/county-discovery.json';
 const APP = 'https://realdeals.proverifyfield.com';
 
-export type Item = { key: string; kind: 'surplus' | 'foreclosure'; county: string; label: string; amount: number; source: string };
-export type Setting = { counties: string[]; min_surplus: number; foreclosures: boolean };
-type Obj = Record<string, unknown>;
-const s = (v: unknown) => (v == null ? '' : String(v)).trim();
-
-export function collectItems(discovery: unknown): Item[] {
-  const d = (discovery ?? {}) as Obj, items: Item[] = [];
-  for (const [county, v] of Object.entries((d.counties ?? {}) as Obj)) {
-    for (const r of ((v as Obj)?.records ?? []) as Obj[]) {
-      const id = s(r.taxDeedId) || s(r.caseNo) || s(r.parcelId);
-      if (!id) continue;
-      const amount = Number(r.reportedBalance) || 0;
-      items.push({ key: ['S', county, id, s(r.parcelId)].join('|'), kind: 'surplus', county, amount, source: s(r.source),
-        label: `${county} surplus ${id}${r.parcelId ? ' (parcel ' + s(r.parcelId) + ')' : ''}: $${Math.round(amount).toLocaleString('en-US')}` });
-    }
-  }
-  for (const [county, v] of Object.entries((d.foreclosureSales ?? {}) as Obj)) {
-    for (const r of ((v as Obj)?.records ?? []) as Obj[]) {
-      if (!s(r.caseNo)) continue;
-      const amount = Number(r.judgment) || 0;
-      items.push({ key: ['F', county, s(r.caseNo), s(r.saleDate)].join('|'), kind: 'foreclosure', county, amount, source: s(r.source),
-        label: `${s(r.county) || county} foreclosure sale ${s(r.saleDate)}: case ${s(r.caseNo)}${r.address ? ', ' + s(r.address) : ''}${amount ? ', judgment $' + Math.round(amount).toLocaleString('en-US') : ''}` });
-    }
-  }
-  return items;
-}
-
-export const pickForUser = (items: Item[], st: Setting) =>
-  items.filter(i => (!st.counties?.length || st.counties.includes(i.county)) &&
-    (i.kind === 'surplus' ? i.amount >= (Number(st.min_surplus) || 0) : st.foreclosures));
-
-const esc = (t: string) => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-
-export function digestHtml(items: Item[]) {
-  const surplus = items.filter(i => i.kind === 'surplus').sort((a, b) => b.amount - a.amount);
-  const sales = items.filter(i => i.kind === 'foreclosure');
-  const list = (rows: Item[]) => '<ul>' + rows.slice(0, 40).map(i => `<li>${esc(i.label)}${i.source ? ` — <a href="${esc(i.source)}">official source</a>` : ''}</li>`).join('') +
-    (rows.length > 40 ? `<li>…and ${rows.length - 40} more in the app</li>` : '') + '</ul>';
-  return `<p>New in your RealDealsPro counties since the last check:</p>` +
-    (surplus.length ? `<h3>${surplus.length} new surplus case${surplus.length > 1 ? 's' : ''}</h3>${list(surplus)}` : '') +
-    (sales.length ? `<h3>${sales.length} new foreclosure sale${sales.length > 1 ? 's' : ''}</h3>${list(sales)}` : '') +
-    `<p><a href="${APP}">Open RealDealsPro</a>. Verify every amount with the clerk before contacting anyone. Change or stop these alerts in Settings → Email alerts.</p>`;
-}
+import {collectItems,pickForUser,digestHtml,savedItems,type Setting} from '../_shared/digest.ts';
+export {collectItems,pickForUser,digestHtml,savedItems} from '../_shared/digest.ts';
 
 if (import.meta.main) Deno.serve(async req => {
   if (req.method !== 'POST') return new Response('POST only', { status: 405 });
@@ -70,15 +31,20 @@ if (import.meta.main) Deno.serve(async req => {
   const firstRun = seen.size === 0;
   let emailed = 0;
   if (!firstRun && fresh.length && env('BREVO_API_KEY') && env('BREVO_FROM_EMAIL')) {
-    const { data: settings } = await db.from('alert_settings').select('user_id,counties,min_surplus,foreclosures').eq('enabled', true);
-    const { data: subs } = await db.from('subscriptions').select('user_id').in('status', ['active', 'trialing']);
+    const { data: settings } = await db.from('alert_settings').select('user_id,counties,min_surplus,foreclosures,auto_enrich_hot').eq('enabled', true);
+    const { data: subs } = await db.from('subscriptions').select('user_id,status,plan').in('status', ['active', 'trialing']);
     const subscribed = new Set((subs ?? []).map(r => r.user_id));
     const owners = env('OUTREACH_ALLOWED_EMAILS').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
     for (const st of settings ?? []) {
-      const mine = pickForUser(fresh, st as Setting);
+      const {data:workspace}=await db.from('workspaces').select('data').eq('user_id',st.user_id).maybeSingle();
+      const saved=savedItems(workspace?.data??{});
+      const mine = pickForUser([...fresh,...saved], st as Setting);
+      const subscription=(subs??[]).find(p=>p.user_id===st.user_id);
+      if(!permitsFeature(subscription?.plan??'',subscription?.status??'','digest')){const {data:u}=await db.auth.admin.getUserById(st.user_id);if(!owners.includes(String(u?.user?.email??'').toLowerCase()))continue;}
       if (!mine.length) continue;
       const { data: u } = await db.auth.admin.getUserById(st.user_id);
       if (!u?.user?.email || !(subscribed.has(st.user_id) || owners.includes(u.user.email.toLowerCase()))) continue;
+      if(st.auto_enrich_hot===true&&permitsFeature(subscription?.plan??'',subscription?.status??'','auto_reveal'))await autoEnrichSaved(db,st.user_id,workspace?.data??{},env('BATCHDATA_API_KEY'));
       const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': env('BREVO_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },

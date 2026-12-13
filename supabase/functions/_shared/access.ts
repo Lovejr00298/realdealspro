@@ -24,24 +24,21 @@ export const monthStart = (now = new Date()) => new Date(Date.UTC(now.getUTCFull
 export async function lookupAccess(db: Db, user: { id: string; email?: string }, kind: Kind): Promise<string | null> {
   const owners = env('OUTREACH_ALLOWED_EMAILS').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   if (owners.includes(String(user.email).toLowerCase())) return null;
-  const { data: plans } = await db.rpc('my_plan');
-  const sub = Array.isArray(plans) ? plans[0] : null;
-  const allowance = monthlyAllowance(sub?.status, kind, env, sub?.plan);
-  let used = 0;
-  if (sub?.shared || tierOf(sub?.plan) === 'agency') {
-    const { data } = await db.rpc('tenant_lookup_count', { property: kind === 'property', since: monthStart() });
-    used = Number(data ?? 0);
-  } else {
-    let q = db.from('skip_trace_lookups').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', monthStart());
-    q = kind === 'property' ? q.like('query_key', 'PROPERTY|%') : q.not('query_key', 'like', 'PROPERTY|%');
-    used = (await q).count ?? 0;
-  }
-  if (allowance && used < allowance) return null;
-  const { data: balance } = await db.rpc('credit_balance');
-  if (Number(balance ?? 0) > 0) {
-    const { error } = await db.from('lookup_credit_uses').insert({ user_id: user.id, kind });
-    if (!error) return null;
-  }
-  if (!allowance) return `Paid ${NAMES[kind]} come with a RealDealsPro plan or a lookup credit pack. See Settings → Subscription & billing.`;
-  return `You've used all ${allowance} ${NAMES[kind]} included this month. They reset on the 1st, or buy a credit pack in Settings → Subscription & billing.`;
+  const {data,error}=await db.rpc('v7_lookup_usage');
+  if(error)return 'Lookup credit service unavailable. No provider request was made.';
+  return Number(data?.remaining)>0||Number(data?.credits)>0||data?.plan==='partner' ? null : 'No lookup credits remain. Upgrade or add credits in Settings → Subscription & billing.';
+}
+
+// V7 reservations are obtained only after request validation/cache checks and directly before the provider call.
+export async function reserveLookup(db: Db,user: {id:string;email?:string},kind: Kind,key: string) {
+  if(env('OUTREACH_ALLOWED_EMAILS').split(',').map(s=>s.trim().toLowerCase()).includes(String(user.email).toLowerCase()))return {id:null,error:null};
+  const {data,error}=await db.rpc('v7_reserve_lookup',{p_kind:kind,p_key:key});
+  return {id:data?.reservation_id??null,error:error?'Lookup credit service unavailable; no provider request was made.':data?.allowed?null:data?.error||'Lookup allowance exhausted.'};
+}
+export async function finishLookup(db: Db,id: string|null,status: 'completed'|'failed') {if(id)await db.rpc('v7_finish_lookup',{p_id:id,p_status:status});}
+export async function featureAccess(db: Db,user: {email?:string},feature: string): Promise<string|null> {
+  if(env('OUTREACH_ALLOWED_EMAILS').split(',').map(s=>s.trim().toLowerCase()).includes(String(user.email).toLowerCase()))return null;
+  const {data,error}=await db.rpc('my_plan');const plan=Array.isArray(data)?data[0]:null;
+  const ranks:Record<string,number>={partner:0,starter:1,growth:2,agency:3,comp:1};const needed=feature==='inspection_bridge'?3:feature==='digest'||feature==='claim_packet'?1:2;
+  return !error&&plan?.status==='active'&&(ranks[tierOf(plan.plan)]??-1)>=needed?null:'This feature requires '+(needed===3?'Agency':needed===2?'Growth / Dialer Pro':'Starter Pro')+' or higher.';
 }

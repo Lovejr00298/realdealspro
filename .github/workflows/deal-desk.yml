@@ -71,8 +71,8 @@ jobs:
               expect(page.locator('#ddRules')).to_contain_text('45.033')
               vals = dict(client='John Owner', caseNo='2025-CA-1', county='Hillsborough', property='1 Test St', saleDate='2026-10-01', salePrice='200000', surplus='40000', assessed='180000', debt='150000', feePct='20')
               for k, v in vals.items(): page.locator(f'#ddDocFields [name={k}]').fill(v)
-              page.get_by_role('button', name='Generate document').click()
-              expect(page.locator('#ddDocStatus')).to_contain_text('12%')
+              expect(page.get_by_role('button', name='Generate document')).to_be_disabled()
+              expect(page.locator('#v7FeeWarning')).to_contain_text('12%')
               page.locator('#ddDocFields [name=feePct]').fill('10')
               with ctx.expect_page() as pop:
                   page.get_by_role('button', name='Generate document').click()

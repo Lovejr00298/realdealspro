@@ -1,0 +1,7 @@
+name = "realdealspro-health"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+[triggers]
+crons = ["0 */12 * * *"]
+# Set SUPABASE_URL and SUPABASE_PUBLIC_KEY in the Worker environment before deployment.
+# This optional adapter is not part of the existing GitHub Pages site deployment.
