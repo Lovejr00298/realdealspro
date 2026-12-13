@@ -15,7 +15,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts
+      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -149,6 +149,49 @@ jobs:
                   expect(page.locator('#v7Drawer .v7-math')).to_contain_text('$45,000')
                   page.get_by_role('button',name='Recorded liens & recovery',exact=True).click()
                   expect(page.locator('#auditResult')).to_contain_text('$45,000')
+                  audit.get_by_role('button',name='Close',exact=True).click()
+                  actions_seen=[]
+                  def claimant_route(route):
+                      payload=route.request.post_data_json
+                      actions_seen.append(payload['action'])
+                      route.fulfill(json={'settings':[{'channel':'email','contact':'test@example.invalid','enabled':True}] if payload['action']=='enable' else [],'jobs':[],'configured':{'email':True,'sms':False}})
+                  page.route('**/functions/v1/claimant-updates',claimant_route)
+                  page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
+                  page.evaluate("cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};syncedSnapshot=null")
+                  page.get_by_role('button',name='Claimant updates',exact=True).click()
+                  panel=page.get_by_role('dialog',name='Claimant updates',exact=True)
+                  expect(panel).to_contain_text('No updates enabled for this case')
+                  assert actions_seen==['status']
+                  panel.locator('[name=to]').fill('test@example.invalid')
+                  panel.locator('[name=consent_source]').fill('Test-only permission reference')
+                  panel.get_by_role('button',name='Enable future updates',exact=True).click()
+                  assert actions_seen==['status']
+                  panel.locator('[name=consent]').check()
+                  panel.get_by_role('button',name='Enable future updates',exact=True).click()
+                  expect(panel.locator('#claimStatus')).to_contain_text('Wait for Cloud synced')
+                  assert actions_seen==['status']
+                  page.evaluate('syncedSnapshot=workspaceSnapshot(workspaceData())')
+                  page.once('dialog',lambda dialog:dialog.accept())
+                  panel.get_by_role('button',name='Enable future updates',exact=True).click()
+                  expect(panel.locator('#claimStatus')).to_contain_text('No historical milestone was sent')
+                  expect(panel.locator('#claimSettings')).to_contain_text('Enabled · email · test@example.invalid')
+                  assert actions_seen==['status','enable']
+                  panel.get_by_role('button',name='Stop this case’s updates',exact=True).click()
+                  expect(panel.locator('#claimStatus')).to_contain_text('Future updates stopped')
+                  assert actions_seen==['status','enable','disable']
+                  panel.get_by_role('button',name='Close',exact=True).click()
+                  stop_calls=[]
+                  def stop_route(route):
+                      stop_calls.append(route.request.method)
+                      route.fulfill(status=200,body='Future case updates have been stopped.')
+                  page.route('**/functions/v1/claimant-updates?unsubscribe=*',stop_route)
+                  page.goto('http://localhost:8755/?stoptest=1#stop-updates=00000000-0000-0000-0000-000000000001')
+                  stop=page.get_by_role('dialog',name='Stop case updates',exact=True)
+                  expect(stop).to_be_visible()
+                  assert stop_calls==[]
+                  stop.get_by_role('button',name='Stop updates',exact=True).click()
+                  expect(stop.locator('[role=status]')).to_contain_text('Future case updates have been stopped')
+                  assert stop_calls==['POST']
                   assert not errors,errors
                   page.close()
               browser.close()
