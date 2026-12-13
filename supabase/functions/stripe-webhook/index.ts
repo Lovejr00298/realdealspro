@@ -33,6 +33,25 @@ export function rowFromSubscription(s: Obj) {
   };
 }
 
+// Expansion add-ons are separate Stripe subscriptions; they go to subscription_addons so they never overwrite the base plan row.
+export function addonRowFromSubscription(s: Obj) {
+  const addon = s.metadata?.addon;
+  const userId = s.metadata?.user_id;
+  if (!['state_pack', 'all_states'].includes(addon) || !userId) return null;
+  const state = String(s.metadata?.addon_state ?? '');
+  if (addon === 'state_pack' && !/^[A-Z]{2}$/.test(state)) return null;
+  return {
+    stripe_subscription_id: s.id,
+    user_id: userId,
+    addon,
+    state_code: addon === 'state_pack' ? state : null,
+    status: s.status,
+    current_period_end: iso(s.current_period_end ?? s.items?.data?.[0]?.current_period_end),
+    cancel_at_period_end: Boolean(s.cancel_at_period_end),
+    updated_at: new Date().toISOString(),
+  };
+}
+
 // Partner-share invoices carry metadata.partner_fee_id; invoice.paid marks the share paid.
 export function topupCredits(event: Obj) {
   const s = event?.data?.object;
@@ -66,6 +85,13 @@ if (import.meta.main) Deno.serve(async req => {
     return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, credits: topup.credits });
   }
   if (!String(event.type).startsWith('customer.subscription.')) return Response.json({ ignored: event.type });
+  if (event.data.object?.metadata?.addon) {
+    const addon = addonRowFromSubscription(event.data.object);
+    if (!addon) return Response.json({ ignored: 'invalid add-on metadata' });
+    const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
+    const { error } = await db.from('subscription_addons').upsert(addon, { onConflict: 'stripe_subscription_id' });
+    return error ? Response.json({ error: error.message }, { status: 500 }) : Response.json({ ok: true, addon: addon.addon, status: addon.status });
+  }
   const row = rowFromSubscription(event.data.object);
   if (!row) return Response.json({ ignored: 'no user_id metadata' });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));

@@ -22,6 +22,44 @@ export const plans = (): Record<string, Plan> => ({
   agency_yearly: { name: 'RealDealsPro Agency White-Label (yearly)', cents: c('AGENCY_YEARLY_CENTS', 697000), interval: 'year', setup: 0 },
 });
 export const TOPUPS: Record<string, { cents: number; credits: number }> = { topup_100: { cents: 4500, credits: 100 }, topup_500: { cents: 17500, credits: 500 } };
+export const BASE_STATES = ['FL', 'GA', 'NC', 'SC'];
+export const ADDONS: Record<string, { addon: 'state_pack' | 'all_states'; name: string; cents: number }> = {
+  addon_state_pack: { addon: 'state_pack', name: 'RealDealsPro Extra Active State Pack', cents: 3900 },
+  addon_all_states: { addon: 'all_states', name: 'RealDealsPro All Active Expansion States Pass', cents: 9700 },
+};
+type ExpansionState = { code: string; name: string };
+type OwnedAddon = { addon: string; state_code: string | null; status: string };
+const LIVE = ['active', 'trialing', 'past_due'];
+export const expansionOnly = (rows: ExpansionState[]) => rows.filter(s => /^[A-Z]{2}$/.test(s.code) && !BASE_STATES.includes(s.code));
+
+// Add-ons stay unavailable until a state outside FL, GA, NC and SC has an ACTIVE county, and they attach to a live base plan.
+export function addonProblem(key: string, state: string, active: ExpansionState[], sub: { status?: string } | null, owned: OwnedAddon[]) {
+  const a = ADDONS[key];
+  if (!a) return { status: 400, error: 'Unknown add-on.' };
+  const live = expansionOnly(active);
+  if (!live.length) return { status: 403, error: 'Expansion add-ons unlock once a state outside FL, GA, NC and SC is active.' };
+  if (!LIVE.includes(sub?.status ?? '')) return { status: 403, error: 'Start a base plan first. Add-ons attach to an active subscription.' };
+  const mine = owned.filter(o => LIVE.includes(o.status));
+  if (mine.some(o => o.addon === 'all_states')) return { status: 409, error: 'Your All Active Expansion States Pass already covers every active expansion state.' };
+  if (a.addon === 'state_pack') {
+    if (!live.some(s => s.code === state)) return { status: 400, error: 'Pick an active expansion state.' };
+    if (mine.some(o => o.addon === 'state_pack' && o.state_code === state)) return { status: 409, error: 'You already have a State Pack for that state.' };
+  }
+  return null;
+}
+
+export function addonParams(key: string, state: string, active: ExpansionState[], user: { id: string; email?: string }, customer: string | null) {
+  const a = ADDONS[key];
+  const live = expansionOnly(active);
+  const label = a.addon === 'state_pack' ? `${a.name}: ${live.find(s => s.code === state)?.name ?? state}` : a.name;
+  const metadata = { user_id: user.id, addon: a.addon, addon_state: a.addon === 'state_pack' ? state : '', consent_version: CONSENT_VERSION };
+  return {
+    mode: 'subscription', client_reference_id: user.id, customer: customer ?? undefined, customer_email: customer ? undefined : user.email,
+    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: a.cents, recurring: { interval: 'month' }, product_data: { name: label } } }],
+    metadata, subscription_data: { metadata },
+    success_url: `${APP}/?billing=success`, cancel_url: `${APP}/?billing=addons`,
+  };
+}
 export const trialDays = () => Math.max(0, Number(env('TRIAL_DAYS') || 0));
 export const CONSENT_VERSION = '2026-12-07';
 export const CONSENT_TEXT = 'I agree to the one-time non-refundable Setup & Activation Fee and recurring subscription terms. Setup fees and consumed lookup credits are non-refundable upon activation. I may cancel my recurring subscription anytime before my next renewal date to stop future charges.';
@@ -84,7 +122,7 @@ if (import.meta.main) Deno.serve(async req => {
   const { data: { user } } = await auth.auth.getUser();
   if (!user) return reply(401, { error: 'Sign in first.' });
   if (!env('STRIPE_SECRET_KEY')) return reply(503, { error: "Billing isn't connected yet. The app owner needs to add the Stripe key." });
-  let body: { action?: string; plan?: string; agree_terms?: unknown; consent_version?: unknown };
+  let body: { action?: string; plan?: string; state?: string; agree_terms?: unknown; consent_version?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
   const { data: sub } = await db.from('subscriptions').select('stripe_customer_id,status,plan').eq('user_id', user.id).maybeSingle();
@@ -98,9 +136,22 @@ if (import.meta.main) Deno.serve(async req => {
     const key = legacy[body.plan ?? ''] ?? body.plan ?? 'starter_monthly';
     const consent = checkConsent(body);
     if (consent) return reply(400, { error: consent });
+    let active: ExpansionState[] = [];
+    if (ADDONS[key]) {
+      const { data: rows, error: e1 } = await db.rpc('active_expansion_states');
+      const { data: owned, error: e2 } = await db.from('subscription_addons').select('addon,state_code,status').eq('user_id', user.id);
+      if (e1 || e2) return reply(502, { error: (e1 ?? e2)!.message });
+      active = rows ?? [];
+      const problem = addonProblem(key, String(body.state ?? ''), active, sub, owned ?? []);
+      if (problem) return reply(problem.status, { error: problem.error });
+    }
     const { error: logged } = await db.from('checkout_consents').insert({ user_id: user.id, plan: key, consent_version: CONSENT_VERSION, consent_text: CONSENT_TEXT,
       ip: (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || null, user_agent: (req.headers.get('user-agent') ?? '').slice(0, 300) });
     if (logged) return reply(502, { error: logged.message });
+    if (ADDONS[key]) {
+      const s = await stripe('checkout/sessions', addonParams(key, String(body.state ?? ''), active, user, sub?.stripe_customer_id ?? null));
+      return reply(200, { url: s.url });
+    }
     if (TOPUPS[key]) {
       const s = await stripe('checkout/sessions', topupParams(key, user, sub?.stripe_customer_id ?? null));
       return reply(200, { url: s.url });
