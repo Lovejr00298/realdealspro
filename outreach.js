@@ -94,19 +94,26 @@ function orUseTemplate(id) {
   alert('Template loaded. Florida\'s foreclosure-rescue law (Fla. Stat. 501.1377) covers offers to homeowners in foreclosure, so have your attorney approve the wording before you send.' + (t.channel === 'sms' ? ' Texts only go to numbers with recorded written consent.' : ''));
 }
 
+let orSendingAll = false;
 async function orSendAll() {
-  const sendable = orQueue.map((q, i) => i).filter(i => orCanSend(orQueue[i].c.channel));
-  if (!sendable.length) { alert('Nothing due can be sent automatically. Connect a sending service or sign in to cloud.'); return; }
-  if (!confirm('Send ' + sendable.length + ' due messages now?')) return;
-  const status = document.getElementById('orQueueInfo');
-  let sent = 0;
-  for (const [n, i] of sendable.entries()) {
-    status.textContent = 'Sending ' + (n + 1) + ' of ' + sendable.length + '…';
-    if (await orSendNow(i, true)) sent++;
-    await new Promise(r => setTimeout(r, 1100));
-  }
-  orRender();
-  alert(sent + ' of ' + sendable.length + ' messages sent. See the activity log for any failures.');
+  if(orSendingAll)return;
+  const hour=orEasternHour(),quiet=hour<orQuietStart||hour>=orQuietEnd;
+  const sendable=orQueue.map((q,i)=>i).filter(i=>orCanSend(orQueue[i].c.channel)&&(!quiet||orQueue[i].c.channel==='mail'));
+  if(!sendable.length){alert(quiet?'Quiet hours: email and text sending is paused until 9 AM Eastern.':'Nothing due can be sent automatically. Connect a sending service or sign in to cloud.');return;}
+  if(!confirm('Send '+sendable.length+' due messages now?'))return;
+  orSendingAll=true;
+  const status=document.getElementById('orQueueInfo');
+  const button=document.getElementById('orSendAllBtn');if(button)button.disabled=true;
+  let sent=0;
+  try{
+    for(const [n,i]of sendable.entries()){
+      status.textContent='Sending '+(n+1)+' of '+sendable.length+'…';
+      if(await orSendNow(i,true))sent++;
+      await new Promise(r=>setTimeout(r,1100));
+    }
+    orRender();
+    alert(sent+' of '+sendable.length+' messages sent. See the activity log for any failures.');
+  }finally{orSendingAll=false;if(button)button.disabled=false;}
 }
 
 function orLog(action, contact, detail) {

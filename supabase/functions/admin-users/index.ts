@@ -15,6 +15,10 @@ const reply = (status: number, body: unknown) =>
 export const isOwner = (email: string | undefined, list = env('OUTREACH_ALLOWED_EMAILS')) =>
   list.split(',').map(s => s.trim().toLowerCase()).filter(Boolean).includes(String(email ?? '').toLowerCase());
 
+export function validFounder(cap: unknown,remaining: unknown):boolean {
+ return typeof cap==='number'&&Number.isInteger(cap)&&cap>=0&&cap<=10000&&(remaining===null||typeof remaining==='number'&&Number.isInteger(remaining)&&remaining>=0&&remaining<=cap);
+}
+
 type User = { id: string; email?: string; created_at?: string; email_confirmed_at?: string | null; last_sign_in_at?: string | null };
 type Sub = { user_id: string; status: string; plan: string | null };
 
@@ -62,6 +66,16 @@ if (import.meta.main) Deno.serve(async req => {
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
   const { data: role } = await db.from('app_roles').select('role').eq('user_id', user.id).maybeSingle();
   if (!isOwner(user.email) && role?.role !== 'owner') return body.action === 'probe' ? reply(200, { owner: false }) : reply(403, { error: 'Only the app owner can manage users.' });
+
+  if(body.action==='founder_settings_get'){
+    const {data,error}=await db.rpc('v7_founder_settings');
+    return error?reply(502,{error:'Founder settings unavailable.'}):reply(200,data);
+  }
+  if(body.action==='founder_settings'){
+    if(!validFounder(body.cap,body.remaining_override))return reply(400,{error:'Enter a whole-number cap and remaining count between zero and the cap.'});
+    const {data,error}=await db.rpc('v7_set_founder_settings',{p_cap:body.cap,p_remaining_override:body.remaining_override});
+    return error?reply(502,{error:'Founder settings could not be saved.'}):reply(200,data);
+  }
 
   if (body.action === 'state_status') {
     const { state, status } = body as { state?: string; status?: string };
