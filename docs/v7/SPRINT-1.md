@@ -10,13 +10,11 @@ Base: `30bd8778297cf08d198501328441dc11e5d4ab03` (Version 6). Branch: `codex/v7-
 - Three digest sections rank up to ten eligible records. Saved-record scores and confirmed clerk-date anchors are reused. Unknown valuations or debt remain unknown. Source scans with stale/error status are excluded.
 - Docket activity is flagged as activity, not proof that every dollar has been disbursed. Flags propagate into saved cases and stop ordinary contact-reveal actions pending clerk review. This classifies source text actually available; it does not invent a new county docket API or certify remaining funds.
 - Existing Florida foreclosure 12% validation gains structured server validation for app-generated e-signature requests. Tax-deed claims use a separate sale type. Unsupported recovery-agreement jurisdictions require attorney review; generic worksheets remain separate. Existing signed documents are not rewritten.
-- A read-only, twelve-hour Cloudflare health adapter is included under `workers/health`. No existing Worker source was present in this repo: the current site publishes through GitHub Pages. The adapter requires explicit backend URL/public-key configuration and deployment. A ping is monitoring, not a guarantee against Supabase free-plan pausing.
+- A read-only probe is included under `workers/health`, with a twelve-hour GitHub Actions schedule and manual trigger. It uses the public client key in the apikey header and requests zero rows of public reference metadata. It does not read private workspaces. The Cloudflare adapter remains an optional alternative. A ping is monitoring, not a guarantee against Supabase free-plan pausing.
 
-## Deployment blocker
+## Deployment prerequisites
 
-The current app uses Supabase **jfmedjpcvbwmkytdjbmm**. The connected Supabase account denies access to that project. Browser fallback successfully opened the correct project in Lovejr00298’s Org and read its current 61 prerequisite columns through information_schema; they match the expected V6 tables. The dashboard settled to Healthy and reports no scheduled backups on its Free plan. Only read-only SQL inspection was performed; no migration or production data writes were made. Reconnect the deployment integration to this project’s account before the backup/migration/function rollout. The separately listed old “RealDealsPro” project **muieigdcixhcjuenxlci** is not the live application database. It was restored before the mismatch was identified; its two tables and empty Edge Function list confirmed it was the old project. No migration or application function was deployed there.
-
-Do not point the live app at the old database and do not merge frontend changes before the correct backend migration/functions are deployed. No production subscriptions, price IDs, provider secrets, contacts or outgoing messages were changed/tested.
+Use the production project configured by the current app. Confirm project identity, schema compatibility, a private recovery copy and access controls before migration. Do not point an existing app at an older database with the same display name. Keep operational rollout notes and recovery copies private.
 
 ## Verification and rollout
 
@@ -26,7 +24,7 @@ Do not point the live app at the old database and do not merge frontend changes 
 2. Back up the live database, then apply `20261212232857_v7_sprint1_controls.sql` through the normal migration workflow. Confirm RLS/grants and validate concurrent requests with test accounts, including Agency agent/owner sharing.
 3. Deploy `skip-trace`, `property-data`, and `alerts-digest`, bundling their changed shared helpers. During rollout old clients may need refresh; verify cache hits do not consume credit and boundary requests cannot overspend. No paid lookups or outbound emails should run until explicitly enabled/tested with an authorized test account.
 4. Review/merge frontend and parser changes only after backend verification. GitHub Pages retains the current domain and prior records; the service-worker cache version is bumped.
-5. Configure/deploy the optional health Worker in the correct Cloudflare account. Confirm an observed scheduled result; do not claim "never pauses".
+5. Run the Backend reachability workflow manually, then verify its twelve-hour scheduled run. A Cloudflare Worker is an optional alternative; do not claim "never pauses".
 6. Phone gate before Sprint 2: sign in, check usage, confirm lower-tier gates; test a permitted lookup using an authorized budget; verify claim warnings, over-cap contract rejection and a test digest to the approved test recipient. Keep auto-enrichment OFF until that check passes.
 
 ## Remaining prompts
@@ -35,6 +33,3 @@ Sprint 2 (drawer, live feed/ticker, verified founder count and wrapping), Sprint
 
 Legal references checked December 12, 2026: https://www.flsenate.gov/Laws/Statutes/2026/45.033 and https://www.flsenate.gov/Laws/Statutes/2026/197.582 . Supabase pausing reference: https://supabase.com/docs/guides/platform/free-project-pausing .
 
-## Latest check run
-
-Commit `73775e4a4c034e8df12b8207dd0028ec274a1fac`: all eight GitHub suites passed (V7 controls, deal desk, outreach/Edge Functions, property acceptance, Polk parcels, GA/SC parcels, clerk lists and land research). The live site still serves v41 and uses the original backend. Changes remain in draft PR #68; no merge or deployment.

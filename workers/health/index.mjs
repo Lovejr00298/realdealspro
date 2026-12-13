@@ -2,7 +2,7 @@
 export async function probe(env,request=fetch){
  if(!env.SUPABASE_URL||!env.SUPABASE_PUBLIC_KEY)return {ok:false,status:'not_configured',checkedAt:new Date().toISOString()};
  try{const url=new URL(env.SUPABASE_URL);if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co'))throw Error('Invalid backend origin');
- const result=await request(url.origin+'/rest/v1/workspaces?select=user_id&limit=0',{method:'HEAD',headers:{apikey:env.SUPABASE_PUBLIC_KEY,Authorization:'Bearer '+env.SUPABASE_PUBLIC_KEY},signal:AbortSignal.timeout(10000)});
+ const result=await request(url.origin+'/rest/v1/us_states_ref?select=code&limit=0',{method:'HEAD',headers:{apikey:env.SUPABASE_PUBLIC_KEY},signal:AbortSignal.timeout(10000)});
  return {ok:result.ok,status:result.status,checkedAt:new Date().toISOString()};
  }catch{return {ok:false,status:'unreachable',checkedAt:new Date().toISOString()};}
 }

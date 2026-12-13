@@ -1,0 +1,23 @@
+name: Backend reachability
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/backend-health.yml
+      - scripts/backend-health.mjs
+      - workers/health/index.mjs
+  schedule:
+    - cron: '17 */12 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/backend-health.mjs
