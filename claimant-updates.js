@@ -26,3 +26,17 @@ async function open(row){
  form.onsubmit=e=>{e.preventDefault();if(syncedSnapshot===null||workspaceSnapshot(workspaceData())!==syncedSnapshot){status.textContent='Wait for Cloud synced before enabling updates so the case and current stage match.';return;}if(!confirm('Enable future automated updates to this recipient? No historical stages will be sent.'))return;act({action:'enable',channel:form.elements.channel.value,to:form.elements.to.value,consent_source:form.elements.consent_source.value,consent:form.elements.consent.checked});};
  d.querySelector('#claimDisable').onclick=()=>act({action:'disable'});await act({action:'status'});
 }
+
+// The stop link needs no app account. Nothing changes until the recipient presses Stop.
+const stopMatch=location.hash.match(/^#stop-updates=([0-9a-f-]{36})$/i);
+if(stopMatch){
+ const token=stopMatch[1];history.replaceState(null,'',location.pathname+location.search);
+ const d=document.createElement('dialog');d.id='v7ClaimantUpdates';d.setAttribute('aria-label','Stop case updates');
+ d.innerHTML='<header class="v7-drawer-head"><h2>Stop case updates</h2><button type="button">Close</button></header><div class="v7-drawer-body"><p>Stop future automated updates for this recipient and case. Messages already accepted by a sender cannot be recalled.</p><button type="button" id="stopClaimUpdates" class="btn">Stop updates</button><p role="status"></p></div>';
+ document.body.append(d);d.querySelector('header button').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());d.showModal();
+ d.querySelector('#stopClaimUpdates').onclick=async e=>{e.target.disabled=true;try{
+  const response=await fetch(CLOUD_URL+'/functions/v1/claimant-updates?unsubscribe='+encodeURIComponent(token),{method:'POST',headers:{apikey:CLOUD_KEY,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('Could not confirm the stop request. Reconnect and try again.');
+  d.querySelector('[role=status]').textContent='Future case updates have been stopped.';
+ }catch(error){d.querySelector('[role=status]').textContent=error.message;e.target.disabled=false;}};
+}

@@ -24,11 +24,11 @@ if(import.meta.main)Deno.serve(async req=>{
   if(token){
    if(!/^[0-9a-f-]{36}$/i.test(token))return new Response('Invalid link.',{status:400});
    // GET only displays confirmation so automated email scanners cannot opt recipients out.
-   if(req.method==='GET')return new Response('<!doctype html><meta name="viewport" content="width=device-width"><title>Stop case updates</title><main><h1>Stop these case updates?</h1><p>This stops future automated updates for this recipient and case. Messages already accepted by a provider cannot be recalled.</p><form method="post"><button>Stop updates</button></form></main>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+   if(req.method==='GET')return new Response(null,{status:302,headers:{Location:'https://realdeals.proverifyfield.com/#stop-updates='+token,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
    if(req.method!=='POST')return new Response('POST required.',{status:405});
    const s=check(await db.from('claimant_update_settings').select('*').eq('unsubscribe_token',token).maybeSingle());
    if(s){check(await db.from('claimant_update_settings').update({enabled:false,updated_at:new Date().toISOString()}).eq('id',s.id));check(await db.from('outreach_suppression').upsert({user_id:s.user_id,contact:s.contact,reason:'Recipient stopped claimant updates'},{onConflict:'user_id,contact'}));}
-   return new Response('Future case updates have been stopped.',{headers:{'Cache-Control':'no-store'}});
+   return new Response('Future case updates have been stopped.',{headers:{...cors,'Cache-Control':'no-store'}});
   }
   if(req.method!=='POST')return reply(405,{error:'POST required.'});
   if(req.headers.has('x-cron')){

@@ -157,6 +157,7 @@ jobs:
                       route.fulfill(json={'settings':[{'channel':'email','contact':'test@example.invalid','enabled':True}] if payload['action']=='enable' else [],'jobs':[],'configured':{'email':True,'sms':False}})
                   page.route('**/functions/v1/claimant-updates',claimant_route)
                   page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
+                  page.evaluate("cloudSession={user:{id:'test'},access_token:'mock',expires_at:Date.now()/1000+3600};syncedSnapshot=null")
                   page.get_by_role('button',name='Claimant updates',exact=True).click()
                   panel=page.get_by_role('dialog',name='Claimant updates',exact=True)
                   expect(panel).to_contain_text('No updates enabled for this case')
@@ -178,6 +179,19 @@ jobs:
                   panel.get_by_role('button',name='Stop this case’s updates',exact=True).click()
                   expect(panel.locator('#claimStatus')).to_contain_text('Future updates stopped')
                   assert actions_seen==['status','enable','disable']
+                  panel.get_by_role('button',name='Close',exact=True).click()
+                  stop_calls=[]
+                  def stop_route(route):
+                      stop_calls.append(route.request.method)
+                      route.fulfill(status=200,body='Future case updates have been stopped.')
+                  page.route('**/functions/v1/claimant-updates?unsubscribe=*',stop_route)
+                  page.goto('http://localhost:8755/?stoptest=1#stop-updates=00000000-0000-0000-0000-000000000001')
+                  stop=page.get_by_role('dialog',name='Stop case updates',exact=True)
+                  expect(stop).to_be_visible()
+                  assert stop_calls==[]
+                  stop.get_by_role('button',name='Stop updates',exact=True).click()
+                  expect(stop.locator('[role=status]')).to_contain_text('Future case updates have been stopped')
+                  assert stop_calls==['POST']
                   assert not errors,errors
                   page.close()
               browser.close()

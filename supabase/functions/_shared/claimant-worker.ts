@@ -31,7 +31,7 @@ export async function runClaimantUpdates(db:any,options:{get:(key:string)=>strin
    check(await db.from('claimant_update_jobs').update({status:'cancelled',detail:'Updates stopped, recipient suppressed or case stage changed.'}).eq('id',job.id).eq('status','queued'));continue;
   }
   if(!providerReady(s.channel,get)||!await allowed(db,s.user_id)){check(await db.from('claimant_update_jobs').update({status:'cancelled',detail:'Sender unavailable or account no longer eligible. No request sent.'}).eq('id',job.id).eq('status','queued'));continue;}
-  const body=updateMessage(job.stage,String(row.caseNo||row.a||'Saved case'),s.channel,get('SUPABASE_URL')+'/functions/v1/claimant-updates?unsubscribe='+s.unsubscribe_token);
+  const body=updateMessage(job.stage,String(row.caseNo||row.a||'Saved case'),s.channel,'https://realdeals.proverifyfield.com/#stop-updates='+s.unsubscribe_token);
   if(!check(await db.rpc('v7_reserve_claimant_job',{p_job:job.id})))continue;
   attempted++;
   let result:any;
