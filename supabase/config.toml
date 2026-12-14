@@ -420,3 +420,6 @@ verify_jwt = false # ProVerifyField callbacks are authenticated by an HMAC signa
 
 [functions.claimant-updates]
 verify_jwt = false # The function verifies user sessions itself; cron and unsubscribe use separate tokens.
+
+[functions.billing-connection-check]
+verify_jwt = false # Read-only checks require the existing private cron credential.

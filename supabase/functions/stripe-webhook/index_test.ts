@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { addonRowFromSubscription, topupCredits, partnerFeeId, rowFromSubscription, verify } from './index.ts';
+import { configuredWebhookSecret, addonRowFromSubscription, topupCredits, partnerFeeId, rowFromSubscription, verify } from './index.ts';
 
 async function sign(payload: string, secret: string, t: number) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -44,4 +44,15 @@ Deno.test('addonRowFromSubscription keeps add-ons apart from the base plan row',
   assertEquals(addonRowFromSubscription({ id: 'sub_7', status: 'active', metadata: { user_id: 'u1', addon: 'state_pack', addon_state: '' } }), null);
   assertEquals(addonRowFromSubscription({ id: 'sub_6', status: 'active', metadata: { user_id: 'u1', addon: 'other' } }), null);
   assertEquals(addonRowFromSubscription({ id: 'sub_5', status: 'active', metadata: { user_id: 'u1', plan: 'growth_monthly' } }), null);
+});
+
+Deno.test('legacy webhook setting validates signatures without bypassing a configured primary secret', async () => {
+ const t=1_800_000_000,body='{"type":"diagnostic.noop"}';
+ const legacyOnly=configuredWebhookSecret(k=>k==='STRIPE_WEBHOOK_KEY'?'  whsec_legacy  ':'');
+ const header=`t=${t},v1=${await sign(body,'whsec_legacy',t)}`;
+ assert(await verify(body,header,legacyOnly,t));
+ const primary=configuredWebhookSecret(k=>k==='STRIPE_WEBHOOK_SECRET'?'whsec_primary':'whsec_legacy');
+ assert(!(await verify(body,header,primary,t)));
+ assert(!(await verify(body+' ',header,legacyOnly,t)));
+ assertEquals(configuredWebhookSecret(()=>''),'');
 });

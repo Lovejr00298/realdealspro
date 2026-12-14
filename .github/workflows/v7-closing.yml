@@ -15,7 +15,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts supabase/functions/deal-dispatch/index.ts supabase/functions/inspection-request/index.ts supabase/functions/inspection-webhook/index.ts supabase/functions/skip-trace/index.ts
+      - run: deno check supabase/functions/billing-connection-check/index.ts supabase/functions/claimant-updates/index.ts supabase/functions/closing-tools/index.ts supabase/functions/admin-users/index.ts supabase/functions/deal-dispatch/index.ts supabase/functions/inspection-request/index.ts supabase/functions/inspection-webhook/index.ts supabase/functions/skip-trace/index.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
