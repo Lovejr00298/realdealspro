@@ -92,7 +92,7 @@ jobs:
               expect(page.locator('#ddDocFields [name=inspectionDays]')).to_be_visible()
               page.get_by_role('button', name='Settings', exact=True).click()
               f.get_by_role('button', name='Restore default').click()
-              expect(page.locator('header h1')).to_contain_text('RealDealsPro')
+              expect(page.locator('header h1')).to_contain_text('EquitySurplusPro')
               page.get_by_role('button', name='Find deals', exact=True).click()
               page.get_by_role('button', name='Ranked deals', exact=True).click()
               page.screenshot(path='/tmp/dd_review.png')

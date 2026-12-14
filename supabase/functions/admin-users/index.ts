@@ -52,9 +52,9 @@ export function checkPartner(p: PartnerEntry): string | null {
 }
 
 export const liveEmailHtml = (state: string) =>
-  `<p>Good news: <b>${state}</b>, the state you voted for, is now live in RealDealsPro.</p>` +
+  `<p>Good news: <b>${state}</b>, the state you voted for, is now live in SQPR EquitySurplusPro.</p>` +
   `<p>Surplus cases and foreclosure lists for ${state} now load automatically where counties publish them. Open the app to pick your counties and turn on email alerts.</p>` +
-  `<p><a href="https://realdeals.proverifyfield.com/">Open RealDealsPro</a></p>`;
+  `<p><a href="https://realdeals.proverifyfield.com/">Open SQPR EquitySurplusPro</a></p>`;
 
 
 if (import.meta.main) Deno.serve(async req => {
@@ -96,7 +96,7 @@ if (import.meta.main) Deno.serve(async req => {
         const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: { 'api-key': env('BREVO_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ sender: { email: env('BREVO_FROM_EMAIL'), name: 'RealDealsPro' }, to: [{ email: u.user.email }],
+          body: JSON.stringify({ sender: { email: env('BREVO_FROM_EMAIL'), name: 'SQPR EquitySurplusPro' }, to: [{ email: u.user.email }],
             subject: 'Your Voted State Is Now Live!', htmlContent: liveEmailHtml(prev.name) }),
         });
         if (sent.ok) emailed++;

@@ -50,7 +50,7 @@ Deno.test('add-ons need a live base plan, a valid state and no overlapping add-o
 Deno.test('add-on checkout is a $39 or $97 monthly subscription with no setup fee or trial', () => {
   const pack = addonParams('addon_state_pack', 'OH', [OH], { id: 'u1', email: 'a@b.co' }, null);
   assertEquals([pack.mode, pack.line_items.length, pack.line_items[0].price_data.unit_amount, pack.line_items[0].price_data.recurring.interval], ['subscription', 1, 3900, 'month']);
-  assertEquals(pack.line_items[0].price_data.product_data.name, 'RealDealsPro Extra Active State Pack: Ohio');
+  assertEquals(pack.line_items[0].price_data.product_data.name, 'SQPR EquitySurplusPro™ Extra Active State Pack: Ohio');
   assertEquals([pack.subscription_data.metadata.addon, pack.subscription_data.metadata.addon_state], ['state_pack', 'OH']);
   assert(!('trial_period_days' in pack.subscription_data));
   const pass = addonParams('addon_all_states', '', [OH], { id: 'u1' }, 'cus_1');

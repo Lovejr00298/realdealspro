@@ -21,5 +21,5 @@ export function sendWindow(now = new Date()) {
 export function updateMessage(stage: string, reference: string, channel: string, unsubscribe: string) {
   if (!milestones.includes(stage)) throw Error('Unsupported milestone.');
   const detail: Record<string,string> = {'Claim filed':'Your case has been marked Claim filed.', 'Court approved':'Your case has been marked Court approved. Payment timing must still be confirmed.', Paid:'Your case has been marked Paid. Contact your case manager to confirm the disbursement details.'};
-  return `RealDealsPro case update — ${reference.slice(0,180)}\n${detail[stage]}\nThis update reflects your case manager’s saved record; it is not a court notice or a promise of payment.\n` + (channel === 'sms' ? 'Reply STOP to opt out.' : `Stop these case updates: ${unsubscribe}`);
+  return `SQPR EquitySurplusPro case update — ${reference.slice(0,180)}\n${detail[stage]}\nThis update reflects your case manager’s saved record; it is not a court notice or a promise of payment.\n` + (channel === 'sms' ? 'Reply STOP to opt out.' : `Stop these case updates: ${unsubscribe}`);
 }

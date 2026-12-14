@@ -32,7 +32,7 @@ async function invoice(db: Db, user: { id: string; email?: string }, row: { id: 
     customer = (await stripe('customers', { email: user.email, metadata: { user_id: user.id } })).id as string;
     await db.from('subscriptions').update({ stripe_customer_id: customer }).eq('user_id', user.id);
   }
-  await stripe('invoiceitems', { customer, currency: 'usd', amount: Math.round(row.amount_due * 100), description: `RealDealsPro partner share (${row.share_pct}%) of your fee on case ${row.case_key}` });
+  await stripe('invoiceitems', { customer, currency: 'usd', amount: Math.round(row.amount_due * 100), description: `SQPR EquitySurplusPro partner share (${row.share_pct}%) of your fee on case ${row.case_key}` });
   const inv = await stripe('invoices', { customer, collection_method: 'send_invoice', days_until_due: 14, pending_invoice_items_behavior: 'include', metadata: { partner_fee_id: row.id, user_id: user.id } });
   await stripe(`invoices/${inv.id}/send`, {});
   return inv.id as string;

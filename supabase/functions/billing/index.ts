@@ -1,4 +1,4 @@
-// Stripe Checkout (free trial) and Customer Portal for RealDealsPro subscriptions. The Stripe key lives only in Supabase secrets.
+// Stripe Checkout (free trial) and Customer Portal for SQPR EquitySurplusPro subscriptions. The Stripe key lives only in Supabase secrets.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
@@ -14,18 +14,18 @@ const reply = (status: number, body: unknown) =>
 export type Plan = { name: string; cents: number; interval: 'month' | 'year'; setup: number };
 const c = (k: string, d: number) => Number(env(k)) || d;
 export const plans = (): Record<string, Plan> => ({
-  starter_monthly: { name: 'RealDealsPro Starter Pro (monthly)', cents: c('STARTER_MONTHLY_CENTS', 12700), interval: 'month', setup: c('STARTER_SETUP_CENTS', 14900) },
-  starter_yearly: { name: 'RealDealsPro Starter Pro (yearly)', cents: c('STARTER_YEARLY_CENTS', 127000), interval: 'year', setup: 0 },
-  growth_monthly: { name: 'RealDealsPro Growth / Dialer Pro (monthly)', cents: c('GROWTH_MONTHLY_CENTS', 24700), interval: 'month', setup: c('GROWTH_SETUP_CENTS', 24900) },
-  growth_yearly: { name: 'RealDealsPro Growth / Dialer Pro (yearly)', cents: c('GROWTH_YEARLY_CENTS', 247000), interval: 'year', setup: 0 },
-  agency_monthly: { name: 'RealDealsPro Agency White-Label (monthly)', cents: c('AGENCY_MONTHLY_CENTS', 69700), interval: 'month', setup: c('AGENCY_SETUP_CENTS', 79900) },
-  agency_yearly: { name: 'RealDealsPro Agency White-Label (yearly)', cents: c('AGENCY_YEARLY_CENTS', 697000), interval: 'year', setup: 0 },
+  starter_monthly: { name: 'SQPR EquitySurplusPro™ Starter Pro (monthly)', cents: c('STARTER_MONTHLY_CENTS', 12700), interval: 'month', setup: c('STARTER_SETUP_CENTS', 14900) },
+  starter_yearly: { name: 'SQPR EquitySurplusPro™ Starter Pro (yearly)', cents: c('STARTER_YEARLY_CENTS', 127000), interval: 'year', setup: 0 },
+  growth_monthly: { name: 'SQPR EquitySurplusPro™ Growth / Dialer Pro (monthly)', cents: c('GROWTH_MONTHLY_CENTS', 24700), interval: 'month', setup: c('GROWTH_SETUP_CENTS', 24900) },
+  growth_yearly: { name: 'SQPR EquitySurplusPro™ Growth / Dialer Pro (yearly)', cents: c('GROWTH_YEARLY_CENTS', 247000), interval: 'year', setup: 0 },
+  agency_monthly: { name: 'SQPR EquitySurplusPro™ Agency White-Label (monthly)', cents: c('AGENCY_MONTHLY_CENTS', 69700), interval: 'month', setup: c('AGENCY_SETUP_CENTS', 79900) },
+  agency_yearly: { name: 'SQPR EquitySurplusPro™ Agency White-Label (yearly)', cents: c('AGENCY_YEARLY_CENTS', 697000), interval: 'year', setup: 0 },
 });
 export const TOPUPS: Record<string, { cents: number; credits: number }> = { topup_100: { cents: 4500, credits: 100 }, topup_500: { cents: 17500, credits: 500 } };
 export const BASE_STATES = ['FL', 'GA', 'NC', 'SC'];
 export const ADDONS: Record<string, { addon: 'state_pack' | 'all_states'; name: string; cents: number }> = {
-  addon_state_pack: { addon: 'state_pack', name: 'RealDealsPro Extra Active State Pack', cents: 3900 },
-  addon_all_states: { addon: 'all_states', name: 'RealDealsPro All Active Expansion States Pass', cents: 9700 },
+  addon_state_pack: { addon: 'state_pack', name: 'SQPR EquitySurplusPro™ Extra Active State Pack', cents: 3900 },
+  addon_all_states: { addon: 'all_states', name: 'SQPR EquitySurplusPro™ All Active Expansion States Pass', cents: 9700 },
 };
 type ExpansionState = { code: string; name: string };
 type OwnedAddon = { addon: string; state_code: string | null; status: string };
@@ -98,7 +98,7 @@ export function topupParams(key: string, user: { id: string; email?: string }, c
   const t = TOPUPS[key];
   return {
     mode: 'payment', client_reference_id: user.id, customer: customer ?? undefined, customer_email: customer ? undefined : user.email,
-    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: t.cents, product_data: { name: `RealDealsPro lookup credits (${t.credits})` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: t.cents, product_data: { name: `SQPR EquitySurplusPro™ lookup credits (${t.credits})` } } }],
     metadata: { user_id: user.id, topup_credits: String(t.credits) },
     success_url: `${APP}/?billing=success`, cancel_url: `${APP}/pricing.html`,
   };
