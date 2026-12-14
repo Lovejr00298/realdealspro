@@ -1,9 +1,29 @@
 // Relatives/heirs with probate routing, itemized open liens with Net Estimated Surplus, and inspection status on deal cards and the deal drawer.
-import {heirsOf, netSurplus} from './deal-intel.mjs?v=54';
+import {heirsOf, netSurplus, recommendApproach} from './deal-intel.mjs?v=55';
 const esc = escapeHtml;
 const money = v => v === null || v === undefined ? 'Unknown' : fmt(v);
 const INSPECTION = {queued: 'Queued', sent: 'Sent', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed'};
 const rowOf = (kind, index) => (kind === 'surplus' ? surplus : leads)[Number(index)];
+const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm'};
+
+export function approachFor(row) {
+  const state = typeof ddCaseState === 'function' ? ddCaseState(row) : 'FL';
+  const saleType = typeof ddSaleType === 'function' ? ddSaleType(row) : (row.saleType || 'taxdeed');
+  const date = typeof deadlineOf === 'function' ? deadlineOf(row) : null;
+  const today = typeof todayEastern === 'function' ? todayEastern() : new Date().toISOString().slice(0, 10);
+  const deadlineDays = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? Math.ceil((Date.parse(date + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000) : null;
+  return recommendApproach(row, {state, saleType, deadlineDays});
+}
+
+export function approachHtml(a) {
+  return '<section class="v7-approach v7-approach-' + a.id + '" aria-label="Recommended Approach"><h3>Recommended Approach</h3>'
+    + '<p class="v7-approach-title"><span class="pill ' + APPROACH_TONE[a.id] + '">' + esc(a.badge) + '</span> <b>' + esc(a.title) + '</b></p>'
+    + '<p class="v7-approach-reason">' + esc(a.reason) + '</p>'
+    + (a.cap ? '<p class="small"><b>' + esc(a.cap) + '</b></p>' : '')
+    + (a.disclosure ? '<p class="small v7-approach-disclosure">' + esc(a.disclosure) + '</p>' : '')
+    + (a.id === 'diy' ? '<p class="small">Don’t spend skip-trace credits or filing fees on this case.</p>' : '')
+    + '<p class="small v7-approach-note">' + esc(a.note) + '</p></section>';
+}
 
 export function intelHtml(row, kind) {
   const surplusCase = kind === 'surplus', h = heirsOf(row), n = netSurplus(row, surplusCase ? 'surplus' : 'lead');
@@ -23,6 +43,7 @@ export function intelHtml(row, kind) {
     + (surplusCase ? 'Net Estimated Surplus ' : 'Estimated equity ') + money(n.net) + '</b></div>'
     + (n.liens.unknown ? '<p class="small">' + n.liens.unknown + ' open lien' + (n.liens.unknown > 1 ? 's have' : ' has') + ' no amount, so the real net may be lower.</p>' : '')
     + '<p class="small">Provider balances are estimates, not payoffs. Confirm each lien and its priority with official records.</p>';
+  if (surplusCase) html += approachHtml(approachFor(row));
   const ins = row.inspection;
   if (ins && ins.status) html += '<p class="v7-inspect-status">Field inspection: <b>' + esc(INSPECTION[ins.status] || ins.status) + '</b>' + (ins.updated ? ' · ' + esc(new Date(ins.updated).toLocaleString('en-US', {timeZone: 'America/New_York', hour12: true})) + ' Eastern' : '') + '</p>';
   return html;
@@ -49,8 +70,16 @@ function pills(row, kind) {
 function decorate(list) {
   for (const card of list.querySelectorAll('[data-v7-kind][data-v7-index]')) {
     card.querySelector(':scope > .v7-intel-pills')?.remove();
+    card.querySelector(':scope > .v7-approach-badge')?.remove();
     const row = rowOf(card.dataset.v7Kind, card.dataset.v7Index);
     if (!row) continue;
+    if (card.dataset.v7Kind === 'surplus') {
+      const a = approachFor(row), badge = document.createElement('span');
+      badge.className = 'pill v7-approach-badge ' + APPROACH_TONE[a.id];
+      badge.title = a.reason;
+      badge.textContent = 'Strategy: ' + a.badge;
+      (card.querySelector(':scope > b') || card.firstChild)?.after(badge);
+    }
     const items = pills(row, card.dataset.v7Kind);
     if (!items.length) continue;
     const box = document.createElement('div');
