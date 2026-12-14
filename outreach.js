@@ -543,20 +543,39 @@ async function orAdmin(action, email) {
 const OR_CONSENT_VERSION = '2026-12-07';
 const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Dialer Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
 
-async function orBilling(action, plan, state) {
-  const out = document.getElementById('billingStatus');
+// Shows checkout messages beside the tapped button too, since #billingStatus sits above the plans and is off-screen on phones.
+function orBillingNote(btn, text) {
+  document.getElementById('billingStatus').textContent = text;
+  const box = btn?.closest?.('.tier, .flex');
+  if (!box) return;
+  let note = box.querySelector(':scope > .billing-note');
+  if (!note) { note = Object.assign(document.createElement('p'), {className: 'small billing-note'}); note.setAttribute('role', 'status'); box.append(note); }
+  note.textContent = text;
+}
+
+async function orBilling(action, plan, state, btn) {
+  const say = text => orBillingNote(btn, text);
   try {
     if (!cloudSession) throw Error('Create an account or sign in under Storage & Connections first.');
     const agree = document.getElementById('checkoutAgree');
-    if (action === 'checkout' && !agree?.checked) { agree?.focus(); throw Error('Check the box agreeing to the setup fee and subscription terms first.'); }
-    out.textContent = action === 'portal' ? 'Opening billing…' : 'Opening secure checkout…';
+    if (action === 'checkout' && !agree?.checked) {
+      const box = document.getElementById('checkoutAgreeBox');
+      box?.classList.add('need');
+      if (!btn) { agree?.focus(); box?.scrollIntoView({block: 'center'}); }
+      throw Error('Check the agreement box above the plans first (setup fee and subscription terms).');
+    }
+    say(action === 'portal' ? 'Opening billing…' : 'Opening secure checkout…');
+    if (btn) btn.disabled = true;
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
       body: JSON.stringify(action === 'checkout' ? {action, plan, ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
     location.href = data.url;
-  } catch (error) { out.textContent = error.message; }
+  } catch (error) {
+    if (btn) btn.disabled = false;
+    say(error.message);
+  }
 }
 
 // Optional expansion-state add-ons ($39 / $97). Hidden until a state outside FL, GA, NC and SC has an ACTIVE county.
@@ -576,9 +595,9 @@ async function orAddonsShown() {
     pick.setAttribute('aria-label', 'Expansion state for the State Pack');
     pick.append(...offer.packChoices.map(s => new Option(s.name, s.code)));
     const packBtn = el('button', {type: 'button', className: 'btn orange', textContent: 'Add State Pack', disabled: !offer.packChoices.length});
-    packBtn.addEventListener('click', () => orBilling('checkout', 'addon_state_pack', pick.value));
+    packBtn.addEventListener('click', () => orBilling('checkout', 'addon_state_pack', pick.value, packBtn));
     const passBtn = el('button', {type: 'button', className: 'btn orange', textContent: offer.pass ? 'Pass active ✓' : 'Add All States Pass', disabled: offer.pass});
-    passBtn.addEventListener('click', () => orBilling('checkout', 'addon_all_states'));
+    passBtn.addEventListener('click', () => orBilling('checkout', 'addon_all_states', null, passBtn));
     const pack = el('div', {className: 'tier', id: 'addonStatePack'},
       el('h3', {textContent: 'Extra Active State Pack'}), el('div', {className: 'tprice', innerHTML: '$39<small>/mo</small>'}),
       el('p', {className: 'small', textContent: 'Unlocks automated daily county scrapers, morning surplus alerts and state-routed contracts for 1 additional active expansion state.'}),
@@ -628,6 +647,11 @@ if (typeof window !== 'undefined') {
       const box = document.getElementById('billingBox');
       box.open = true;
       orBillingShown(q.get('billing') === 'success' ? 'Thanks! Your subscription is being set up, which can take a minute.' : '');
+      const chosen = /^[a-z_]+$/.test(q.get('subscribe') || '') && document.querySelector(`#tierGrid button[onclick*="'${q.get('subscribe')}'"]`);
+      if (chosen) {
+        chosen.closest('.tier').scrollIntoView({block: 'center'});
+        orBillingNote(chosen, cloudSession ? 'Check the agreement box above the plans, then tap ' + chosen.textContent + ' to open secure Stripe checkout.' : 'Sign in under Storage & Connections, then check the agreement box above the plans and tap ' + chosen.textContent + '.');
+      }
       history.replaceState(null, '', location.pathname);
     }, 800);
   }
