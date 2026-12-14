@@ -19,7 +19,7 @@ export function netSpread(row: Row, surplus = false) {
   const liens = finiteAmount(row.verifiedJuniorLiens);
   return gross === null || debt === null ? null : gross - debt - (liens ?? 0);
 }
-export const AGREEMENT_STATES=['FL','OH','TN'];
+export const AGREEMENT_STATES=['FL','OH','TN','IN','AL'];
 export function feeRule(state: string, saleType: string, fee: unknown) {
   const value = finiteAmount(fee);const st=state.toUpperCase();
   if(value===null||value<0||value>100)return 'Enter a fee between 0 and 100%.';
@@ -27,6 +27,9 @@ export function feeRule(state: string, saleType: string, fee: unknown) {
   if(!AGREEMENT_STATES.includes(st))return 'Attorney review required: no verified fee rule configured for this jurisdiction.';
   if(!['mortgage','tax-deed','taxdeed','tax'].includes(saleType))return 'Select and verify the sale type before generating an agreement.';
   if(st==='TN'&&saleType==='mortgage')return 'Tennessee agreements cover delinquent tax sale excess proceeds only (Tenn. Code Ann. 67-5-2702).';
+  if(st==='IN'&&saleType==='mortgage')return 'Indiana agreements cover tax sale surplus only (Ind. Code 6-1.1-24-7.5).';
+  if(st==='IN'&&value>10)return 'Indiana tax sale surplus: compensation cannot exceed 10% of the amount collected (Ind. Code 6-1.1-24-7.5).';
+  if(st==='AL'&&saleType==='mortgage')return 'Alabama agreements cover tax sale excess funds only (Ala. Code 40-10-28).';
   return null;
 }
 export const tierRank=(plan: string)=>({partner:0,starter:1,growth:2,agency:3,comp:1}[String(plan).split('_')[0]]??-1);
