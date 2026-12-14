@@ -2,6 +2,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
+// Preserve the documented name, while supporting the existing deployment's legacy setting.
+export const configuredWebhookSecret = (get = env) => get('STRIPE_WEBHOOK_SECRET').trim() || get('STRIPE_WEBHOOK_KEY').trim();
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 
 export async function verify(payload: string, header: string, secret: string, now = Date.now() / 1000, tolerance = 300) {
@@ -68,7 +70,8 @@ export function partnerFeeId(event: Obj) {
 if (import.meta.main) Deno.serve(async req => {
   if (req.method !== 'POST') return new Response('POST only', { status: 405 });
   const payload = await req.text();
-  if (!env('STRIPE_WEBHOOK_SECRET') || !(await verify(payload, req.headers.get('stripe-signature') ?? '', env('STRIPE_WEBHOOK_SECRET')))) {
+  const secret = configuredWebhookSecret();
+  if (!secret || !(await verify(payload, req.headers.get('stripe-signature') ?? '', secret))) {
     return new Response('Bad signature', { status: 400 });
   }
   const event = JSON.parse(payload);
