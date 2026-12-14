@@ -68,3 +68,56 @@ export function netSurplus(row = {}, kind = 'surplus') {
   const gross = grossSurplus(row, kind), liens = openLiens(row);
   return {gross, liens, net: gross === null ? null : gross - liens.total, complete: liens.unknown === 0};
 }
+
+// Recommended deal approach for a surplus case. Uses only state rules the app already documents (deal-desk.js ddStates);
+// anything not verified falls back to "Verify first" rather than guessing.
+const ENTITY = /\b(LLC|L\.L\.C|INC|CORP|CORPORATION|COMPANY|CO|LP|LLP|LTD|TRUST|TRUSTEE|BANK|HOLDINGS|PROPERTIES|INVESTMENTS|PARTNERS)\b\.?/i;
+const FEE_RULES = {
+  'FL:mortgage': {cap: 12, cite: 'Fla. Stat. § 45.033(3)(d)'},
+  'FL:taxdeed': {cap: null, cite: 'Fla. Stat. § 197.582'},
+  'OH:mortgage': {cap: null, cite: 'Ohio Rev. Code § 2329.44'},
+  'TN:taxdeed': {cap: null, cite: 'Tenn. Code Ann. § 67-5-2702'},
+  'IN:taxdeed': {cap: 10, cite: 'Ind. Code § 6-1.1-24-7.5', disclosure: 'written agreement signed by the owner stating the amount on deposit and the amount the owner receives after the fee'},
+  'AL:taxdeed': {cap: null, cite: 'Ala. Code § 40-10-28'}
+};
+const ASSIGNMENT_RULES = {
+  'FL:mortgage': {cite: 'Fla. Stat. § 45.033', disclosure: 'written assignment with a financial disclosure, a statement that the owner does not need an attorney or other representative, all consideration listed, filed with the court within 60 days after the certificate of disbursements; total compensation, including any buyout discount, may not exceed 12%'},
+  'SC:taxdeed': {cite: 'S.C. Code § 12-51-130', disclosure: 'overage may be "claimed or assigned according to law"; put the price paid versus the overage in writing and have a South Carolina attorney review the assignment'}
+};
+export const APPROACH_NOTE = 'Verify eligibility, fee limits and assignment rules with a local attorney before acting.';
+const fmtUsd = v => '$' + Math.round(v).toLocaleString('en-US');
+
+export function recommendApproach(row = {}, {state = 'FL', saleType = 'taxdeed', deadlineDays = null} = {}) {
+  const n = netSurplus(row, 'surplus'), h = heirsOf(row), key = String(state).toUpperCase() + ':' + saleType;
+  const fee = FEE_RULES[key] || null, assignment = ASSIGNMENT_RULES[key] || null;
+  const base = {state, saleType, net: n.net, fee, assignment, note: APPROACH_NOTE};
+  const claimed = row.claim_status === 'already_claimed_or_active';
+  if (claimed) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+    reason: 'The clerk docket shows claim or disbursement activity, so skip-trace credits and filing fees are unlikely to pay off.'};
+  if (n.gross !== null && n.liens.total > n.gross) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+    reason: 'Open liens (' + fmtUsd(n.liens.total) + ') exceed the gross surplus (' + fmtUsd(n.gross) + '), so little or nothing may reach the owner.'};
+  if (n.net === null) return {...base, id: 'verify', badge: 'Verify first', title: 'Verify the numbers first',
+    reason: 'The sale amount or judgment is missing, so the net surplus can’t be estimated yet.'};
+  if (n.net < 2500) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+    reason: 'The net estimated surplus is ' + fmtUsd(n.net) + ', under $2,500, so skip-trace credits and filing fees would eat most of any fee; point the owner to the clerk’s claim process.'};
+  const owner = String(row.owner || '').trim();
+  const verifiedHeirs = h.people.some(p => p.verified);
+  const reachable = Boolean(row.phone || row.email) || verifiedHeirs;
+  const clear = !h.deceased && owner && !/^unknown$/i.test(owner);
+  const triggers = [];
+  if (deadlineDays !== null && deadlineDays >= 0 && deadlineDays <= 30) triggers.push('a claim deadline in ' + deadlineDays + ' days');
+  if (n.liens.items.length >= 2) triggers.push(n.liens.items.length + ' open liens');
+  if (ENTITY.test(owner)) triggers.push('an entity owner');
+  if (row.outOfState) triggers.push('an out-of-state owner');
+  if (n.net >= 10000 && triggers.length && assignment) return {...base, id: 'buyout', badge: 'Fast-cash buyout', title: 'Direct Assignment / Fast-Cash Buyout',
+    reason: 'A net estimated surplus of ' + fmtUsd(n.net) + ' with ' + triggers.join(', ') + ' suggests the owner may prefer cash now, and ' + assignment.cite + ' allows assignments.',
+    disclosure: 'Required: ' + assignment.disclosure + '.'};
+  if (n.net >= 5000 && (reachable || clear) && fee) return {...base, id: 'fee', badge: 'Fee recovery', title: 'Contingency Fee Representation ("We Recover for Fee")',
+    reason: 'A net estimated surplus of ' + fmtUsd(n.net) + ' with ' + (reachable ? 'a reachable owner or heir' : 'a clearly identified owner') + ' supports a fee-based recovery under ' + fee.cite + '.',
+    cap: fee.cap !== null ? 'Fee cap: ' + fee.cap + '% under ' + fee.cite + '.' : 'No statutory fee cap in ' + fee.cite + '; keep the fee reasonable and disclosed in writing.',
+    disclosure: fee.disclosure ? 'Required: ' + fee.disclosure + '.' : ''};
+  const why = !fee && !assignment ? 'this app has no verified fee or assignment rule for ' + state + ' ' + (saleType === 'mortgage' ? 'mortgage-foreclosure' : 'tax-sale') + ' surplus'
+    : n.net < 5000 ? 'a net estimated surplus of ' + fmtUsd(n.net) + ' is a thin margin for a paid recovery'
+    : 'the owner or heirs aren’t identified or reachable yet; use Reveal contact or confirm the estate first';
+  return {...base, id: 'verify', badge: 'Verify first', title: 'Verify before choosing an approach', reason: 'No approach is recommended yet because ' + why + '.'};
+}

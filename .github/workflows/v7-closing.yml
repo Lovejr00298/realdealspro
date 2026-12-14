@@ -173,6 +173,30 @@ jobs:
                   expect(card).to_contain_text('Probate routing')
                   assert page.evaluate('validateCloudData(workspaceData())') is not None
                   page.evaluate('surplus.shift();save();render()')
+                  # Recommended Approach card below the net box, strategy badge on the card, and Remove case with confirmation.
+                  page.evaluate('''() => {surplus.unshift({a:'QA Approach Property',c:'Polk',caseNo:'QA-APPROACH',owner:'QA OWNER',phone:'8635550100',sale:40000,debt:10000,saleType:'mortgage'});save();go('surplus');render();v7OpenDeal('surplus',0);}''')
+                  approach=page.locator('#v7Drawer .v7-intel .v7-net + p.small + .v7-approach, #v7Drawer .v7-intel .v7-net ~ .v7-approach').first
+                  expect(approach).to_contain_text('Recommended Approach')
+                  expect(approach).to_contain_text('Contingency Fee Representation')
+                  expect(approach).to_contain_text('Fee cap: 12% under Fla. Stat. § 45.033(3)(d)')
+                  expect(approach).to_contain_text('local attorney')
+                  assert page.locator('#v7Drawer').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
+                  page.get_by_role('button',name='Close',exact=True).first.click()
+                  card=page.locator('#surplusList [data-v7-kind=surplus][data-v7-index="0"]')
+                  expect(card.locator('.v7-approach-badge')).to_have_text('Strategy: Fee recovery')
+                  opener=card.get_by_role('button',name='Open Deal Details & Strategy →',exact=True)
+                  assert opener.evaluate('(b)=>getComputedStyle(b).textDecorationLine')=='none'
+                  opener.click()
+                  before=page.evaluate('surplus.length')
+                  page.once('dialog',lambda dialog:dialog.dismiss())
+                  page.locator('#v7Drawer').get_by_role('button',name='Remove case',exact=True).click()
+                  assert page.evaluate('surplus.length')==before
+                  page.once('dialog',lambda dialog:dialog.accept())
+                  page.locator('#v7Drawer').get_by_role('button',name='Remove case',exact=True).click()
+                  expect(page.locator('#v7Drawer')).not_to_be_visible()
+                  assert page.evaluate('surplus.length')==before-1
+                  assert page.evaluate("surplus.every(s=>s.caseNo!=='QA-APPROACH')")
+                  assert page.evaluate("JSON.parse(localStorage.getItem('rdp_surplus_v3')).every(s=>s.caseNo!=='QA-APPROACH')")
                   page.evaluate("go('investors');investors.push({n:'QA Actual Buyer',p:'8637771212',e:'qa@buyer.biz',city:'Polk',type:'Cash Buyer',max:120000});")
                   page.locator('#v7BuyerPreferences summary').click()
                   page.locator('#v7BuyerPick').select_option(label='QA Actual Buyer')
