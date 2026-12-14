@@ -3,7 +3,7 @@
 const ddBrandKey = 'rdp_brand_v1';
 const ddReviewKey = 'rdp_review_v1';
 let ddShown = [];
-const ddDefaultBrand = {name: 'SQPR RealDealsPro™', tagline: 'Surplus Funds & Off-Market Deal System', agent: '', company: '', phone: '', email: '', address: '', color: '#0b1e3a', logo: ''};
+const ddDefaultBrand = {name: 'SQPR EquitySurplusPro™', tagline: 'Surplus Funds & Off-Market Deal System', agent: '', company: '', phone: '', email: '', address: '', color: '#0b1e3a', logo: ''};
 
 function ddRead(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }

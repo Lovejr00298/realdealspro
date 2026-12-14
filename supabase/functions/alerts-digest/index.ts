@@ -55,8 +55,8 @@ if (import.meta.main) Deno.serve(async req => {
       const sent = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': env('BREVO_API_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ sender: { email: env('BREVO_FROM_EMAIL'), name: 'RealDealsPro alerts' }, to: [{ email: u.user.email }],
-          subject: `RealDealsPro: ${mine.length} new lead${mine.length > 1 ? 's' : ''} in your counties`, htmlContent: digestHtml(mine) }),
+        body: JSON.stringify({ sender: { email: env('BREVO_FROM_EMAIL'), name: 'SQPR EquitySurplusPro™ alerts' }, to: [{ email: u.user.email }],
+          subject: `SQPR EquitySurplusPro™: ${mine.length} new lead${mine.length > 1 ? 's' : ''} in your counties`, htmlContent: digestHtml(mine) }),
       });
       if (sent.ok) emailed++;
     }

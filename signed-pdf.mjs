@@ -54,8 +54,8 @@ export async function buildSignedAgreementPdf(record, PDFLib) {
   const pdf = await PDFLib.PDFDocument.create();
   pdf.setTitle(String(title || 'Signed agreement') + ' (signed)');
   pdf.setSubject('Electronically signed agreement');
-  pdf.setProducer('RealDealsPro');
-  pdf.setCreator('RealDealsPro signed-agreement PDF');
+  pdf.setProducer('SQPR EquitySurplusPro');
+  pdf.setCreator('SQPR EquitySurplusPro signed-agreement PDF');
   pdf.setCreationDate(when);
   pdf.setModificationDate(when);
   const font = await pdf.embedFont(PDFLib.StandardFonts.TimesRoman), bold = await pdf.embedFont(PDFLib.StandardFonts.TimesRomanBold);

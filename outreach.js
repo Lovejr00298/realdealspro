@@ -389,17 +389,17 @@ async function orBillingShown(note) {
     out.textContent = (note ? note + ' ' : '') + (!row || row.status === 'none' ? 'No subscription yet.'
       : row.plan === 'partner' ? 'Partner plan: free access, sharing a percentage of the fees you collect. See Partner plan below.'
       : row.plan === 'comp' ? 'Free access from the app owner: 50 owner lookups and 10 mortgage lookups a month, plus email alerts.'
-      : 'Plan: ' + (OR_PLAN_NAMES[String(row.plan).split('_')[0]] || row.plan || 'RealDealsPro') + (String(row.plan).endsWith('yearly') ? ' (yearly)' : '') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
+      : 'Plan: ' + (OR_PLAN_NAMES[String(row.plan).split('_')[0]] || row.plan || 'SQPR EquitySurplusPro') + (String(row.plan).endsWith('yearly') ? ' (yearly)' : '') + ' · ' + (OR_BILLING_LABEL[row.status] || row.status)
         + (row.status === 'trialing' && row.trial_end ? ', trial ends ' + date(row.trial_end) : '')
         + (row.current_period_end ? (row.cancel_at_period_end ? ' · ends ' : ' · renews ') + date(row.current_period_end) : ''));
   } catch (error) { out.textContent = error.message; }
 }
 
-const OR_PARTNER_VERSION = '2026-12-07';
-const OR_PARTNER_TEXT = `RealDealsPro Partner Revenue-Share & Statutory Fee-Cap Compliance Agreement (version ${OR_PARTNER_VERSION})
+const OR_PARTNER_VERSION = '2026-12-14';
+const OR_PARTNER_TEXT = `SQPR EquitySurplusPro Partner Revenue-Share & Statutory Fee-Cap Compliance Agreement (version ${OR_PARTNER_VERSION})
 DRAFT: to be reviewed by an attorney before relying on it.
 
-1. Access. RealDealsPro ("Company") gives you ("Partner") free access to the RealDealsPro app on the partner plan, including a monthly allowance of paid lookups, for as long as this agreement is in effect.
+1. Access. SQPR EquitySurplusPro™, operated by SQPR FIELD SOLUTIONS LLC ("Company") gives you ("Partner") free access to the SQPR EquitySurplusPro app on the partner plan, including a monthly allowance of paid lookups, for as long as this agreement is in effect.
 
 2. Partner share. For every surplus-funds, excess-proceeds or overage case that Partner first found, researched, tracked or worked using the app, Partner will pay Company the stated percentage (currently ${'{SHARE}'}%) of all fees, commissions or other compensation Partner or anyone acting with Partner receives for that case.
 

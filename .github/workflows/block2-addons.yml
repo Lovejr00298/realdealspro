@@ -29,7 +29,7 @@ jobs:
                   page.goto('http://localhost:8758/pricing.html')
                   vs=page.locator('#vsTable')
                   expect(vs).to_be_visible()
-                  assert [t.strip() for t in vs.locator('thead th').all_inner_texts()]==['Feature','Other Tools','RealDealsPro™']
+                  assert [t.strip() for t in vs.locator('thead th').all_inner_texts()]==['Feature','Other Tools','SQPR EquitySurplusPro™']
                   assert vs.locator('tbody tr').count()==5
                   for label in ['Dual Pre-Foreclosure Wholesaling + Post-Sale Surplus Lists','Already Claimed','Statutory Fee-Cap & State Contract Routing','BatchData Skip-Tracing + Mobile ID/W-9 Closing Vault','Turnkey White-Label Sub-Accounts']:
                       expect(vs).to_contain_text(label)

@@ -109,7 +109,7 @@ async function sendMail(p: Payload) {
     headers: { Authorization: 'Basic ' + btoa(env('LOB_API_KEY') + ':'), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       to: { name: (p.name || 'Current Resident').slice(0, 40), ...parseAddress(p.to) },
-      from: { name: (p.fromName || 'RealDealsPro').slice(0, 40), ...parseAddress(p.fromAddress!) },
+      from: { name: (p.fromName || 'SQPR EquitySurplusPro').slice(0, 40), ...parseAddress(p.fromAddress!) },
       file: html,
       color: false,
       use_type: 'marketing',

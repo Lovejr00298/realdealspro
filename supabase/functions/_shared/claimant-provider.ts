@@ -5,7 +5,7 @@ export async function deliverUpdate(channel: string, to: string, body: string, g
     const brevo = !!get('BREVO_API_KEY');
     const response = await request(brevo ? 'https://api.brevo.com/v3/smtp/email' : 'https://api.sendgrid.com/v3/mail/send', {
       method:'POST', signal, headers: brevo ? {'api-key':get('BREVO_API_KEY'),'Content-Type':'application/json'} : {Authorization:'Bearer '+get('SENDGRID_API_KEY'),'Content-Type':'application/json'},
-      body:JSON.stringify(brevo ? {sender:{email:get('BREVO_FROM_EMAIL'),name:'RealDealsPro case updates'},to:[{email:to}],subject:'Your case status update',textContent:body} : {from:{email:get('SENDGRID_FROM_EMAIL'),name:'RealDealsPro case updates'},personalizations:[{to:[{email:to}]}],subject:'Your case status update',content:[{type:'text/plain',value:body}]})
+      body:JSON.stringify(brevo ? {sender:{email:get('BREVO_FROM_EMAIL'),name:'SQPR EquitySurplusPro case updates'},to:[{email:to}],subject:'Your case status update',textContent:body} : {from:{email:get('SENDGRID_FROM_EMAIL'),name:'SQPR EquitySurplusPro case updates'},personalizations:[{to:[{email:to}]}],subject:'Your case status update',content:[{type:'text/plain',value:body}]})
     });
     if(!response.ok)return {status:response.status>=500?'unknown':'failed',detail:'Provider returned email status '+response.status+'. No automatic retry.'};
     const data=brevo?await response.json().catch(()=>({})):{};
