@@ -36,3 +36,22 @@ export function waveProgress(states, goal = WAVE_GOAL) {
     label: reached ? `${votes} votes: next Wave goal of ${goal} reached` : `${votes} of ${goal} votes toward next Wave unlock`,
   };
 }
+
+// Expansion-state entitlement for county feeds, morning alerts and state-routed contracts.
+export function countyState(county) {
+  const m = String(county || '').match(/, ([A-Z]{2})$/);
+  return m ? m[1] : 'FL';
+}
+export function unlockedStates(owned = [], owner = false) {
+  const live = (Array.isArray(owned) ? owned : []).filter(o => LIVE_STATUSES.includes(o?.status));
+  return {all: owner === true || live.some(o => o.addon === 'all_states'),
+    states: [...new Set(live.filter(o => o.addon === 'state_pack' && o.state_code).map(o => String(o.state_code).toUpperCase()))]};
+}
+export function stateUnlocked(state, access) {
+  const st = String(state || '').toUpperCase();
+  return BASE_STATES.includes(st) || Boolean(access?.all) || Boolean(access?.states?.includes(st));
+}
+export function activeBadge(rows) {
+  const states = expansionStates(rows);
+  return states.length ? 'Active expansion states: ' + states.map(s => s.code).join(', ') : '';
+}

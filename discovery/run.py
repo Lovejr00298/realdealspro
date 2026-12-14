@@ -11,6 +11,7 @@ from georgia import checked, fetch_chatham, fetch_clayton, fetch_cobb, fetch_dek
 from volusia import fetch_volusia
 from excess_lists import SOURCES as EXCESS_LISTS, TABLES, fetch_list
 from wave2a import SOURCES as WAVE2A
+from wave2b import SOURCES as WAVE2B
 
 
 def run(only=None):
@@ -24,7 +25,7 @@ def run(only=None):
         "Volusia": lambda: checked(fetch_volusia(), "Volusia"),
     }
     sources.update({county: (lambda c=county: checked(fetch_list(c), c)) for county in [*EXCESS_LISTS, *TABLES]})
-    sources.update({county: (lambda c=county, f=fetch: checked(f(), c)) for county, fetch in WAVE2A.items()})
+    sources.update({county: (lambda c=county, f=fetch: checked(f(), c)) for county, fetch in {**WAVE2A, **WAVE2B}.items()})
     if only:
         sources = {county: fetch for county, fetch in sources.items() if county in only}
     results = {}

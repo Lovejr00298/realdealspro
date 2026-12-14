@@ -220,7 +220,11 @@ const ddStates = {
   OH: {name: 'Ohio', rules: [['Judicial foreclosure excess funds — Ohio Rev. Code 2329.44', 'https://codes.ohio.gov/ohio-revised-code/section-2329.44',
     'After a sheriff sale, the balance left after the writ, interest and costs goes to the Clerk of Courts within 45 days of confirmation. The Clerk holds it for the former owner (judgment debtor) and must pay it on demand to the judgment debtor or legal representatives, after any notice costs. Balances unclaimed 90 days after the Clerk\'s last notice are handled as county unclaimed money. Claims are filed in the foreclosure case, usually as a motion for distribution of excess funds. The statute sets no fee cap; tax-foreclosure balances can follow other rules, so confirm with the Clerk.']]},
   TN: {name: 'Tennessee', rules: [['Tax sale excess proceeds — Tenn. Code Ann. 67-5-2702', 'https://law.justia.com/codes/tennessee/title-67/chapter-5/part-27/section-67-5-2702/',
-    'After the order confirming the sale, an interested person files a motion in Chancery Court, served on all interested persons at least 30 days before the hearing. Ownership documents (deed, affidavit of heirship) must be recorded with the Register of Deeds at least 30 days before the hearing. The court pays taxes, then liens, then the taxpayer defendant or heirs, and ends any remaining redemption period for the movant. Unclaimed proceeds go to state unclaimed property no sooner than one year after the redemption period ends. The statute sets no fee cap.']]}
+    'After the order confirming the sale, an interested person files a motion in Chancery Court, served on all interested persons at least 30 days before the hearing. Ownership documents (deed, affidavit of heirship) must be recorded with the Register of Deeds at least 30 days before the hearing. The court pays taxes, then liens, then the taxpayer defendant or heirs, and ends any remaining redemption period for the movant. Unclaimed proceeds go to state unclaimed property no sooner than one year after the redemption period ends. The statute sets no fee cap.']]},
+  IN: {name: 'Indiana', rules: [['Tax sale surplus recovery agreements — Ind. Code 6-1.1-24-7.5', 'https://iga.in.gov/laws/2025/ic/titles/6#6-1.1-24-7.5',
+    'An agreement to recover money in the tax sale surplus fund is valid only if compensation is no more than 10% of the amount collected (unless the amount is $50 or less), it is in writing, it is signed by the owner, and it clearly states the amount deposited in the surplus fund and the amount the owner receives after compensation. The owner may claim directly from the County Auditor; surplus is paid only after a tax deed issues, and a redeemed parcel has no owner surplus.']]},
+  AL: {name: 'Alabama', rules: [['Tax sale excess funds — Ala. Code 40-10-28', 'https://alison.legislature.state.al.us/code-of-alabama?section=40-10-28',
+    'Excess funds (what remains after the decree, costs and expenses) are paid to the person or entity that properly redeems. Proof of redemption goes to the County Commission within three years after the tax sale, and the county holds the funds in a separate treasury account meanwhile. After three years a claim needs a circuit court order or recorded proof (redemption, deed, or release/waiver) within the later statutory window (through 10 years for sales in 2016 or later). Unclaimed funds then belong to the county.']]}
 };
 
 // Official claim forms and claim pages published by each county (verified 2026-11-30).
@@ -256,9 +260,18 @@ const ddClaimForms = {
     ['Davidson', 'Motion to Claim Excess Sale Proceeds', 'https://chanceryclerkandmaster.nashville.gov/wp-content/uploads/Motion-to-Claim-Excess-Sale-Proceeds-a.pdf'],
     ['Davidson', 'Excess sale proceeds information sheet', 'https://chanceryclerkandmaster.nashville.gov/wp-content/uploads/excess-sale-proceeds-information-sheet-revised-12.30.25.pdf'],
     ['Knox', 'Tax sale results and decree confirming sale', 'https://trustee.knoxcounty.org/services/tax-sale/'],
-    ['Shelby', 'Excess proceeds FAQ', 'https://www.shelbycountytn.gov/DocumentCenter/View/42034/FAQs-ExcessProceeds']]
+    ['Shelby', 'Excess proceeds FAQ', 'https://www.shelbycountytn.gov/DocumentCenter/View/42034/FAQs-ExcessProceeds']],
+  IN: [
+    ['Marion', 'Claim tax sale surplus (County Auditor)', 'https://www.indy.gov/activity/claim-tax-sale-surplus'],
+    ['Marion', 'Tax sale reports and parcel status lists', 'https://www.indy.gov/activity/tax-sale-reports'],
+    ['Hamilton', 'Real property tax sale and surplus claims', 'https://hamiltoncounty.in.gov/452/Real-Property-Tax-Sale'],
+    ['Vanderburgh', 'Tax sale surplus procedures', 'https://www.evansvillegov.org/county/topic/index.php?topicid=302']],
+  AL: [
+    ['Every Alabama county', 'Certificate of Pending Redemption and Voucher to Claim Excess Funds (ADV-LD-PR)', 'https://www.revenue.alabama.gov/forms/certificate-of-pending-redemption/'],
+    ['Mobile', 'Tax sale questions (excess funds from printed docket sheets)', 'https://mobilecopropertytax.com/tax-sale-questions/'],
+    ['Houston', 'Excess funds claim policy', 'https://houstoncountyal.gov/commission/policy_manual/46/']]
 };
-const ddAgreementStates = ['FL', 'OH', 'TN'];
+const ddAgreementStates = ['FL', 'OH', 'TN', 'IN', 'AL'];
 const ddNoPoaCounties = {GA: ['DeKalb', 'Chatham']};
 
 const ddDocs = {
@@ -291,6 +304,7 @@ function ddDocFields() {
 
 function ddRenderRules() {
   const st = ddStates[document.getElementById('ddDocState').value];
+  if (typeof orLoadExpansionAccess === 'function' && !orExpansionAccess) orLoadExpansionAccess().then(() => typeof v7FeeWarning === 'function' && v7FeeWarning()).catch(() => {});
   document.getElementById('ddRules').innerHTML = '<b>' + st.name + ' rules to confirm</b><ul class="small">' + st.rules.map(([label, url, text]) =>
     `<li><a href="${url}" target="_blank" rel="noopener">${escapeHtml(label)}</a> — ${escapeHtml(text)}</li>`).join('') + '</ul>'
   const forms = ddClaimForms[document.getElementById('ddDocState').value] || [];
@@ -299,14 +313,22 @@ function ddRenderRules() {
     : '<p class="small">No official claim forms are loaded for this state yet. Ask the clerk of court or tax office how to file a claim for the surplus.</p>');
 }
 
-function ddStateNotice(state) {
+function ddStateNotice(state, v = {}) {
   const box = text => `<p style="border:2px solid #111;padding:10px;font-size:15px"><b>${text}</b></p>`;
+  if (state === 'IN') {
+    const gross = Number(v.surplus) || 0, fee = gross * (Number(v.feePct) || 0) / 100;
+    return box('CONSUMER DISCLOSURE REQUIRED BY IND. CODE § 6-1.1-24-7.5: THIS AGREEMENT IS VALID ONLY IF IT IS IN WRITING AND SIGNED BY THE PROPERTY OWNER, AND COMPANY\'S COMPENSATION MAY NOT EXCEED 10 PERCENT OF THE AMOUNT COLLECTED. CLIENT MAY CLAIM THE SURPLUS DIRECTLY FROM THE COUNTY AUDITOR WITHOUT COMPANY.')
+      + `<table><tr><td>Amount deposited in the ${escapeHtml(v.county || '')} County tax sale surplus fund</td><td><b>${ddMoney(gross)}</b></td></tr><tr><td>Company compensation (${Number(v.feePct) || 0}% of the amount collected; maximum 10%)</td><td><b>${ddMoney(fee)}</b></td></tr><tr><td>Amount Client receives after compensation</td><td><b>${ddMoney(gross - fee)}</b></td></tr></table>`;
+  }
+  if (state === 'AL') return box('ALA. CODE § 40-10-28: EXCESS FUNDS FROM THIS TAX SALE ARE PAID ONLY TO THE PERSON OR ENTITY THAT PROPERLY REDEEMS. PROOF OF REDEMPTION MUST REACH THE COUNTY COMMISSION WITHIN THREE YEARS AFTER THE TAX SALE; LATER CLAIMS NEED A CIRCUIT COURT ORDER OR RECORDED PROOF WITHIN THE STATUTORY WINDOW, AFTER WHICH UNCLAIMED FUNDS BELONG TO THE COUNTY. CLIENT MAY CLAIM WITHOUT COMPANY.');
   if (state === 'OH') return box('OHIO REV. CODE § 2329.44: THE CLERK OF COURTS HOLDS THE BALANCE FROM THIS SHERIFF SALE FOR THE FORMER OWNER (JUDGMENT DEBTOR) AND MUST PAY IT ON DEMAND TO THE JUDGMENT DEBTOR OR LEGAL REPRESENTATIVES. CLIENT MAY CLAIM IT WITHOUT COMPANY BY FILING A MOTION FOR DISTRIBUTION OF EXCESS FUNDS IN THE FORECLOSURE CASE.');
   if (state === 'TN') return box('TENN. CODE ANN. § 67-5-2702: EXCESS PROCEEDS FROM THIS DELINQUENT TAX SALE ARE PAID ONLY BY CHANCERY COURT ORDER ON A MOTION FILED AFTER THE ORDER CONFIRMING THE SALE. CLIENT MAY FILE THE MOTION WITHOUT COMPANY; THE CLERK AND MASTER CHARGES A FILING FEE.');
   return '';
 }
 
 function ddStateFiling(state, v) {
+  if (state === 'IN') return `<h3>6. Claim filing (Ind. Code § 6-1.1-24-7.5)</h3><p>Company will prepare Client's claim to the tax sale surplus for parcel ${escapeHtml(v.parcelId || v.caseNo)} for filing with the ${escapeHtml(v.county)} County Auditor, signed by Client. Surplus is paid only after a tax deed issues; if the parcel is redeemed, there is no owner surplus and Client owes Company nothing. Company's total compensation is the amount shown in the disclosure above and never more than 10% of the amount collected. Company does not guarantee recovery or the amount recovered.</p>`;
+  if (state === 'AL') return `<h3>6. Claim filing (Ala. Code § 40-10-28)</h3><p>Company will help Client redeem and present proof of redemption (the Certificate of Pending Redemption) to the ${escapeHtml(v.county)} County Commission within three years after the tax sale on ${escapeHtml(v.saleDate)}, or, after three years, prepare the circuit court filing or recorded proof the statute requires within the later window. Excess funds are paid by county voucher or as the court orders. Company does not guarantee recovery or the amount recovered.</p>`;
   if (state === 'OH') return `<h3>6. Court filing (Ohio Rev. Code § 2329.44)</h3><p>Company will prepare a motion for distribution of excess funds for filing in Case No. ${escapeHtml(v.caseNo)} in the ${escapeHtml(v.county)} County Court of Common Pleas, signed by Client or Client's attorney. The Clerk may first deduct the actual cost of its notices. Balances unclaimed 90 days after the Clerk's last notice are handled as county unclaimed money, so Client and Company will file promptly. Company does not guarantee recovery or the amount recovered.</p>`;
   if (state === 'TN') return `<h3>6. Court filing (Tenn. Code Ann. § 67-5-2702)</h3><p>Company will prepare a motion to claim excess sale proceeds for filing in Case No. ${escapeHtml(v.caseNo)} in the ${escapeHtml(v.county)} County Chancery Court, signed by Client or Client's attorney, and served on all interested persons at least 30 days before the hearing. Any deed, affidavit of heirship or other document showing Client's ownership must be recorded with the Register of Deeds at least 30 days before the hearing. The court pays outstanding taxes and liens before the taxpayer, and granting the motion ends Client's remaining right to redeem the property. Company does not guarantee recovery or the amount recovered.</p>`;
   return '';
@@ -323,7 +345,7 @@ function ddDocBody(kind, state, v, b) {
     const fee = Number(v.feePct);
     const feeAmt = Number(v.surplus) * fee / 100;
     const flMortgage = state === 'FL' && v.saleType === 'mortgage';
-    return `${flMortgage ? '<p style="border:2px solid #111;padding:10px;font-size:16px"><b>NOTICE REQUIRED BY FLA. STAT. § 45.033(3)(a)2: THE OWNER DOES NOT NEED AN ATTORNEY OR OTHER REPRESENTATIVE TO RECOVER SURPLUS FUNDS IN A FORECLOSURE. TOTAL COMPENSATION UNDER THIS ASSIGNMENT MAY NOT EXCEED 12 PERCENT OF THE SURPLUS (§ 45.033(3)(d)).</b></p>' : ''}${ddStateNotice(state)}${v.parcelId ? `<p class="small">Parcel ID: ${escapeHtml(v.parcelId)}</p>` : ''}<p>This Agreement is between <b>${escapeHtml(v.client)}</b> ("Client") and <b>${escapeHtml(you)}</b> ("Company") regarding surplus funds from the ${v.saleType === 'taxdeed' ? 'tax deed / tax sale' : 'foreclosure sale'} in Case No. <b>${escapeHtml(v.caseNo)}</b>, ${escapeHtml(v.county)} County, ${st}, for the property at <b>${escapeHtml(v.property)}</b>.</p>
+    return `${flMortgage ? '<p style="border:2px solid #111;padding:10px;font-size:16px"><b>NOTICE REQUIRED BY FLA. STAT. § 45.033(3)(a)2: THE OWNER DOES NOT NEED AN ATTORNEY OR OTHER REPRESENTATIVE TO RECOVER SURPLUS FUNDS IN A FORECLOSURE. TOTAL COMPENSATION UNDER THIS ASSIGNMENT MAY NOT EXCEED 12 PERCENT OF THE SURPLUS (§ 45.033(3)(d)).</b></p>' : ''}${ddStateNotice(state, v)}${v.parcelId ? `<p class="small">Parcel ID: ${escapeHtml(v.parcelId)}</p>` : ''}<p>This Agreement is between <b>${escapeHtml(v.client)}</b> ("Client") and <b>${escapeHtml(you)}</b> ("Company") regarding surplus funds from the ${v.saleType === 'taxdeed' ? 'tax deed / tax sale' : 'foreclosure sale'} in Case No. <b>${escapeHtml(v.caseNo)}</b>, ${escapeHtml(v.county)} County, ${st}, for the property at <b>${escapeHtml(v.property)}</b>.</p>
     <h3>1. Important notice to Client</h3><p><b>You do not need an attorney or any other representative to recover surplus funds. You may file a claim directly with the Clerk of Court at no cost other than any filing or service fees the Clerk requires.</b> You may cancel this Agreement as provided in Section 7.</p>
     <h3>2. Financial disclosure</h3><table><tr><td>Sale date</td><td>${escapeHtml(v.saleDate)}</td></tr><tr><td>Sale price</td><td>${ddMoney(v.salePrice)}</td></tr><tr><td>Assessed value (may be lower than actual market value)</td><td>${ddMoney(v.assessed)}</td></tr><tr><td>Approximate debt encumbering the property</td><td>${ddMoney(v.debt)}</td></tr><tr><td>Approximate equity</td><td>${ddMoney(Math.max(0, v.assessed - v.debt))}</td></tr><tr><td>Surplus reported by the Clerk (subject to change and to timely lienholder claims)</td><td>${ddMoney(v.surplus)}</td></tr></table>
     <h3>3. Services</h3><p>Company will research the case record, locate and prepare claim documents, coordinate filings with the Clerk and the court, and keep Client informed. Company is not a law firm and does not give legal advice. If a hearing or contested proceeding is required, Client may retain an attorney of Client's choosing.</p>
@@ -380,9 +402,13 @@ function ddBuildDoc() {
   if (kind === 'surplusAgreement') {
     if(!ddAgreementStates.includes(state))throw Error('Attorney review required: no verified recovery agreement rule is configured for this state.');
     if (state === 'TN' && v.saleType === 'mortgage') throw Error('Tennessee agreements cover delinquent tax sale excess proceeds only (Tenn. Code Ann. 67-5-2702).');
+    if (state === 'IN' && v.saleType === 'mortgage') throw Error('Indiana agreements cover tax sale surplus only (Ind. Code 6-1.1-24-7.5).');
+    if (state === 'IN' && Number(v.feePct) > 10) throw Error('Indiana tax sale surplus: compensation cannot exceed 10% of the amount collected (Ind. Code 6-1.1-24-7.5).');
+    if (state === 'AL' && v.saleType === 'mortgage') throw Error('Alabama agreements cover tax sale excess funds only (Ala. Code 40-10-28).');
     if (Number(v.feePct) > 100) throw Error('Fee % cannot exceed 100.');
     if (state === 'FL' && v.saleType === 'mortgage' && Number(v.feePct) > 12) throw Error('Florida mortgage foreclosure surplus assignments are limited to 12% total compensation (Fla. Stat. 45.033(3)(d)).');
   }
+  if (typeof expansionStateUnlocked === 'function' && !expansionStateUnlocked(state)) throw Error(ddStates[state].name + ' state-routed contracts ' + EXPANSION_LOCK);
   if (ddDocs[kind].states && !ddDocs[kind].states.includes(state)) throw Error(ddDocs[kind].title + ' is only for ' + ddDocs[kind].states.map(x => ddStates[x].name).join(', ') + '.');
   const noPoa = (ddNoPoaCounties[state] || []).find(c => String(v.county || '').trim().toLowerCase().replace(/ county$/, '') === c.toLowerCase());
   if (kind === 'surplusPoa' && noPoa) throw Error(noPoa + ' County does not accept powers of attorney for excess funds. The owner must file the claim directly (or through a Georgia-licensed attorney).');
@@ -548,7 +574,7 @@ function ddSaleType(record) {
   if (record.saleType) return record.saleType;
   const state = ddCaseState(record);
   if (state === 'OH') return 'mortgage';
-  if (state === 'TN') return 'taxdeed';
+  if (['TN', 'IN', 'AL'].includes(state)) return 'taxdeed';
   return record.rolledFrom || /(^|[\s-])CA([\s-]|$)/i.test(String(record.caseNo || '')) ? 'mortgage' : 'taxdeed';
 }
 function ddFillCasePicker() {
@@ -563,6 +589,8 @@ function ddFillCasePicker() {
 function ddDocTitle(kind, state, v) {
   if (kind === 'surplusAgreement' && state === 'FL' && v.saleType === 'mortgage') return 'Assignment of Right to Surplus Funds — Mortgage Foreclosure (Fla. Stat. § 45.033)';
   if (kind === 'surplusAgreement' && state === 'OH') return 'Ohio Surplus Recovery Agreement — Judicial Foreclosure Excess Funds (Ohio Rev. Code § 2329.44)';
+  if (kind === 'surplusAgreement' && state === 'IN') return 'Indiana Surplus Recovery Agreement — Tax Sale Surplus (Ind. Code § 6-1.1-24-7.5)';
+  if (kind === 'surplusAgreement' && state === 'AL') return 'Alabama Surplus Recovery Agreement — Tax Sale Excess Funds (Ala. Code § 40-10-28)';
   if (kind === 'surplusAgreement' && state === 'TN') return 'Tennessee Surplus Recovery Agreement — Tax Sale Excess Proceeds (Tenn. Code Ann. § 67-5-2702)';
   return ddDocs[kind].title;
 }
@@ -578,7 +606,7 @@ function ddUseCase(value) {
   const county = String(record.c || '').replace(/, [A-Z]{2}$/, '');
   const amount = Math.max(0, Number(record.sale) - Number(record.debt || 0));
   const parcel = record.parcelId || (/^[\d-]{8,}$/.test(String(record.a || '')) ? record.a : '');
-  const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : 100);
+  const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : state === 'IN' ? 10 : 100);
   const values = {client: record.owner, caseNo: record.caseNo, parcelId: parcel, county, property: record.a, saleDate: /^\d{4}-\d{2}-\d{2}$/.test(record.auction || '') ? record.auction : '',
     salePrice: record.sale, surplus: amount, assessed: record.assessed ?? '', debt: record.debt ?? 0, feePct: fee, saleType,
     claimantAddress: record.mail || '', claimantPhone: record.phone || '', claimantEmail: record.email || record.emailPreference?.email || ''};
@@ -588,6 +616,8 @@ function ddUseCase(value) {
   }
   route.textContent = state === 'OH' ? 'Ohio sheriff-sale excess funds: Ohio Surplus Recovery Agreement (Ohio Rev. Code § 2329.44) selected. The claim is a motion for distribution of excess funds in the foreclosure case; check the official forms below.'
     : state === 'TN' ? 'Tennessee tax sale: Tennessee Surplus Recovery Agreement (Tenn. Code Ann. § 67-5-2702) selected. The claim is a Chancery Court motion filed after the order confirming the sale; check the official forms below.'
+    : state === 'IN' ? 'Indiana tax sale surplus: Indiana Surplus Recovery Agreement (Ind. Code § 6-1.1-24-7.5) selected. Fee is capped at 10%, and the written disclosure shows the amount on deposit and the owner\'s share after the fee. Surplus is paid by the County Auditor only after a tax deed issues.'
+    : state === 'AL' ? 'Alabama tax sale: Alabama Surplus Recovery Agreement (Ala. Code § 40-10-28) selected. Proof of redemption goes to the County Commission within three years after the sale; check the official forms below.'
     : state !== 'FL' ? `${ddStates[state]?.name || state} case: surplus recovery agreement selected. Check the county's official claim form below.`
     : saleType === 'mortgage' ? 'Florida mortgage foreclosure: Assignment of surplus under Fla. Stat. § 45.033 selected. Fee is capped at 12%, the statutory notice is printed in bold, and it must be filed with the court within 60 days after the certificate of disbursements.'
     : 'Florida tax deed: Owner Packet under Fla. Stat. § 197.582 selected (clerk cover sheet plus the statutory claim). The claim must reach the clerk within 120 days of the clerk\'s notice.';
@@ -624,7 +654,9 @@ function v7FeeWarning(){
  const form=document.getElementById('ddDocForm');if(!form)return;
  const kind=document.getElementById('ddDocType').value,state=document.getElementById('ddDocState').value;
  const fee=Number(form.elements.feePct?.value),sale=form.elements.saleType?.value;
- const warning=kind==='surplusAgreement'?(!ddAgreementStates.includes(state)?'Attorney review required: no verified recovery agreement rule is configured for this state.':state==='TN'&&sale==='mortgage'?'Tennessee agreements cover delinquent tax sale excess proceeds only.':state==='FL'&&sale==='mortgage'&&fee>12?'Florida mortgage-foreclosure assignment compensation cannot exceed 12%. Tax-deed claims use a different rule.':''):'';
+ let warning=kind==='surplusAgreement'?(!ddAgreementStates.includes(state)?'Attorney review required: no verified recovery agreement rule is configured for this state.':state==='TN'&&sale==='mortgage'?'Tennessee agreements cover delinquent tax sale excess proceeds only.':['IN','AL'].includes(state)&&sale==='mortgage'?ddStates[state].name+' agreements cover tax sale surplus only.':state==='IN'&&fee>10?'Indiana tax sale surplus compensation cannot exceed 10% (Ind. Code 6-1.1-24-7.5).':state==='FL'&&sale==='mortgage'&&fee>12?'Florida mortgage-foreclosure assignment compensation cannot exceed 12%. Tax-deed claims use a different rule.':''):'';
+ const locked=typeof expansionStateUnlocked==='function'&&!expansionStateUnlocked(state)?ddStates[state].name+' state-routed contracts '+EXPANSION_LOCK:'';
+ if(locked)warning=locked;
  let output=document.getElementById('v7FeeWarning');if(!output){output=document.createElement('p');output.id='v7FeeWarning';output.className='small';output.setAttribute('role','status');form.append(output);}output.textContent=warning;
  const generate=form.querySelector('button[type="submit"]');if(generate)generate.disabled=Boolean(warning);
 }

@@ -565,7 +565,7 @@ async function orAddonsShown() {
   if (!box) return;
   const hide = () => { box.replaceChildren(); box.hidden = true; };
   try {
-    const {addonOffers, PASS_NOTE} = await import('./expansion-addons.mjs?v=55');
+    const {addonOffers, PASS_NOTE, activeBadge} = await import('./expansion-addons.mjs?v=57');
     const rows = await fetch(CLOUD_URL + '/rest/v1/rpc/active_expansion_states', {method: 'POST', headers: {apikey: CLOUD_KEY, 'Content-Type': 'application/json'}, body: '{}'}).then(r => r.ok ? r.json() : []).catch(() => []);
     const owned = cloudSession ? await cloudRequest('/rest/v1/subscription_addons?select=addon,state_code,status').catch(() => []) : [];
     const offer = addonOffers(rows, owned);
@@ -589,12 +589,33 @@ async function orAddonsShown() {
       el('h3', {textContent: 'All Active Expansion States Pass'}), el('div', {className: 'tprice', innerHTML: '$97<small>/mo</small>'}),
       el('p', {className: 'small', textContent: 'Active expansion states now: ' + names + '. Unlocks automated daily county feeds across all of them.'}),
       el('p', {className: 'small', textContent: PASS_NOTE}), passBtn);
-    box.replaceChildren(el('h3', {textContent: 'Expansion state add-ons (optional)'}),
+    box.replaceChildren(el('h3', {textContent: 'Expansion state add-ons (optional)'}), el('span', {className: 'pill surplus', id: 'addonBadge', textContent: activeBadge(rows)}),
       el('p', {className: 'small', textContent: 'Monthly add-ons on top of your base plan, for states outside FL, GA, NC and SC. No setup fee. Cancel anytime in Manage billing.'}),
       el('div', {className: 'tiers'}, pack, pass));
     box.hidden = false;
   } catch { hide(); }
 }
+
+// Which expansion states (outside FL, GA, NC, SC) this account unlocked with a State Pack, the All States Pass, or as app owner.
+let orExpansionAccess = null;
+let orExpansionLoading = null;
+function orLoadExpansionAccess() {
+  return orExpansionLoading ??= (async () => {
+    const {unlockedStates} = await import('./expansion-addons.mjs?v=57');
+    let owned = [], owner = false;
+    if (cloudSession) {
+      owned = await cloudRequest('/rest/v1/subscription_addons?select=addon,state_code,status').catch(() => []);
+      owner = (await orAdminCall({action: 'probe'}).catch(() => ({}))).owner === true;
+    }
+    orExpansionAccess = unlockedStates(owned, owner);
+    return orExpansionAccess;
+  })().finally(() => { orExpansionLoading = null; });
+}
+function expansionStateUnlocked(state) {
+  const st = String(state || '').toUpperCase();
+  return ['FL', 'GA', 'NC', 'SC'].includes(st) || Boolean(orExpansionAccess?.all) || Boolean(orExpansionAccess?.states?.includes(st));
+}
+const EXPANSION_LOCK = 'needs the $39/mo Extra Active State Pack for this state or the $97/mo All Active Expansion States Pass (Settings → Subscription & billing).';
 
 if (typeof window !== 'undefined') {
   const q = new URLSearchParams(location.search);
@@ -666,7 +687,9 @@ async function statesShown() {
 async function statesWave() {
   const box = document.getElementById('waveProgress');
   if (!box || !statesData) return;
-  const {waveProgress} = await import('./expansion-addons.mjs?v=55');
+  const {waveProgress, activeBadge} = await import('./expansion-addons.mjs?v=57');
+  const rows = statesData.states.filter(s => s.status === 'ACTIVE').map(s => ({code: s.code, name: s.name, counties: s.counties}));
+  const badge = activeBadge(rows);
   const p = waveProgress(statesData.states);
   const bar = Object.assign(document.createElement('div'), {className: 'wave-bar'});
   bar.setAttribute('role', 'progressbar');
@@ -675,6 +698,7 @@ async function statesWave() {
   bar.append(Object.assign(document.createElement('span'), {style: 'width:' + p.pct + '%'}));
   const text = Object.assign(document.createElement('div'), {className: 'small', textContent: p.label + (p.leader ? ' · Leading: ' + p.leader.name + ' (' + p.leader.votes + ')' : '') + ' · Voting is free, 1 vote per account.'});
   box.replaceChildren(Object.assign(document.createElement('b'), {textContent: 'State Expansion Leaderboard'}), bar, text);
+  if (badge) box.append(Object.assign(document.createElement('span'), {className: 'pill surplus', id: 'expansionBadge', textContent: badge}));
   box.hidden = false;
 }
 function statesRender() {
