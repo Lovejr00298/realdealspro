@@ -479,6 +479,77 @@ async function psSearch(event) {
   }
 }
 
+// Public appraiser sites from Florida DOR Local Officials county directory.
+const PS_FL_OFFICIAL_SITES = {
+  "Alachua": "http://www.acpafl.org/",
+  "Baker": "http://www.bakerpa.com/",
+  "Bay": "https://baypa.net/",
+  "Bradford": "http://www.bradfordappraiser.com/",
+  "Brevard": "https://www.bcpao.us/",
+  "Broward": "http://www.bcpa.net",
+  "Calhoun": "http://www.qpublic.net/calhoun/",
+  "Charlotte": "https://www.ccappraiser.com/",
+  "Citrus": "https://www.citruspa.org/_dnn/",
+  "Clay": "http://www.ccpao.com/",
+  "Collier": "http://www.collierappraiser.com/",
+  "Columbia": "http://columbia.floridapa.com/",
+  "DeSoto": "http://www.desotopa.com/",
+  "Dixie": "http://www.qpublic.net/dixie/",
+  "Duval": "http://www.coj.net/Departments/Property-Appraiser.aspx",
+  "Escambia": "http://www.escpa.org",
+  "Flagler": "http://www.flaglerpa.com/",
+  "Franklin": "http://www.qpublic.net/franklin/",
+  "Gadsden": "https://gadsdenpa.com/",
+  "Gilchrist": "https://www.qpublic.net/fl/gilchrist/",
+  "Glades": "http://www.gladesflpa.com/",
+  "Gulf": "http://www.qpublic.net/gulf/",
+  "Hamilton": "http://www.hamiltonpa.com/",
+  "Hardee": "http://www.qpublic.net/hardee/",
+  "Hendry": "http://www.hendryprop.com/",
+  "Hernando": "https://hernandocountypa-florida.us/",
+  "Highlands": "http://www.hcpao.org",
+  "Hillsborough": "http://www.hcpafl.org",
+  "Holmes": "http://www.qpublic.net/holmes/",
+  "Indian River": "http://www.ircpa.org/",
+  "Jackson": "http://www.qpublic.net/jackson/",
+  "Jefferson": "http://www.JeffersonPA.net",
+  "Lafayette": "http://www.lafayettepa.com/",
+  "Lake": "http://www.lakecopropappr.com/",
+  "Lee": "http://www.leepa.org/",
+  "Leon": "http://www.leonpa.org/",
+  "Levy": "http://www.qpublic.net/fl/levy/",
+  "Liberty": "http://www.qpublic.net/liberty/",
+  "Madison": "http://www.madisonpa.com",
+  "Manatee": "http://www.manateepao.com/",
+  "Marion": "http://www.pa.marion.fl.us/",
+  "Martin": "http://www.pa.martin.fl.us/",
+  "Miami-Dade": "http://www.miamidade.gov/pa/",
+  "Monroe": "http://qpublic.net/monroe/",
+  "Nassau": "https://ncpafl.com/",
+  "Okaloosa": "http://www.okaloosapa.com/",
+  "Okeechobee": "http://www.okeechobeepa.com/",
+  "Orange": "https://ocpaweb.ocpafl.org/",
+  "Osceola": "http://www.property-appraiser.org/",
+  "Palm Beach": "http://www.co.palm-beach.fl.us/papa/index.htm",
+  "Pasco": "http://www.pascopa.com/",
+  "Pinellas": "https://www.pcpao.gov/",
+  "Polk": "https://www.polkflpa.gov/default.aspx?cookie_test=true",
+  "Putnam": "https://pa.putnam-fl.com/",
+  "Santa Rosa": "https://srcpa.gov",
+  "Sarasota": "http://www.SC-PA.com",
+  "Seminole": "http://www.scpafl.org/",
+  "St. Johns": "http://www.sjcpa.us",
+  "St. Lucie": "http://www.paslc.org/",
+  "Sumter": "http://www.SumterPA.com",
+  "Suwannee": "http://www.suwanneepa.com/",
+  "Taylor": "https://qpublic.net/fl/taylor/",
+  "Union": "http://union.floridapa.com",
+  "Volusia": "https://vcpa.vcgov.org/#gsc.tab=0",
+  "Wakulla": "https://mywakullapa.com/",
+  "Walton": "http://www.waltonpa.com/",
+  "Washington": "http://www.qpublic.net/washington/"
+};
+
 // Keep machine-readable sources for provenance; send people to public records pages.
 function psOfficialRecord(p) {
   const county = String(p.county || '').replace(/ County$/i, '').trim();
@@ -489,7 +560,7 @@ function psOfficialRecord(p) {
       : 'https://www.polkpa.org/';
     if (county === 'Pinellas') return 'https://www.pcpao.gov/quick-search';
     if (county === 'Hillsborough') return 'https://www.hcpafl.org/';
-    return 'https://floridarevenue.com/property/Pages/LocalOfficials.aspx';
+    return PS_FL_OFFICIAL_SITES[county] || 'https://floridarevenue.com/property/Pages/LocalOfficials.aspx';
   }
   // Reuse a human-readable county link when supplied, never a GIS/JSON endpoint.
   try {
