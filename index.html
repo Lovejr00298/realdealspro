@@ -34,6 +34,9 @@ input,select,textarea{width:100%;padding:11px;border:1px solid #ddd;border-radiu
 .ps-property-actions .ps-official-record{grid-column:1/-1;display:block;color:#174784}
 #psMap .ps-gps-button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:2px solid #ccc;border-radius:50%;background:#fff;color:#0b1e3a;font:32px/1 Arial,sans-serif;box-shadow:0 1px 5px #0003;cursor:pointer}
 #psMap .ps-gps-button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}#psMap .ps-gps-button:disabled{opacity:.6;cursor:wait}
+.ps-map-legend{display:flex;flex-wrap:wrap;gap:6px 12px;padding:9px 10px;margin:0 0 10px;border:1px solid #dbe3ee;border-radius:10px;background:#f8fafc;font-size:12px;line-height:1.5;color:#26354b}
+.ps-map-legend span{display:flex;align-items:center;gap:6px;min-width:0}.ps-legend-dot{display:inline-block;width:11px;height:11px;flex:0 0 11px;border-radius:50%;background:#2563eb}.ps-legend-dot.location{background:#fff;border:3px solid #087cca}.ps-legend-dot.high{background:#dc2626}.ps-legend-dot.medium{background:#f59e0b}.ps-legend-dot.saved{background:#16a34a}
+.ps-property-popup .leaflet-popup-content{margin:12px;max-width:calc(100vw - 90px);white-space:normal;overflow-wrap:break-word;font:14px/1.4 Arial,sans-serif}.ps-dot-info strong{display:block;color:#0b1e3a;margin-bottom:5px}.ps-dot-info p{margin:8px 0}.ps-dot-info button{width:100%;min-height:44px;padding:10px;border:0;border-radius:8px;background:#0b1e3a;color:white;font-weight:700;cursor:pointer}
 .toggle{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}
 footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #e5e5e5;padding:10px;display:flex;gap:10px}
 footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radius:12px;font-weight:800}
@@ -92,6 +95,13 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <button class="btn orange" type="button" onclick="psNearMe()">Driving for dollars: properties near me</button><button class="btn ghost" type="button" onclick="psSaveSearch()">Save this search</button>
 <p id="psStatus" role="status"></p>
 <div id="psMap" style="height:320px;border-radius:12px;margin:8px 0;background:#e5e7eb"></div>
+<div class="ps-map-legend" aria-label="Map color legend" role="group">
+<span><i class="ps-legend-dot location" aria-hidden="true"></i>Your Location</span>
+<span><i class="ps-legend-dot high" aria-hidden="true"></i>High: 70+ / Urgent Distress</span>
+<span><i class="ps-legend-dot medium" aria-hidden="true"></i>Medium: 40–69 / Absentee or Equity Signal</span>
+<span><i class="ps-legend-dot saved" aria-hidden="true"></i>Saved Lead</span>
+<span><i class="ps-legend-dot standard" aria-hidden="true"></i>Standard: &lt;40 Score</span>
+</div>
 <div id="psBulk" class="flex hidden"><button type="button" onclick="psSaveAll()">Save all to leads</button><button type="button" onclick="psExportCsv()">Export list (CSV)</button></div>
 <div id="psResults"></div>
 <h3>Saved searches</h3><div id="psSaved"></div>
@@ -2110,5 +2120,5 @@ function v7OpenDigestLink(){
  else if(bits[0]==='F'){go('foreclosure');}
 }
 addEventListener('DOMContentLoaded',v7OpenDigestLink);
-</script><script src="property-search.js?v=63"></script><script src="deal-desk.js?v=48"></script><script src="outreach.js?v=47"></script><script type="module" src="sprint2.js?v=45"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=54"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=51"></script></body></html>
+</script><script src="property-search.js?v=64"></script><script src="deal-desk.js?v=48"></script><script src="outreach.js?v=47"></script><script type="module" src="sprint2.js?v=45"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=54"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=51"></script></body></html>
 
