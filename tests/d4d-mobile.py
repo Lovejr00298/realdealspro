@@ -68,9 +68,38 @@ with sync_playwright() as p:
             expect(page.locator('#psStatus')).to_contain_text(text)
             expect(gps).to_be_enabled()
             assert page.evaluate('nearReads') == 1
+        legend = page.get_by_role('group', name='Map color legend')
+        expect(legend).to_be_visible()
+        for label in ['Your Location','High: 70+','Medium: 40–69','Saved Lead','Standard: <40']:
+            expect(legend).to_contain_text(label)
+        assert legend.bounding_box()['width'] <= width
+        page.evaluate("""async () => {
+          const base = {state:'FL',county:'Pinellas',city:'Test',owner:'SIMULATION',mail:'',source:'https://www.pcpao.gov/'};
+          psResults = [0,39,40,69,70,0,0].map((score,i)=>({...base, score, address:'Map Test '+i,parcelId:'MAP-'+i,lat:28.025+i*.0001,lng:-81.975,urgent:i===5}));
+          leads.push({a:'Map Test 6',c:'Pinellas',city:'Test',parcelId:'MAP-6'});
+          await psRender();
+        }""")
+        assert page.evaluate('psMarkers.getLayers().map(m=>m.options.fillColor)') == ['#2563eb','#2563eb','#f59e0b','#f59e0b','#dc2626','#dc2626','#16a34a']
+        assert page.evaluate('psLocationMarker.options.color') == '#087cca'
+        assert page.evaluate('psLocationMarker.options.fillColor') == '#fff'
+        for index, reason in [(0,'Standard property'),(2,'Medium opportunity'),(4,'High opportunity'),(5,'urgent distress'),(6,'Saved lead')]:
+            page.evaluate('(i)=>psMarkers.getLayers()[i].fire("click")',index)
+            popup = page.locator('.ps-property-popup')
+            expect(popup).to_be_visible()
+            expect(popup).to_contain_text('Map Test '+str(index))
+            expect(popup).to_contain_text('Opportunity '+str([0,39,40,69,70,0,0][index])+'/100')
+            expect(popup).to_contain_text(reason)
+            assert popup.bounding_box()['width'] <= width
+            popup.get_by_role('button',name='Jump to card').click()
+            expect(page.locator('#psCard'+str(index))).to_be_focused()
+            expect(popup).to_have_count(0)
+        page.evaluate('psSaveLead(0)')
+        page.wait_for_function('psMarkers.getLayers()[0].options.fillColor === "#16a34a"')
+        # External property data cannot create markup in the popup.
+        assert page.evaluate('psMapPopup({address:"<img src=x onerror=alert(1)>",score:0},0,"Test").querySelectorAll("img").length') == 0
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         assert not errors, errors
-        print(f'PASS: {width}px two-column cards, full-width official links, GPS centering/refresh, denied/timeout recovery')
+        print(f'PASS: {width}px two-column cards, full-width official links, GPS centering/refresh, legend, color thresholds, saved markers, tap popups and jump actions')
         page.close()
     browser.close()
 server.shutdown()
