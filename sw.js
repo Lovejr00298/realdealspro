@@ -1,5 +1,5 @@
-const CACHE = 'realdealspro-v62';
-const SHELL = ['/vault-packet.mjs?v=53', '/signed-pdf.mjs?v=53', '/deal-dispatch.mjs?v=53', '/claimant-updates.js?v=51', '/claimant-rules.mjs?v=51', '/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/sprint2.css?v=56', '/sprint2.js?v=45', '/sprint3.js?v=54', '/deal-intel.js?v=55', '/deal-intel.mjs?v=55', '/sprint4.js?v=50', '/lien-audit.mjs?v=48', '/closing-rules.mjs?v=45', '/packet.mjs?v=45', '/case-history.mjs?v=45', '/vendor/pdf-lib-1.17.1.min.js', '/v7-ui-rules.mjs?v=43', '/property-search.js?v=49', '/deal-desk.js?v=48', '/outreach.js?v=47', '/expansion-addons.mjs?v=57', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'realdealspro-v63';
+const SHELL = ['/vault-packet.mjs?v=53', '/signed-pdf.mjs?v=53', '/deal-dispatch.mjs?v=53', '/claimant-updates.js?v=51', '/claimant-rules.mjs?v=51', '/', '/index.html', '/guide.html', '/pricing.html', '/manifest.webmanifest', '/sprint2.css?v=56', '/sprint2.js?v=45', '/sprint3.js?v=54', '/deal-intel.js?v=55', '/deal-intel.mjs?v=55', '/sprint4.js?v=50', '/lien-audit.mjs?v=48', '/closing-rules.mjs?v=45', '/packet.mjs?v=45', '/case-history.mjs?v=45', '/vendor/pdf-lib-1.17.1.min.js', '/v7-ui-rules.mjs?v=43', '/property-search.js?v=63', '/deal-desk.js?v=48', '/outreach.js?v=47', '/expansion-addons.mjs?v=57', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
