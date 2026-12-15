@@ -115,19 +115,23 @@ with sync_playwright() as p:
         assert page.evaluate("surplus.every(r=>r.caseNo!=='MOCK-CLAIM')")
         print(f'PASS {width}px surplus: Finder -> saved case -> strategy/disclosures -> claimant e-sign/PDF -> packet -> remove')
         # Exercise each state-routed template with mock entitlement, including its official rules links.
-        page.evaluate("go('contracts');expansionStateUnlocked=()=>true")
+        page.evaluate("go('contracts');orExpansionAccess={all:false,states:['OH','TN','IN']}")
         for code in ['GA','NC','SC','OH','TN','IN']:
             page.locator('#ddDocState').select_option(code)
             page.locator('#ddDocType').select_option('surplusAgreement')
             page.evaluate('ddDocFields()')
             for name,value in {'client':'Mock Claimant','caseNo':'MOCK-'+code,'parcelId':'12345678','county':'Mock County','property':'123 Mock Street','saleDate':'2026-10-01','salePrice':'40000','surplus':'30000','assessed':'100000','debt':'10000','feePct':'10'}.items():page.locator(f'#ddDocFields [name={name}]').fill(value)
             page.locator('#ddDocFields [name=saleType]').select_option('taxdeed')
-            html=page.evaluate('ddBuildDoc().html')
-            assert 'Mock Claimant' in html and 'MOCK-'+code in html
+            if code in ['GA','NC','SC']:
+                result=page.evaluate('''() => {try{ddBuildDoc();return '';}catch(e){return e.message;}}''')
+                assert 'Attorney review required' in result
+            else:
+                html=page.evaluate('ddBuildDoc().html')
+                assert 'Mock Claimant' in html and 'MOCK-'+code in html
             links=page.locator('#ddRules a').evaluate_all('(a)=>a.map(e=>e.href)')
             assert links and all(x.startswith('https://') for x in links)
         assert not errors,errors
-        print(f'PASS {width}px GA/NC/SC/OH/TN/IN state routing and template generation (mock entitlement)')
+        print(f'PASS {width}px GA/NC/SC/OH/TN/IN state routing, attorney-review guards and expansion templates (mock entitlement)')
         context.close()
     browser.close()
 server.shutdown()
