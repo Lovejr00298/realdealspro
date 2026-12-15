@@ -74,7 +74,7 @@ with sync_playwright() as p:
             expect(legend).to_contain_text(label)
         assert legend.bounding_box()['width'] <= width
         page.evaluate("""async () => {
-          const base = {state:'FL',county:'Pinellas',city:'Test',owner:'SIMULATION',mail:'',source:'https://www.pcpao.gov/'};
+          const base = {useCode:'001',state:'FL',county:'Pinellas',city:'Test',owner:'SIMULATION',mail:'',source:'https://www.pcpao.gov/'};
           psResults = [0,39,40,69,70,0,0].map((score,i)=>({...base, score, address:'Map Test '+i,parcelId:'MAP-'+i,lat:28.025+i*.0001,lng:-81.975,urgent:i===5}));
           leads.push({a:'Map Test 6',c:'Pinellas',city:'Test',parcelId:'MAP-6'});
           await psRender();
