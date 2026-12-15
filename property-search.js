@@ -43,6 +43,8 @@ let psActiveSaved = null;
 let psMap = null;
 let psMarkers = null;
 let psLeafletLoading = null;
+let psLocationMarker = null;
+let psLocating = false;
 
 const psQuote = value => String(value).replaceAll("'", "''");
 const psLikeAny = (field, words) => '(' + words.map(word => field + " LIKE '%" + word + "%'").join(' OR ') + ')';
@@ -477,6 +479,99 @@ async function psSearch(event) {
   }
 }
 
+// Public appraiser sites from Florida DOR Local Officials county directory.
+const PS_FL_OFFICIAL_SITES = {
+  "Alachua": "http://www.acpafl.org/",
+  "Baker": "http://www.bakerpa.com/",
+  "Bay": "https://baypa.net/",
+  "Bradford": "http://www.bradfordappraiser.com/",
+  "Brevard": "https://www.bcpao.us/",
+  "Broward": "http://www.bcpa.net",
+  "Calhoun": "http://www.qpublic.net/calhoun/",
+  "Charlotte": "https://www.ccappraiser.com/",
+  "Citrus": "https://www.citruspa.org/_dnn/",
+  "Clay": "http://www.ccpao.com/",
+  "Collier": "http://www.collierappraiser.com/",
+  "Columbia": "http://columbia.floridapa.com/",
+  "DeSoto": "http://www.desotopa.com/",
+  "Dixie": "http://www.qpublic.net/dixie/",
+  "Duval": "http://www.coj.net/Departments/Property-Appraiser.aspx",
+  "Escambia": "http://www.escpa.org",
+  "Flagler": "http://www.flaglerpa.com/",
+  "Franklin": "http://www.qpublic.net/franklin/",
+  "Gadsden": "https://gadsdenpa.com/",
+  "Gilchrist": "https://www.qpublic.net/fl/gilchrist/",
+  "Glades": "http://www.gladesflpa.com/",
+  "Gulf": "http://www.qpublic.net/gulf/",
+  "Hamilton": "http://www.hamiltonpa.com/",
+  "Hardee": "http://www.qpublic.net/hardee/",
+  "Hendry": "http://www.hendryprop.com/",
+  "Hernando": "https://hernandocountypa-florida.us/",
+  "Highlands": "http://www.hcpao.org",
+  "Hillsborough": "http://www.hcpafl.org",
+  "Holmes": "http://www.qpublic.net/holmes/",
+  "Indian River": "http://www.ircpa.org/",
+  "Jackson": "http://www.qpublic.net/jackson/",
+  "Jefferson": "http://www.JeffersonPA.net",
+  "Lafayette": "http://www.lafayettepa.com/",
+  "Lake": "http://www.lakecopropappr.com/",
+  "Lee": "http://www.leepa.org/",
+  "Leon": "http://www.leonpa.org/",
+  "Levy": "http://www.qpublic.net/fl/levy/",
+  "Liberty": "http://www.qpublic.net/liberty/",
+  "Madison": "http://www.madisonpa.com",
+  "Manatee": "http://www.manateepao.com/",
+  "Marion": "http://www.pa.marion.fl.us/",
+  "Martin": "http://www.pa.martin.fl.us/",
+  "Miami-Dade": "http://www.miamidade.gov/pa/",
+  "Monroe": "http://qpublic.net/monroe/",
+  "Nassau": "https://ncpafl.com/",
+  "Okaloosa": "http://www.okaloosapa.com/",
+  "Okeechobee": "http://www.okeechobeepa.com/",
+  "Orange": "https://ocpaweb.ocpafl.org/",
+  "Osceola": "http://www.property-appraiser.org/",
+  "Palm Beach": "http://www.co.palm-beach.fl.us/papa/index.htm",
+  "Pasco": "http://www.pascopa.com/",
+  "Pinellas": "https://www.pcpao.gov/",
+  "Polk": "https://www.polkflpa.gov/default.aspx?cookie_test=true",
+  "Putnam": "https://pa.putnam-fl.com/",
+  "Santa Rosa": "https://srcpa.gov",
+  "Sarasota": "http://www.SC-PA.com",
+  "Seminole": "http://www.scpafl.org/",
+  "St. Johns": "http://www.sjcpa.us",
+  "St. Lucie": "http://www.paslc.org/",
+  "Sumter": "http://www.SumterPA.com",
+  "Suwannee": "http://www.suwanneepa.com/",
+  "Taylor": "https://qpublic.net/fl/taylor/",
+  "Union": "http://union.floridapa.com",
+  "Volusia": "https://vcpa.vcgov.org/#gsc.tab=0",
+  "Wakulla": "https://mywakullapa.com/",
+  "Walton": "http://www.waltonpa.com/",
+  "Washington": "http://www.qpublic.net/washington/"
+};
+
+// Keep machine-readable sources for provenance; send people to public records pages.
+function psOfficialRecord(p) {
+  const county = String(p.county || '').replace(/ County$/i, '').trim();
+  const parcel = String(p.parcelId || '').trim();
+  if (p.state === 'FL') {
+    if (county === 'Polk') return parcel
+      ? 'https://www.polkpa.org/CamaDisplay.aspx?parcelid=' + encodeURIComponent(parcel.replace(/[-\s]/g, ''))
+      : 'https://www.polkpa.org/';
+    if (county === 'Pinellas') return 'https://www.pcpao.gov/quick-search';
+    if (county === 'Hillsborough') return 'https://www.hcpafl.org/';
+    return PS_FL_OFFICIAL_SITES[county] || 'https://floridarevenue.com/property/Pages/LocalOfficials.aspx';
+  }
+  // Reuse a human-readable county link when supplied, never a GIS/JSON endpoint.
+  try {
+    const url = new URL(p.source);
+    if (url.protocol === 'https:' && !/arcgis|\/(?:rest|FeatureServer|MapServer)(?:\/|$)|[?&]f=(?:p?json)|\.json(?:$|[?#])/i.test(url.href)) return url.href;
+  } catch {}
+  if (p.state === 'GA') return 'https://dor.georgia.gov/county-property-tax-facts';
+  if (p.state === 'NC') return 'https://www.ncdor.gov/taxes-forms/property-tax/property-tax-counties';
+  return 'https://dor.sc.gov/tax/property';
+}
+
 function psCard(p, index) {
   const flags = psFlags(p).map(([label]) => `<span class="pill warm">${escapeHtml(label)}</span>`).join(' ');
   const facts = [p.city, p.zip, p.use, p.value ? 'Value ' + fmt(p.value) : '', p.sqft ? p.sqft.toLocaleString() + ' sq ft' : '',
@@ -487,7 +582,8 @@ function psCard(p, index) {
   <div class="small">${escapeHtml(facts.join(' · '))}</div>
   <div class="small">Owner: ${escapeHtml(p.owner)}${p.mail ? ' · Mailing: ' + escapeHtml(p.mail) : ''}</div>
   <div>${flags}</div>
-  <div class="flex" style="margin-top:6px"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<button type="button" onclick="psPropertyData(${index})">Mortgage &amp; equity (paid)</button><button type="button" onclick="psDealOpen(${index})">Deal calculator</button><a class="small" href="${escapeHtml(p.source)}" target="_blank" rel="noopener" style="align-self:center">Official record</a></div>
+  <div class="small">${escapeHtml(p.county || '')}, ${escapeHtml(p.state || '')} · Parcel ${escapeHtml(p.parcelId || 'Not recorded')}</div>
+  <div class="ps-property-actions"><button type="button" onclick="psSaveLead(${index})">Save as lead</button>${p.state === 'FL' ? `<button type="button" onclick="psComps(${index})">Comps &amp; value</button>` : ''}<button type="button" onclick="psPropertyData(${index})">Mortgage &amp; equity (paid)</button><button type="button" onclick="psDealOpen(${index})">Deal calculator</button><a class="ps-official-record" href="${escapeHtml(psOfficialRecord(p))}" target="_blank" rel="noopener noreferrer">Official record ↗</a></div>
   <div id="psComps${index}"></div><div class="small" id="psData${index}">${p.data ? escapeHtml(psDataText(p.data)) : ''}</div><div id="psDeal${index}"></div></article>`;
 }
 
@@ -571,10 +667,10 @@ function psDealCalc(index) {
     + `Investor buys at ${fmt(r.buyerPrice)}. As a rental: payment ${fmt(r.payment)}/mo, other costs ${fmt(r.expenses)}/mo, cash flow <b>${r.cashFlow < 0 ? '−' : ''}${fmt(Math.abs(r.cashFlow))}/mo</b> · cap rate ${r.capRate}% · cash-on-cash ${r.cashOnCash}%. Estimates only.`;
 }
 
-function psRender() {
+function psRender(center = null) {
   document.getElementById('psResults').innerHTML = psResults.map(psCard).join('');
   document.getElementById('psBulk').classList.toggle('hidden', !psResults.length);
-  psDrawMap();
+  return psDrawMap(center);
 }
 
 function psLoadLeaflet() {
@@ -593,13 +689,24 @@ function psLoadLeaflet() {
   return psLeafletLoading;
 }
 
-async function psDrawMap() {
+async function psDrawMap(center = null) {
   const box = document.getElementById('psMap');
   try { await psLoadLeaflet(); } catch { box.textContent = 'Map unavailable. Results are listed below.'; return; }
   if (!psMap) {
     psMap = L.map(box).setView([28.1, -81.6], 7);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'}).addTo(psMap);
     psMarkers = L.layerGroup().addTo(psMap);
+    const locate = L.control({position: 'topright'});
+    locate.onAdd = () => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'ps-gps-button'; button.id = 'psGpsButton';
+      button.title = 'Center on my location'; button.setAttribute('aria-label', 'Center on my location');
+      button.textContent = '⌖';
+      L.DomEvent.disableClickPropagation(button);
+      L.DomEvent.on(button, 'click', psNearMe);
+      return button;
+    };
+    locate.addTo(psMap);
   }
   psMap.invalidateSize();
   psMarkers.clearLayers();
@@ -613,7 +720,12 @@ async function psDrawMap() {
       .on('click', () => document.getElementById('psCard' + index)?.scrollIntoView({behavior: 'smooth', block: 'center'}))
       .addTo(psMarkers);
   });
-  if (points.length) psMap.fitBounds(points, {padding: [20, 20], maxZoom: 16});
+  if (center) {
+    psMap.setView(center, 18);
+    if (psLocationMarker) psLocationMarker.setLatLng(center);
+    else psLocationMarker = L.circleMarker(center, {radius: 9, color: '#fff', fillColor: '#087cca', fillOpacity: 1, weight: 3})
+      .bindTooltip('Your location').addTo(psMap);
+  } else if (points.length) psMap.fitBounds(points, {padding: [20, 20], maxZoom: 16});
 }
 
 function psLeadFrom(p) {
@@ -806,7 +918,7 @@ function psCounties() {
 
 function propSearchShown() {
   psRenderSaved();
-  psDrawMap();
+  return psDrawMap();
 }
 
 document.getElementById('psForm').addEventListener('submit', psSearch);
@@ -837,27 +949,37 @@ async function psNearbyParcels(lat, lng) {
 
 async function psNearMe() {
   const status = document.getElementById('psStatus');
+  if (psLocating) return;
   if (!navigator.geolocation) { status.textContent = 'This device cannot share its location.'; return; }
+  psLocating = true;
+  const gps = document.getElementById('psGpsButton');
+  if (gps) { gps.disabled = true; gps.setAttribute('aria-busy', 'true'); }
   status.textContent = 'Finding your location…';
   let pos;
   try {
     pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy: true, timeout: 20000, maximumAge: 10000}));
   } catch (error) {
     status.textContent = error?.code === 1 ? 'Location is blocked. Allow location for this site in your browser settings, then try again.' : 'Could not get your location. Try again outside or with GPS on.';
+    psLocating = false;
+    if (gps) { gps.disabled = false; gps.removeAttribute('aria-busy'); }
     return;
   }
   const {latitude: lat, longitude: lng} = pos.coords;
   status.textContent = 'Looking up properties next to you…';
   try {
+    await psDrawMap([lat, lng]);
     const distress = psDistressIndex();
     psResults = (await psNearbyParcels(lat, lng)).map(p => ({...p, lists: psDistressLists(p, distress)})).map(p => ({...p, score: psScore(p)}));
     psActiveSaved = null;
-    psRender();
-    if (psMap && psResults.length) psMap.setView([lat, lng], 18);
+    await psRender([lat, lng]);
     status.textContent = psResults.length
       ? 'Found ' + psResults.length + ' properties within about ' + PS_NEAR_METERS + ' m of you, closest first. Tap Save as lead to add what you see.'
       : 'No parcels found here. Automatic lookup covers all of Florida and North Carolina, and Chatham, Cobb, DeKalb, Fulton, Gwinnett, Horry and York counties.';
   } catch (error) { status.textContent = error.message; }
+  finally {
+    psLocating = false;
+    if (gps) { gps.disabled = false; gps.removeAttribute('aria-busy'); }
+  }
 }
 
 // Reuse the existing county search rather than advertising unsupported direct parcel endpoints.

@@ -15,7 +15,11 @@ jobs:
       - run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
-      - run: |
+      # This integration depends on Polk's live GIS service; keep failures visible but advisory.
+      - name: Live Polk integration (advisory)
+        id: live_polk
+        continue-on-error: true
+        run: |
           python -m http.server 8752 &
           python - <<'PY'
           from playwright.sync_api import sync_playwright, expect
@@ -96,3 +100,10 @@ jobs:
               assert not errors, errors
               print('Live Polk search, official lookup, scoring, deduplication, reload and outage recovery passed')
           PY
+
+      - name: Report live Polk availability warning
+        if: steps.live_polk.outcome == 'failure'
+        run: |
+          echo '::warning::Live Polk integration did not pass. This advisory check depends on the external county GIS service; inspect its logs before treating live availability as verified.'
+          echo '### Live Polk integration: advisory failure' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The live county check failed; it does not block merging. See the live integration step logs. Application regression and mobile checks remain blocking.' >> "$GITHUB_STEP_SUMMARY"
