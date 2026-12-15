@@ -689,7 +689,36 @@ function psLoadLeaflet() {
   return psLeafletLoading;
 }
 
-async function psDrawMap(center = null) {
+// Map presentation only: keep opportunity scoring and the Recommended Approach unchanged.
+function psMapStyle(p) {
+  if (psIsSaved(p)) return {color: '#16a34a', reason: 'Saved lead — already in Property Leads'};
+  const score = Number(p.score) || 0;
+  const urgent = p.urgent === true || (p.lists || []).some(e => e.urgent === true);
+  const signal = psFlags(p).find(([label]) => /absentee|equity/i.test(label))?.[0];
+  if (urgent || score >= 70) return {color: '#dc2626', reason: urgent ? 'High opportunity — urgent distress reported' : 'High opportunity — score 70 or higher'};
+  if (score >= 40) return {color: '#f59e0b', reason: 'Medium opportunity — score 40–69' + (signal ? ' · ' + signal : '')};
+  return {color: '#2563eb', reason: 'Standard property — score below 40'};
+}
+
+function psMapPopup(p, index, reason) {
+  const content = document.createElement('div');
+  content.className = 'ps-dot-info';
+  const address = document.createElement('strong'); address.textContent = p.address;
+  const score = document.createElement('div'); score.textContent = 'Opportunity ' + (Number(p.score) || 0) + '/100';
+  const why = document.createElement('p'); why.textContent = reason;
+  const jump = document.createElement('button'); jump.type = 'button'; jump.textContent = 'Jump to card';
+  jump.addEventListener('click', () => {
+    const card = document.getElementById('psCard' + index);
+    if (!card) return;
+    psMap.closePopup();
+    card.setAttribute('tabindex', '-1'); card.focus({preventScroll: true});
+    card.scrollIntoView({behavior: 'smooth', block: 'center'});
+  });
+  content.append(address, score, why, jump);
+  return content;
+}
+
+async function psDrawMap(center = null, keepView = false) {
   const box = document.getElementById('psMap');
   try { await psLoadLeaflet(); } catch { box.textContent = 'Map unavailable. Results are listed below.'; return; }
   if (!psMap) {
@@ -714,18 +743,18 @@ async function psDrawMap(center = null) {
   psResults.forEach((p, index) => {
     if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
     points.push([p.lat, p.lng]);
-    const color = p.score >= 40 ? '#dc2626' : p.score >= 20 ? '#f59e0b' : '#2563eb';
+    const {color, reason} = psMapStyle(p);
     L.circleMarker([p.lat, p.lng], {radius: 7, color, fillColor: color, fillOpacity: .8, weight: 1})
       .bindTooltip(p.address + ' · ' + p.score + '/100')
-      .on('click', () => document.getElementById('psCard' + index)?.scrollIntoView({behavior: 'smooth', block: 'center'}))
+      .bindPopup(psMapPopup(p, index, reason), {className: 'ps-property-popup', maxWidth: Math.min(280, Math.max(180, box.clientWidth - 50))})
       .addTo(psMarkers);
   });
   if (center) {
     psMap.setView(center, 18);
     if (psLocationMarker) psLocationMarker.setLatLng(center);
-    else psLocationMarker = L.circleMarker(center, {radius: 9, color: '#fff', fillColor: '#087cca', fillOpacity: 1, weight: 3})
+    else psLocationMarker = L.circleMarker(center, {radius: 9, color: '#087cca', fillColor: '#fff', fillOpacity: 1, weight: 3})
       .bindTooltip('Your location').addTo(psMap);
-  } else if (points.length) psMap.fitBounds(points, {padding: [20, 20], maxZoom: 16});
+  } else if (!keepView && points.length) psMap.fitBounds(points, {padding: [20, 20], maxZoom: 16});
 }
 
 function psLeadFrom(p) {
@@ -761,6 +790,7 @@ function psSaveLead(index) {
   leads.unshift(lead);
   try { save(); } catch { leads.shift(); status.textContent = 'The lead could not be saved on this device.'; return; }
   render();
+  psDrawMap(null, true);
   status.textContent = 'Saved ' + p.address + ' to Property Leads.';
 }
 
@@ -772,6 +802,7 @@ function psSaveAll() {
   leads.unshift(...fresh);
   try { save(); } catch { leads.splice(0, leads.length - before); status.textContent = 'The leads could not be saved on this device.'; return; }
   render();
+  psDrawMap(null, true);
   status.textContent = 'Saved ' + fresh.length + ' properties to Property Leads.';
 }
 
