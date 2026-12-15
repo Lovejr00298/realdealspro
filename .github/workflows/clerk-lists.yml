@@ -34,10 +34,14 @@ jobs:
           python - <<'PY'
           import json
           from playwright.sync_api import sync_playwright, expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           private_key = open('test-private-key.txt').read()
           with sync_playwright() as p:
            b = p.chromium.launch(args=['--no-sandbox'])
            page = b.new_page()
+           mock_auth(page)
            errors = []
            page.on('pageerror', lambda e: errors.append(str(e)))
            page.route('https://unpkg.com/**', lambda r: r.abort())
@@ -49,6 +53,7 @@ jobs:
                route.fulfill(status=200, headers={'Access-Control-Allow-Origin': '*'}, content_type='application/json', body=json.dumps({'features': [{'attributes': attrs}]}))
            page.route('https://services9.arcgis.com/**', parcels)
            page.goto('http://localhost:8754')
+           wait_workspace(page)
            page.evaluate("go('foreclosure')")
            expect(page.locator('#fcSalesStatus')).to_contain_text('1 scheduled sales in Osceola County')
            expect(page.locator('#fcSalesList')).to_contain_text('TEST BANK NA')
@@ -58,8 +63,7 @@ jobs:
            expect(page.locator('#foreclosureWatchStatus')).to_contain_text('Added 2025 CA 000001 MF to Your tracked cases')
            page.evaluate("go('county-funds')")
            page.select_option('#countyFundsBrowse', 'Volusia')
-           expect(page.locator('#unclaimedNamedReport')).to_contain_text('Sign in under Settings')
-           expect(page.locator('#unclaimedNamedReport').get_by_role('button', name='Go to Settings to sign in')).to_be_visible()
+           expect(page.locator('#unclaimedNamedReport')).to_contain_text('JANE TESTER')
            assert page.locator('#countyFundsBrowse optgroup[label="Counties with name lists"] option').all_text_contents()[0].endswith('(names list)')
            page.evaluate("cloudSession = {access_token: 't', refresh_token: 'r', user: {id: 'u'}, expires_at: Date.now() / 1000 + 3600}")
            page.select_option('#countyFundsBrowse', 'Polk')
@@ -185,7 +189,7 @@ jobs:
            restored.goto('http://localhost:8754')
            restored.evaluate("localStorage.setItem('realdealspro_session', 'r1')")
            restored.reload()
-           restored.wait_for_function("cloudSession && cloudSession.refresh_token === 'r2'")
+           restored.wait_for_function("cloudSession && cloudSession.refresh_token === 'r2'"); wait_workspace(restored)
            assert restored.evaluate("localStorage.getItem('realdealspro_session')") == 'r2'
            restored.evaluate("go('county-funds')")
            restored.select_option('#countyFundsBrowse', 'Volusia')

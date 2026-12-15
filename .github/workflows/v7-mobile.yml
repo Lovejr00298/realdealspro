@@ -18,17 +18,22 @@ jobs:
           python - <<'PY'
           import json
           from playwright.sync_api import sync_playwright, expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           records=[{'taxDeedId':'V7-SIM-'+str(i),'parcelId':'V7-PARCEL-'+str(i),'reportedBalance':10000+i,'source':'https://courts.osceolaclerk.com/'} for i in range(12)]
           scan={'fetchedAt':'2026-12-13T00:00:00Z','counties':{'Osceola':{'status':'ok','records':records}},'foreclosureSales':{}}
           with sync_playwright() as p:
               browser=p.chromium.launch(args=['--no-sandbox'])
               for width in [375,414]:
                   page=browser.new_page(viewport={'width':width,'height':820})
+                  mock_auth(page)
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
                   page.route('**/county-discovery.json',lambda route:route.fulfill(json=scan))
                   page.route('**/rpc/v7_founder_availability',lambda route:route.fulfill(json={'remaining':12,'cap':15,'override':False}))
                   page.goto('http://localhost:8754')
+                  wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
                   expect(page.locator('#v7CountyTotal')).to_contain_text('reported surplus tracked')
                   before=page.evaluate('surplus.length')
@@ -38,7 +43,7 @@ jobs:
                   page.locator('#v7LoadTop').click()
                   expect(page.locator('#v7FeedStatus')).to_contain_text('2 county leads added')
                   assert page.evaluate('surplus.length')==before+12
-                  page.reload()
+                  page.reload(); wait_workspace(page)
                   expect(page.locator('#v7CountyTotal')).to_contain_text('reported surplus tracked')
                   assert page.evaluate('surplus.length')==before+12
                   page.get_by_role('button',name='Find deals',exact=True).click()

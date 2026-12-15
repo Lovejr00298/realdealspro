@@ -4,6 +4,7 @@ import http.server
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from mock_auth import mock_auth, wait_workspace
 
 root = Path(__file__).resolve().parents[1]
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
@@ -15,10 +16,9 @@ with sync_playwright() as p:
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
-        page.route('**/*.supabase.co/**', lambda r: r.abort())
+        mock_auth(page)
         page.goto(f'http://127.0.0.1:{server.server_port}')
-        tour = page.get_by_role('link', name='Skip the tour')
-        if tour.is_visible(): tour.click()
+        wait_workspace(page)
         page.evaluate("go('prop-search')")
         page.evaluate("""async () => {
           psResults = [{state:'FL', county:'Pinellas', parcelId:'12-34-56', address:'123 Mobile Test Street', city:'Test', owner:'SIMULATION', mail:'', score:0,

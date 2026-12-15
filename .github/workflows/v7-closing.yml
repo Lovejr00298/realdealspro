@@ -25,15 +25,20 @@ jobs:
           python -m http.server 8755 >/tmp/server.log 2>&1 &
           python - <<'PY'
           from playwright.sync_api import sync_playwright,expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           with sync_playwright() as p:
               browser=p.chromium.launch(args=['--no-sandbox'])
               for width in [375,414]:
                   page=browser.new_page(viewport={'width':width,'height':820},accept_downloads=True)
+                  mock_auth(page)
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
                   page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(json={'allowed':True}))
                   page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':15,'cap':15,'override':False}))
                   page.goto('http://localhost:8755')
+                  wait_workspace(page)
                   page.wait_for_function('typeof v7OpenDeal === "function"')
                   page.evaluate("go('parcel-search')")
                   assert page.locator('#opportunityCounty option').count()==67
@@ -246,7 +251,7 @@ jobs:
                   page.evaluate("v7OpenDeal('lead',leads.length-1)")
                   page.get_by_role('button',name='Buyer match',exact=True).click()
                   expect(page.locator('#v7Closing')).to_contain_text('Growth required')
-                  page.reload()
+                  page.reload(); wait_workspace(page)
                   page.wait_for_function('typeof v7CaseEvent === "function"')
                   page.evaluate("validateCloudData(workspaceData());v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
                   page.get_by_role('button',name='Case history',exact=True).click()
@@ -276,7 +281,7 @@ jobs:
                   expect(audit.locator('#auditResult')).to_contain_text('more than 20%')
                   expect(audit.locator('#auditResult')).to_contain_text('fee-cap review')
                   assert page.evaluate("surplus.find(r=>r.caseNo==='QA-CLOSING').debt")==10000
-                  page.reload()
+                  page.reload(); wait_workspace(page)
                   page.wait_for_function('typeof v7CaseEvent === "function"')
                   page.evaluate("validateCloudData(workspaceData());v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-CLOSING'))")
                   expect(page.locator('#v7Drawer .v7-math')).to_contain_text('$45,000')

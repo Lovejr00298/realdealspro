@@ -439,6 +439,7 @@ async function psFetch(url, attempts = 2) {
 }
 
 async function psSearch(event) {
+  if(!requireWorkspace()){event?.preventDefault();return;}
   event?.preventDefault();
   const savedName = event ? null : psActiveSaved;
   psActiveSaved = null;
@@ -600,6 +601,7 @@ function psDataText(d) {
 }
 
 async function psPropertyData(index) {
+  if(!requireWorkspace())return;
   const p = psResults[index];
   const out = document.getElementById('psData' + index);
   if (!p || !out) return;
@@ -657,6 +659,7 @@ function psDealOpen(index) {
 }
 
 function psDealCalc(index) {
+  if(!requireWorkspace())return;
   const box = document.getElementById('psDeal' + index), out = document.getElementById('psDealOut' + index);
   if (!box || !out) return;
   const d = Object.fromEntries([...box.querySelectorAll('input[data-k]')].map(i => [i.dataset.k, Number(i.value) || 0]));
@@ -777,6 +780,7 @@ function psIsSaved(p) {
 }
 
 function psSaveLead(index) {
+  if(!requireWorkspace())return;
   const p = psResults[index];
   const status = document.getElementById('psStatus');
   if (psIsSaved(p)) { status.textContent = 'This property is already in Property Leads.'; return; }
@@ -795,6 +799,7 @@ function psSaveLead(index) {
 }
 
 function psSaveAll() {
+  if(!requireWorkspace())return;
   const fresh = psResults.filter(p => !psIsSaved(p)).map(psLeadFrom);
   const status = document.getElementById('psStatus');
   if (!fresh.length) { status.textContent = 'All of these properties are already saved.'; return; }
@@ -836,6 +841,7 @@ function psMiles(a, b) {
 }
 
 async function psComps(index) {
+  if(!requireWorkspace())return;
   const p = psResults[index];
   const box = document.getElementById('psComps' + index);
   if (!Number.isFinite(p.lat)) { box.textContent = 'No map location is available for comps.'; return; }
@@ -881,6 +887,7 @@ function psSavedSearches() {
 }
 
 function psSaveSearch() {
+  if(!requireWorkspace())return;
   const status = document.getElementById('psStatus');
   try {
     const c = psForm();
@@ -896,6 +903,7 @@ function psSaveSearch() {
 }
 
 function psRunSaved(index) {
+  if(!requireWorkspace())return;
   const saved = psSavedSearches()[index];
   if (!saved) return;
   const form = document.getElementById('psForm');
@@ -979,6 +987,7 @@ async function psNearbyParcels(lat, lng) {
 }
 
 async function psNearMe() {
+  if(!requireWorkspace())return;
   const status = document.getElementById('psStatus');
   if (psLocating) return;
   if (!navigator.geolocation) { status.textContent = 'This device cannot share its location.'; return; }
