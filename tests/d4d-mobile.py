@@ -93,6 +93,12 @@ with sync_playwright() as p:
             popup.get_by_role('button',name='Jump to card').click()
             expect(page.locator('#psCard'+str(index))).to_be_focused()
             expect(popup).to_have_count(0)
+        # Actual comparable-sales normalization and calculator actions, with public data mocked.
+        page.evaluate("""() => {psFetch=async()=>({features:[{attributes:{PARCEL_ID:'MOCK-COMP',CO_NO:PS_FL_COUNTIES.indexOf('Pinellas')+11,PHY_ADDR1:'Mock Comparable',PHY_CITY:'Test',TOT_LVG_AR:1200,ACT_YR_BLT:1990,SALE_PRC1:240000,SALE_YR1:new Date().getFullYear(),SALE_MO1:1,DOR_UC:'001',QUAL_CD1:'01'},centroid:{x:-81.975,y:28.0251}}]});}""")
+        page.locator('#psCard0').get_by_role('button',name='Comps & value',exact=True).click()
+        expect(page.locator('#psComps0')).to_contain_text('Estimated value:')
+        page.locator('#psCard0').get_by_role('button',name='Deal calculator',exact=True).click()
+        expect(page.locator('#psDealOut0')).not_to_be_empty()
         page.evaluate('psSaveLead(0)')
         page.wait_for_function('psMarkers.getLayers()[0].options.fillColor === "#16a34a"')
         # External property data cannot create markup in the popup.
