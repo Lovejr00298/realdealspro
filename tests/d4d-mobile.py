@@ -1,4 +1,5 @@
 """Mobile UI and simulated GPS checks; never calls paid APIs or writes remote data."""
+import os
 import functools
 import http.server
 import threading
@@ -9,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with sync_playwright() as p:
-    browser = p.chromium.launch(args=['--no-sandbox'])
+    browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
     for width in [320, 375, 390, 414]:
         page = browser.new_page(viewport={'width': width, 'height': 820}, service_workers='block')
         errors = []
