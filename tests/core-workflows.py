@@ -19,6 +19,11 @@ with sync_playwright() as p:
             url=route.request.url
             body=route.request.post_data_json if route.request.method=='POST' else {}
             state['calls'].append((url,body))
+            if '/auth/v1/signup' in url:
+                assert body['email']=='mock@example.invalid'
+                route.fulfill(json={'user':{'id':uid}});return
+            if '/auth/v1/token' in url:
+                route.fulfill(json={'user':{'id':uid,'email':'mock@example.invalid'},'access_token':'MOCK','refresh_token':'MOCK','expires_in':3600,'expires_at':9999999999});return
             if '/functions/v1/partner' in url:
                 if body.get('action')=='accept':
                     assert body['agree'] is True and body['full_name']=='Mock Partner'
@@ -48,7 +53,16 @@ with sync_playwright() as p:
         page.wait_for_function('typeof v7OpenDeal === "function" && typeof orPartnerModal === "function"')
         tour=page.get_by_role('link',name='Skip the tour')
         if tour.is_visible():tour.click()
-        page.evaluate("""() => {cloudSession={user:{id:'00000000-0000-0000-0000-000000000001',email:'mock@example.invalid'},access_token:'MOCK',expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};go('settings');orPartnerModal();}""")
+        page.evaluate("go('settings');document.getElementById('cloudSignup').classList.remove('hidden');document.getElementById('cloudSignup').closest('details').open=true")
+        page.locator('#signupEmail').fill('mock@example.invalid')
+        page.locator('#signupPassword').fill('MockPassword-123!')
+        page.locator('#signupAgain').fill('MockPassword-123!')
+        page.get_by_role('button',name='Create my app account',exact=True).click()
+        expect(page.locator('#cloudMsg')).to_contain_text('Account request submitted')
+        page.locator('#cloudPassword').fill('MockPassword-123!')
+        page.get_by_role('button',name='Sign in to private cloud',exact=True).click()
+        expect(page.locator('#cloudMsg')).to_contain_text('Signed in.')
+        page.evaluate('orPartnerModal()')
         modal=page.locator('#partnerModal')
         expect(modal).to_be_visible()
         page.locator('#partnerName').fill('Mock Partner')
@@ -94,7 +108,8 @@ with sync_playwright() as p:
         signer.mouse.move(box['x']+100,box['y']+30,steps=10);signer.mouse.up()
         signer.locator('#consent').check()
         with signer.expect_download() as signed_download:signer.locator('#sign').click()
-        agreement_path=signed_download.value.path()
+        agreement_path=f'/tmp/mock-signed-{width}.pdf'
+        signed_download.value.save_as(agreement_path)
         assert Path(agreement_path).read_bytes().startswith(b'%PDF-')
         expect(signer.locator('#status')).to_contain_text('Your signed PDF was downloaded')
         assert signer.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -130,6 +145,12 @@ with sync_playwright() as p:
                 assert 'Mock Claimant' in html and 'MOCK-'+code in html
             links=page.locator('#ddRules a').evaluate_all('(a)=>a.map(e=>e.href)')
             assert links and all(x.startswith('https://') for x in links)
+        # Frontend consent -> billing request -> mock checkout navigation.
+        page.evaluate("go('settings');document.getElementById('billingBox').open=true")
+        page.locator('#checkoutAgree').check()
+        page.locator('#billingBox button').filter(has_text='Monthly').first.click()
+        page.wait_for_url('**/pricing.html?mock-checkout=created')
+        assert any('/functions/v1/billing' in url for url,body in state['calls'])
         assert not errors,errors
         print(f'PASS {width}px GA/NC/SC/OH/TN/IN state routing, attorney-review guards and expansion templates (mock entitlement)')
         context.close()
