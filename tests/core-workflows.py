@@ -66,6 +66,7 @@ with sync_playwright() as p:
         page.evaluate('orPartnerModal()')
         modal=page.locator('#partnerModal')
         expect(modal).to_be_visible()
+        assert modal.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         page.locator('#partnerName').fill('Mock Partner')
         page.locator('#partnerAgree').check()
         modal.get_by_role('button',name='E-sign and unlock partner access').click()
@@ -74,6 +75,7 @@ with sync_playwright() as p:
         expect(page.locator('#partnerPdf')).to_be_visible()
         with page.expect_download() as download:page.locator('#partnerPdf').click()
         assert download.value.suggested_filename=='Partner-Fee-Split-Agreement.pdf'
+        download.value.save_as(f'/tmp/mock-partner-{width}.pdf')
         assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
         # Historic agreement text must never silently be replaced by today's terms.
         state['agreement']['version']='historic-mock'
