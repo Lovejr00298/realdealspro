@@ -1,4 +1,5 @@
 """Mobile UI and simulated GPS checks; never calls paid APIs or writes remote data."""
+import os
 import functools
 import http.server
 import threading
@@ -9,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with sync_playwright() as p:
-    browser = p.chromium.launch(args=['--no-sandbox'])
+    browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
     for width in [320, 375, 390, 414]:
         page = browser.new_page(viewport={'width': width, 'height': 820}, service_workers='block')
         errors = []
@@ -74,7 +75,7 @@ with sync_playwright() as p:
             expect(legend).to_contain_text(label)
         assert legend.bounding_box()['width'] <= width
         page.evaluate("""async () => {
-          const base = {state:'FL',county:'Pinellas',city:'Test',owner:'SIMULATION',mail:'',source:'https://www.pcpao.gov/'};
+          const base = {useCode:'001',state:'FL',county:'Pinellas',city:'Test',owner:'SIMULATION',mail:'',source:'https://www.pcpao.gov/'};
           psResults = [0,39,40,69,70,0,0].map((score,i)=>({...base, score, address:'Map Test '+i,parcelId:'MAP-'+i,lat:28.025+i*.0001,lng:-81.975,urgent:i===5}));
           leads.push({a:'Map Test 6',c:'Pinellas',city:'Test',parcelId:'MAP-6'});
           await psRender();
@@ -93,6 +94,12 @@ with sync_playwright() as p:
             popup.get_by_role('button',name='Jump to card').click()
             expect(page.locator('#psCard'+str(index))).to_be_focused()
             expect(popup).to_have_count(0)
+        # Actual comparable-sales normalization and calculator actions, with public data mocked.
+        page.evaluate("""() => {psFetch=async()=>({features:[{attributes:{PARCEL_ID:'MOCK-COMP',CO_NO:PS_FL_COUNTIES.indexOf('Pinellas')+11,PHY_ADDR1:'Mock Comparable',PHY_CITY:'Test',TOT_LVG_AR:1200,ACT_YR_BLT:1990,SALE_PRC1:240000,SALE_YR1:new Date().getFullYear(),SALE_MO1:1,DOR_UC:'001',QUAL_CD1:'01'},centroid:{x:-81.975,y:28.0251}}]});}""")
+        page.locator('#psCard0').get_by_role('button',name='Comps & value',exact=True).click()
+        expect(page.locator('#psComps0')).to_contain_text('Estimated value:')
+        page.locator('#psCard0').get_by_role('button',name='Deal calculator',exact=True).click()
+        expect(page.locator('#psDealOut0')).not_to_be_empty()
         page.evaluate('psSaveLead(0)')
         page.wait_for_function('psMarkers.getLayers()[0].options.fillColor === "#16a34a"')
         # External property data cannot create markup in the popup.

@@ -329,3 +329,6 @@ jobs:
                   page.close()
               browser.close()
           PY
+
+      - name: Four core workflow mock sequences (375px and 414px)
+        run: python tests/core-workflows.py
