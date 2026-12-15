@@ -81,3 +81,5 @@ jobs:
            assert not errors,errors
            print('Mobile browser checks passed')
           PY
+
+      - run: python tests/d4d-mobile.py
