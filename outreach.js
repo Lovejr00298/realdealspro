@@ -474,7 +474,7 @@ async function orPartnerPdf() {
       'Partner share: ' + agreement.share_pct + '% of lawful fees collected',
       'Copy generated from the stored electronic acceptance record. No new agreement was signed by this download.'].join('\n');
     // Standard PDF fonts need supported characters; normalize punctuation before wrapping.
-    const safe = text.replace(/™/g, '(TM)').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-').replace(/[^\x20-\x7e\n]/g, '?');
+    const safe = text.replace(/™/g, '(TM)').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-').replace(/[^\x20-\x7e\xa0-\xff\n]/g, '?');
     let page = pdf.addPage(), y = 790;
     const line = value => { if (y < 50) { page = pdf.addPage(); y = 790; } page.drawText(value, {x: 45, y, size: 10, font}); y -= 15; };
     for (const paragraph of safe.split('\n')) {
