@@ -17,6 +17,8 @@ with sync_playwright() as p:
         page.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
         page.route('**/*.supabase.co/**', lambda r: r.abort())
         page.goto(f'http://127.0.0.1:{server.server_port}')
+        tour = page.get_by_role('link', name='Skip the tour')
+        if tour.is_visible(): tour.click()
         page.evaluate("go('prop-search')")
         page.evaluate("""async () => {
           psResults = [{state:'FL', county:'Pinellas', parcelId:'12-34-56', address:'123 Mobile Test Street', city:'Test', owner:'SIMULATION', mail:'', score:0,
