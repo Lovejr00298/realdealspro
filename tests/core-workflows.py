@@ -1,0 +1,133 @@
+"""End-to-end mock sequences. All Supabase requests intercepted; no real signatures or payments."""
+import functools, http.server, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+origin = f'http://127.0.0.1:{server.server_port}'
+uid='00000000-0000-0000-0000-000000000001'
+rid='00000000-0000-0000-0000-000000000002'
+with sync_playwright() as p:
+    browser=p.chromium.launch(args=['--no-sandbox'])
+    for width in [375,414]:
+        context=browser.new_context(viewport={'width':width,'height':820},accept_downloads=True,service_workers='block')
+        state={'agreement':None,'requests':[],'calls':[]}
+        errors=[]
+        def backend(route):
+            url=route.request.url
+            body=route.request.post_data_json if route.request.method=='POST' else {}
+            state['calls'].append((url,body))
+            if '/functions/v1/partner' in url:
+                if body.get('action')=='accept':
+                    assert body['agree'] is True and body['full_name']=='Mock Partner'
+                    state['agreement']={'version':body['version'],'full_name':body['full_name'],'email':'mock@example.invalid','share_pct':20,'accepted_at':'2026-12-15T15:00:00Z'}
+                    route.fulfill(json={'message':'Partner access unlocked.'});return
+                route.fulfill(json={'plan':'partner' if state['agreement'] else None,'status':'active' if state['agreement'] else None,'agreement':state['agreement'],'fees':[],'share':20});return
+            if '/rpc/get_signature_request' in url:route.fulfill(json=state['requests']);return
+            if '/rpc/sign_signature_request' in url:
+                assert body['request_id']==rid and body['typed_name']=='Mock Claimant'
+                state['requests'][0].update(status='signed',signature=body['signature_png'],signed_name=body['typed_name'],signed_at='2026-12-15T15:10:00Z')
+                route.fulfill(json=True);return
+            if '/rest/v1/signature_requests' in url:
+                if route.request.method=='POST':
+                    state['requests']=[dict(body,id=rid,status='sent',created_at='2026-12-15T15:05:00Z')]
+                route.fulfill(json=state['requests']);return
+            if '/functions/v1/closing-tools' in url:route.fulfill(json={'allowed':True});return
+            if '/rpc/active_expansion_states' in url:route.fulfill(json=[{'code':c,'name':n} for c,n in [('OH','Ohio'),('TN','Tennessee'),('IN','Indiana')]]);return
+            if '/functions/v1/billing' in url:
+                assert body['agree_terms'] is True
+                route.fulfill(json={'url':origin+'/pricing.html?mock-checkout=created'});return
+            route.fulfill(json=[])
+        context.route('**/*.supabase.co/**',backend)
+        context.route('**/tile.openstreetmap.org/**',lambda r:r.abort())
+        page=context.new_page()
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto(origin)
+        page.wait_for_function('typeof v7OpenDeal === "function" && typeof orPartnerModal === "function"')
+        tour=page.get_by_role('link',name='Skip the tour')
+        if tour.is_visible():tour.click()
+        page.evaluate("""() => {cloudSession={user:{id:'00000000-0000-0000-0000-000000000001',email:'mock@example.invalid'},access_token:'MOCK',expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};go('settings');orPartnerModal();}""")
+        modal=page.locator('#partnerModal')
+        expect(modal).to_be_visible()
+        page.locator('#partnerName').fill('Mock Partner')
+        page.locator('#partnerAgree').check()
+        modal.get_by_role('button',name='E-sign and unlock partner access').click()
+        expect(modal).not_to_be_visible()
+        page.evaluate("document.getElementById('partnerBox').open=true")
+        expect(page.locator('#partnerPdf')).to_be_visible()
+        with page.expect_download() as download:page.locator('#partnerPdf').click()
+        assert download.value.suggested_filename=='Partner-Fee-Split-Agreement.pdf'
+        assert Path(download.value.path()).read_bytes().startswith(b'%PDF-')
+        # Historic agreement text must never silently be replaced by today's terms.
+        state['agreement']['version']='historic-mock'
+        page.locator('#partnerPdf').click()
+        expect(page.locator('#partnerStatus')).to_contain_text('current terms will not be substituted')
+        state['agreement']['version']=page.evaluate('OR_PARTNER_VERSION')
+        print(f'PASS {width}px partner: mock e-sign -> access -> real PDF, historic-version guard')
+
+        # County Finder to saved case through the real rendered add action.
+        page.evaluate("""() => {countyDiscovery={fetchedAt:new Date().toISOString(),counties:{Polk:{status:'ok',records:[{taxDeedId:'MOCK-CLAIM',parcelId:'12345678',reportedBalance:40000,source:'https://www.polkcountyclerk.net/'}]}},foreclosureSales:{}};go('surplus');const select=document.getElementById('discoveryCounty');if(!Array.from(select.options).some(o=>o.value==='Polk'))select.add(new Option('Polk','Polk'));select.value='Polk';showCountyDiscovery();}""")
+        page.locator('#discoveryResults button').filter(has_text='Add').first.click()
+        assert page.evaluate("surplus.some(r=>r.caseNo==='MOCK-CLAIM')")
+        # Mock verified source/context, without changing the production scoring engine.
+        page.evaluate("""() => {const r=surplus.find(r=>r.caseNo==='MOCK-CLAIM');Object.assign(r,{a:'123 Mock Street',owner:'Mock Claimant',phone:'8635550100',sale:40000,debt:10000,saleType:'mortgage',auction:'2026-10-01',assessed:100000});save();render();}""")
+        card=page.locator('#surplusList .lead').filter(has_text='MOCK-CLAIM').first
+        card.get_by_role('button',name='Open Deal Details & Strategy →',exact=True).click()
+        expect(page.locator('#v7Drawer .v7-approach')).to_contain_text('Recommended Approach')
+        expect(page.locator('#v7Drawer .v7-approach')).to_contain_text('12% under Fla. Stat.')
+        page.get_by_role('button',name='Generate / e-sign',exact=True).click()
+        for name,value in {'saleDate':'2026-10-01','assessed':'100000','feePct':'12'}.items():page.locator(f'#ddDocFields [name={name}]').fill(value)
+        document=page.evaluate('ddBuildDoc().html')
+        assert 'THE OWNER DOES NOT NEED AN ATTORNEY' in document and '12 PERCENT' in document
+        page.evaluate('ddSendForSignature()')
+        expect(page.get_by_role('textbox',name='Signing link',exact=True)).to_be_visible()
+        signer=context.new_page()
+        signer.on('pageerror',lambda e:errors.append(str(e)))
+        signer.goto(page.get_by_role('textbox',name='Signing link',exact=True).input_value())
+        expect(signer.locator('#signing')).to_be_visible()
+        signer.locator('#name').fill('Mock Claimant')
+        signer.locator('#pad').scroll_into_view_if_needed()
+        box=signer.locator('#pad').bounding_box()
+        signer.mouse.move(box['x']+15,box['y']+15);signer.mouse.down()
+        signer.mouse.move(box['x']+100,box['y']+30,steps=10);signer.mouse.up()
+        signer.locator('#consent').check()
+        with signer.expect_download() as signed_download:signer.locator('#sign').click()
+        agreement_path=signed_download.value.path()
+        assert Path(agreement_path).read_bytes().startswith(b'%PDF-')
+        expect(signer.locator('#status')).to_contain_text('Your signed PDF was downloaded')
+        assert signer.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.evaluate('ddLoadSignatures()')
+        page.wait_for_function("surplus.find(r=>r.caseNo==='MOCK-CLAIM').claimStage==='Agreement signed'")
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='MOCK-CLAIM'))")
+        page.get_by_role('button',name='Compile claim packet',exact=True).click()
+        expect(page.locator('#v7Closing input[type=file]')).to_have_count(4)
+        for i in range(4):page.locator('#v7Closing input[type=file]').nth(i).set_input_files(agreement_path if i==0 else '/tmp/claim.pdf')
+        page.locator('#v7Closing input[type=checkbox]').check()
+        with page.expect_download() as packet:page.get_by_role('button',name='Compile and download PDF',exact=True).click()
+        assert packet.value.suggested_filename=='Claim-packet-MOCK-CLAIM.pdf'
+        assert page.evaluate("surplus.find(r=>r.caseNo==='MOCK-CLAIM').claimStage")=='Packet compiled'
+        page.get_by_role('button',name='Close',exact=True).click()
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='MOCK-CLAIM'))")
+        page.once('dialog',lambda d:d.accept())
+        page.get_by_role('button',name='Remove case',exact=True).click()
+        assert page.evaluate("surplus.every(r=>r.caseNo!=='MOCK-CLAIM')")
+        print(f'PASS {width}px surplus: Finder -> saved case -> strategy/disclosures -> claimant e-sign/PDF -> packet -> remove')
+        # Exercise each state-routed template with mock entitlement, including its official rules links.
+        page.evaluate("go('contracts');expansionStateUnlocked=()=>true")
+        for code in ['GA','NC','SC','OH','TN','IN']:
+            page.locator('#ddDocState').select_option(code)
+            page.locator('#ddDocType').select_option('surplusAgreement')
+            page.evaluate('ddDocFields()')
+            for name,value in {'client':'Mock Claimant','caseNo':'MOCK-'+code,'parcelId':'12345678','county':'Mock County','property':'123 Mock Street','saleDate':'2026-10-01','salePrice':'40000','surplus':'30000','assessed':'100000','debt':'10000','feePct':'10'}.items():page.locator(f'#ddDocFields [name={name}]').fill(value)
+            page.locator('#ddDocFields [name=saleType]').select_option('taxdeed')
+            html=page.evaluate('ddBuildDoc().html')
+            assert 'Mock Claimant' in html and 'MOCK-'+code in html
+            links=page.locator('#ddRules a').evaluate_all('(a)=>a.map(e=>e.href)')
+            assert links and all(x.startswith('https://') for x in links)
+        assert not errors,errors
+        print(f'PASS {width}px GA/NC/SC/OH/TN/IN state routing and template generation (mock entitlement)')
+        context.close()
+    browser.close()
+server.shutdown()
