@@ -1,4 +1,5 @@
 """End-to-end mock sequences. All Supabase requests intercepted; no real signatures or payments."""
+import os
 import functools, http.server, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -10,7 +11,7 @@ origin = f'http://127.0.0.1:{server.server_port}'
 uid='00000000-0000-0000-0000-000000000001'
 rid='00000000-0000-0000-0000-000000000002'
 with sync_playwright() as p:
-    browser=p.chromium.launch(args=['--no-sandbox'])
+    browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage'])
     for width in [375,414]:
         context=browser.new_context(viewport={'width':width,'height':820},accept_downloads=True,service_workers='block')
         state={'agreement':None,'requests':[],'calls':[]}
@@ -53,7 +54,7 @@ with sync_playwright() as p:
         page.wait_for_function('typeof v7OpenDeal === "function" && typeof orPartnerModal === "function"')
         tour=page.get_by_role('link',name='Skip the tour')
         if tour.is_visible():tour.click()
-        page.evaluate("go('settings');document.getElementById('cloudSignup').classList.remove('hidden');document.getElementById('cloudSignup').closest('details').open=true")
+        page.evaluate("go('settings');document.getElementById('cloudSignup').classList.remove('hidden');document.getElementById('cloudSignup').closest('details')?.setAttribute('open','')")
         page.locator('#signupEmail').fill('mock@example.invalid')
         page.locator('#signupPassword').fill('MockPassword-123!')
         page.locator('#signupAgain').fill('MockPassword-123!')
