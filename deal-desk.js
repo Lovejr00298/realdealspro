@@ -426,6 +426,7 @@ function ddBuildDoc() {
 }
 
 async function ddSendForSignature() {
+  if(!requireWorkspace())return;
   const status = document.getElementById('ddDocStatus');
   const out = document.getElementById('ddSignLink');
   try {
@@ -506,6 +507,7 @@ async function ddLoadSignatures() {
 }
 
 async function ddOpenSigned(id) {
+  if(!requireWorkspace())return;
   await cloudRefresh();
   const [row] = await cloudRequest('/rest/v1/signature_requests?select=document_html,signature,signed_name,signed_at,signer_user_agent&id=eq.' + encodeURIComponent(id));
   if (!row || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(row.signature || '')) return;
@@ -516,6 +518,7 @@ async function ddOpenSigned(id) {
 }
 
 async function ddDownloadSignedPdf(id, button) {
+  if(!requireWorkspace())return;
   const label = button.textContent;
   button.disabled = true;
   button.textContent = 'Creating PDF…';
@@ -539,6 +542,7 @@ async function ddDownloadSignedPdf(id, button) {
 
 function ddGenerateDoc(event) {
   event.preventDefault();
+  if(!requireWorkspace())return;
   const status = document.getElementById('ddDocStatus');
   try {
     const {title, html} = ddBuildDoc();

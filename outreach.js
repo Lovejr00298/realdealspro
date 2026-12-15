@@ -455,6 +455,7 @@ async function orPartnerShown() {
 }
 
 function orPartnerModal() {
+  if (!requireWorkspace()) return;
   const modal = document.getElementById('partnerModal');
   document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', '20');
   document.getElementById('partnerModalStatus').textContent = cloudSession ? '' : 'Create an account or sign in under Settings → Storage & Connections first.';
@@ -636,25 +637,26 @@ function expansionStateUnlocked(state) {
 }
 const EXPANSION_LOCK = 'needs the $39/mo Extra Active State Pack for this state or the $97/mo All Active Expansion States Pass (Settings → Subscription & billing).';
 
-if (typeof window !== 'undefined') {
-  const q = new URLSearchParams(location.search);
+function orOpenBillingLink(q) {
+  if (!requireWorkspace()) return;
   if (q.has('partner')) {
-    setTimeout(() => { go('settings'); const box = document.getElementById('partnerBox'); box.open = true; box.scrollIntoView(); orPartnerModal(); history.replaceState(null, '', location.pathname); }, 800);
+    go('settings'); const box = document.getElementById('partnerBox'); box.open = true;
+    box.scrollIntoView(); orPartnerModal();
+  } else if (q.has('billing') || q.has('subscribe')) {
+    go('settings');
+    const box = document.getElementById('billingBox');
+    box.open = true;
+    orBillingShown(q.get('billing') === 'success' ? 'Thanks! Your subscription is being set up, which can take a minute.' : '');
+    const chosen = /^[a-z_]+$/.test(q.get('subscribe') || '') && document.querySelector(`#tierGrid button[onclick*="'${q.get('subscribe')}'"]`);
+    if (chosen) {
+      chosen.closest('.tier').scrollIntoView({block: 'center'});
+      orBillingNote(chosen, 'Check the agreement box above the plans, then tap ' + chosen.textContent + ' to open secure Stripe checkout.');
+    }
   }
-  if (q.has('billing') || q.has('subscribe')) {
-    setTimeout(() => {
-      go('settings');
-      const box = document.getElementById('billingBox');
-      box.open = true;
-      orBillingShown(q.get('billing') === 'success' ? 'Thanks! Your subscription is being set up, which can take a minute.' : '');
-      const chosen = /^[a-z_]+$/.test(q.get('subscribe') || '') && document.querySelector(`#tierGrid button[onclick*="'${q.get('subscribe')}'"]`);
-      if (chosen) {
-        chosen.closest('.tier').scrollIntoView({block: 'center'});
-        orBillingNote(chosen, cloudSession ? 'Check the agreement box above the plans, then tap ' + chosen.textContent + ' to open secure Stripe checkout.' : 'Sign in under Storage & Connections, then check the agreement box above the plans and tap ' + chosen.textContent + '.');
-      }
-      history.replaceState(null, '', location.pathname);
-    }, 800);
-  }
+  // Keep the URL intent until authentication. Only consume billing parameters.
+  const url=new URL(location.href);
+  for(const key of ['partner','billing','subscribe'])url.searchParams.delete(key);
+  history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
 
 // ---- Agency team seats ----

@@ -19,12 +19,17 @@ jobs:
           python -m http.server 8752 &
           python - <<'PY'
           from playwright.sync_api import sync_playwright, expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           with sync_playwright() as p:
               page = p.chromium.launch().new_page(viewport={'width':390,'height':800})
+              mock_auth(page)
               errors = []
               page.on('pageerror', lambda error: errors.append(str(error)))
               page.on('dialog', lambda dialog: dialog.accept())
               page.goto('http://localhost:8752')
+              wait_workspace(page)
               page.get_by_role('button', name='Find deals', exact=True).click()
               page.get_by_role('button', name='Saved leads', exact=True).click()
               page.fill('#nAddr', 'Synthetic land test')
@@ -52,7 +57,7 @@ jobs:
               expect(card).to_contain_text('60.0%')
               expect(card).to_contain_text('TEST-CASE')
               expect(card).to_contain_text('Acceptance 0/100')
-              page.reload()
+              page.reload(); wait_workspace(page)
               page.get_by_role('button', name='Find deals', exact=True).click()
               page.get_by_role('button', name='Saved leads', exact=True).click()
               card.get_by_role('button', name='Research', exact=True).click()
@@ -66,7 +71,7 @@ jobs:
               expect(card).to_contain_text('Maximum offer $40,000')
               expect(card).to_contain_text('Maximum bid $35,000')
               expect(card).to_contain_text('Bankruptcy review needed')
-              page.reload()
+              page.reload(); wait_workspace(page)
               page.get_by_role('button', name='Find deals', exact=True).click()
               page.get_by_role('button', name='Daily review', exact=True).click()
               queue = page.locator('#dailyReview')

@@ -48,13 +48,40 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 #tour{position:fixed;right:12px;bottom:84px;max-width:360px;width:calc(100% - 24px);background:#fff;border:2px solid #2563eb;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:50}
 #tour h3{margin:0 0 6px}#tour .flex{margin-top:10px}#tour .tourBar{font-size:12px;color:#64748b}
 .billing-note{margin:6px 0 0;font-weight:600;color:#b45309}.checkout-agree.need{outline:2px solid #f97316;outline-offset:4px;border-radius:6px}.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:10px 0}.tier{border:1px solid #dde3ee;border-radius:12px;padding:12px;background:#fff}.tier.best{border:2px solid #f97316}.tier h3{margin:4px 0}.tprice{font-size:26px;font-weight:700}.tprice small{font-size:13px;font-weight:400}.founder{display:inline-block;background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700}
-</style><link rel="stylesheet" href="sprint2.css?v=56"></head><body>
+/* The public shell is locked before JavaScript or session restoration runs. */
+ body.auth-locked #workspace,body.auth-locked #workspaceFooter,body.auth-locked #modeBadge,body.auth-locked dialog:not([data-public-dialog]){display:none!important}
+ #entryShell{max-width:540px;margin:0 auto;padding:24px 16px 40px}
+ #entryShell .panel{padding:22px;margin:0}
+ #entryShell h2{font-size:23px;line-height:1.25}
+ #entryShell label{display:block;font-weight:600;margin-top:12px}
+ #entryShell input,#entryShell select{font-size:16px;min-height:44px}
+ #entryShell .small{line-height:1.5}
+ #entryShell .flex button{min-height:44px}
+ #entryShell .entry-links{margin-top:14px;text-align:center}
+ #entryShell .tourBar{font-weight:700;color:#64748b;font-size:13px;margin-bottom:16px}
+ #entryShell #tour{position:static;max-width:none;width:auto;padding:0;border:0;box-shadow:none}
+ #entryShell #tour h3{font-size:24px;line-height:1.25}
+ #entryShell #tourText{font-size:16px;line-height:1.65;min-height:120px}
+ #entryShell #cloudMsg{overflow-wrap:anywhere}
+ #signupPlanFields select{width:100%}
+ @media(max-width:360px){#entryShell{padding:14px 10px}#entryShell .panel{padding:16px}}
+ </style><link rel="stylesheet" href="sprint2.css?v=56"></head><body class="auth-locked">
 <header><h1>SQPR EquitySurplusPro™</h1><p>Surplus funds recovery and real estate deals • FL, GA, NC, SC</p><span id="modeBadge" class="badge">DEVICE WORKSPACE — LIVE SERVICES NOT CONNECTED</span></header>
-<div class="wrap">
+<main id="entryShell" aria-label="Welcome and account access">
+ <section id="entryTour" class="panel hidden"></section>
+ <section id="entryAuth" class="panel hidden" aria-labelledby="entryTitle">
+ <h2 id="entryTitle" tabindex="-1">Create Your Account or Sign In</h2>
+ <p>Sign in to access your private workspace, or create an account and choose a plan.</p>
+ <div id="entryAccountMount"></div>
+ <p class="small entry-links"><a href="pricing.html" target="_blank" rel="noopener">Compare plans and pricing</a> · <a href="#" onclick="tourStart();return false">View welcome tour</a></p>
+ </section>
+ <section id="entryLoading" class="panel" role="status">Checking account access…</section>
+ </main>
+ <div class="wrap" id="workspace" inert aria-hidden="true">
 <div class="tabs" id="tabs"></div>
 <div class="subtabs tabs" id="subtabs"></div>
 <p class="small hidden" id="viewHelp"></p>
-<div id="tour" class="hidden" role="dialog" aria-live="polite" aria-labelledby="tourTitle"><div class="tourBar" id="tourBar"></div><h3 id="tourTitle"></h3><p id="tourText"></p><div class="flex"><button type="button" id="tourBack" onclick="tourStep(tourAt-1)">Back</button><button type="button" id="tourNext" onclick="tourStep(tourAt+1)">Next</button></div><p class="small"><a href="#" onclick="tourEnd();return false">Skip the tour</a> · restart any time from Start here</p></div>
+<div id="tour" class="hidden" role="dialog" aria-live="polite" aria-labelledby="tourTitle"><div class="tourBar" id="tourBar"></div><h3 id="tourTitle"></h3><p id="tourText"></p><div class="flex"><button type="button" id="tourBack" onclick="tourStep(tourAt-1)">Back</button><button type="button" id="tourNext" onclick="tourStep(tourAt+1)">Next</button></div><p class="small"><a href="#" onclick="tourEnd();return false">Skip the tour</a></p></div>
 <section id="view-start" class="panel"><h2>Start here</h2><p class="small">SQPR EquitySurplusPro™, operated by SQPR FIELD SOLUTIONS LLC, finds money owed to former property owners and off-market deals, then helps you sign owners, file claims and sell deals to buyers. Work through these steps:</p><ol id="startSteps"></ol><h3>Today's top 10</h3><p class="small">Your biggest surplus cases and best-scored deals, with the next step for each. It updates as you work.</p><ol id="startTop"></ol><p><button type="button" onclick="tourStart()">Take the 1-minute tour</button> <a href="guide.html" target="_blank" rel="noopener">Open the one-page quick guide</a> (printable)</p><h3>Your numbers</h3>
 <div class="cards"><div class="card"><b id="cTotal">0</b><span>Total Leads</span></div><div class="card"><b id="cHot">0</b><span>Hot Leads</span></div><div class="card"><b id="cVault">0</b><span>In Vault</span></div><div class="card"><b id="cInv">0</b><span>Buyers / Investors</span></div></div>
 <div><h2>💰 Surplus Funds Summary</h2><div class="row"><div><b id="sTotal" style="font-size:22px">$0</b><div class="small">Estimated balance in saved cases</div></div><div><b id="sOpen" style="font-size:22px">0</b><div class="small">Open Surplus Cases</div></div></div><p class="small">Sale less debt is an estimate, not a verified distributable balance. Confirm fees, lien priority, claimant eligibility and deadlines with the Clerk or your attorney.</p></div>
@@ -323,9 +350,15 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <li><strong>Full recovery.</strong> Separate written total. Where permitted, credit the packet fee already paid against that total. Collect the remaining recovery fee only after the client receives funds.</li>
 </ul>
 <p class="small">When a client chooses to file independently, the completed research packet is a standalone paid service where permitted.</p>
-</details><p>Records save on this device. Sign in to sync across devices. If this browser’s records differ from the cloud, choose which workspace to use before syncing. Do not enter sensitive claimant documents here.</p><p>Previously entered connection values are retained locally for migration, but are not used to connect or prove service availability. Never put secret provider keys in a public webpage.</p><button class="btn" onclick="exportBackup()">Download data backup</button><label>Restore / merge backup (existing records retained)</label><input id="backupFile" type="file" accept="application/json,.json" onchange="importBackup(this.files[0])"><p id="backupMsg" role="status"></p><p>Backups contain your contact records. Store them privately. Secret connection settings are excluded.</p><h3>Private cloud workspace</h3><p>Use your dedicated SQPR EquitySurplusPro™ account. This is separate from SQPR and ChatGPT sign-in. Tokens are kept only until this page closes or reloads. Shared-device local records remain after sign-out; use your own device.</p><label for="cloudEmail">SQPR EquitySurplusPro™ email</label><input id="cloudEmail" type="email" autocomplete="username"><label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password"><button class="btn" data-cloud-action onclick="cloudLogin()">Sign in to private cloud</button><button class="btn ghost" data-cloud-action onclick="showCloudSignup()">Create SQPR EquitySurplusPro™ account</button><div id="cloudSignup" class="hidden"><h3>Create your app account</h3><p>This account stores only your private SQPR EquitySurplusPro™ workspace. It does not grant Supabase dashboard, GitHub or SQPR access. Choose a new app password; no payment is required.</p><label for="signupEmail">Account email</label><input id="signupEmail" type="email" autocomplete="email"><label for="signupPassword">New SQPR EquitySurplusPro™ password (12 characters minimum)</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="12"><label for="signupAgain">Confirm new password</label><input id="signupAgain" type="password" autocomplete="new-password" minlength="12"><button class="btn" data-cloud-action onclick="cloudSignup()">Create my app account</button><p>Open the confirmation email if one is sent. After confirming, return to this page and sign in above. If the email includes a numeric confirmation code instead of a link, enter it below. Email delivery and redirect settings may require owner configuration; an account request is not proof that email arrived.</p><label for="signupCode">Email confirmation code (if provided)</label><input id="signupCode" type="text" inputmode="numeric" autocomplete="one-time-code"><button class="btn ghost" data-cloud-action onclick="cloudConfirmEmail()">Confirm email code</button></div><p id="cloudMsg" role="status">Cloud not signed in. Device records remain available.</p><div id="cloudActions" class="hidden"><button class="btn" data-cloud-action onclick="cloudLoad()">Load cloud copy</button><button class="btn" data-cloud-action onclick="cloudUpload()">Save device to cloud</button><button class="btn ghost" data-cloud-action onclick="cloudLogout()">Sign out</button></div></div>
+</details><p>Records save on this device. Sign in to sync across devices. If this browser’s records differ from the cloud, choose which workspace to use before syncing. Do not enter sensitive claimant documents here.</p><p>Previously entered connection values are retained locally for migration, but are not used to connect or prove service availability. Never put secret provider keys in a public webpage.</p><button class="btn" onclick="exportBackup()">Download data backup</button><label>Restore / merge backup (existing records retained)</label><input id="backupFile" type="file" accept="application/json,.json" onchange="importBackup(this.files[0])"><p id="backupMsg" role="status"></p><p>Backups contain your contact records. Store them privately. Secret connection settings are excluded.</p><h3>Private cloud workspace</h3><p>Use your dedicated SQPR EquitySurplusPro™ account. Shared-device local records remain after sign-out; use your own device.</p><div id="settingsAccountMount"><div id="accountFields"><label for="cloudEmail">SQPR EquitySurplusPro™ email</label><input id="cloudEmail" type="email" autocomplete="username"><label for="cloudPassword">Password</label><input id="cloudPassword" type="password" autocomplete="current-password"><button class="btn" data-cloud-action onclick="cloudLogin()">Sign in to private cloud</button><button class="btn ghost" data-cloud-action onclick="showCloudSignup()">Create an account</button><div id="cloudSignup" class="hidden"><h3>Create your app account</h3><p>Choose your plan and account password. Payment and agreements are completed only after sign-in.</p>
+ <div id="signupPlanFields"><label for="signupPlan">Choose your plan</label><select id="signupPlan" required>
+ <option value="">Select a plan</option><option value="partner">Partner — $0/mo (fee-split agreement required)</option>
+ <option value="starter_monthly">Starter Pro — $127/mo + setup</option><option value="starter_yearly">Starter Pro — $1,270/year</option>
+ <option value="growth_monthly">Growth / Dialer Pro — $247/mo + setup</option><option value="growth_yearly">Growth / Dialer Pro — $2,470/year</option>
+ <option value="agency_monthly">Agency White-Label — $697/mo + setup</option><option value="agency_yearly">Agency White-Label — $6,970/year</option></select>
+ <p class="small">Partner requires an e-signed Partner Fee-Split Agreement. Paid plans use secure Stripe checkout with existing terms and setup fees.</p></div><label for="signupEmail">Account email</label><input id="signupEmail" type="email" autocomplete="email"><label for="signupPassword">New SQPR EquitySurplusPro™ password (12 characters minimum)</label><input id="signupPassword" type="password" autocomplete="new-password" minlength="12"><label for="signupAgain">Confirm new password</label><input id="signupAgain" type="password" autocomplete="new-password" minlength="12"><button class="btn" data-cloud-action onclick="cloudSignup()">Create my app account</button><p>Open the confirmation email if one is sent. After confirming, return to this page and sign in above. If the email includes a numeric confirmation code instead of a link, enter it below. Email delivery and redirect settings may require owner configuration; an account request is not proof that email arrived.</p><label for="signupCode">Email confirmation code (if provided)</label><input id="signupCode" type="text" inputmode="numeric" autocomplete="one-time-code"><button class="btn ghost" data-cloud-action onclick="cloudConfirmEmail()">Confirm email code</button></div><p id="cloudMsg" role="status">Sign in to unlock your workspace.</p></div></div><div id="cloudActions" class="hidden"><button class="btn" data-cloud-action onclick="cloudLoad()">Load cloud copy</button><button class="btn" data-cloud-action onclick="cloudUpload()">Save device to cloud</button><button class="btn ghost" data-cloud-action onclick="cloudLogout()">Sign out</button></div></div>
 </div>
-<footer><a class="call" href="tel:8634308183">📞 CALL NOW</a><a class="text" href="sms:8634308183">💬 TEXT</a></footer>
+<footer id="workspaceFooter" inert><a class="call" href="tel:8634308183">📞 CALL NOW</a><a class="text" href="sms:8634308183">💬 TEXT</a></footer>
 <script>
 function readStored(key,fallback){try{return JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback))}catch{document.getElementById('modeBadge').textContent='Saved data needs recovery — no records overwritten';throw Error('Saved records could not be read. Preserve browser storage before recovery.')}}
 let leads=readStored('rdp_leads_v3',null);
@@ -472,20 +505,128 @@ const TOUR=[
  ['investors','5. Sell to buyers','Add buyers and their buy box. Approve your best deals and send them out.'],
  ['settings','6. Sign in, alerts and billing','Sign in to sync across devices, turn on email alerts for new cases in your counties, and manage your subscription.']];
 let tourAt=0;
+let entryReady=false,entryRestoring=true,entryIntentHandled=false,entryRefreshTimer=null;
+const PLAN_INTENT_KEY='rdp_entry_plan';
+function workspaceAuthorized(){
+ return !!(cloudSession?.access_token&&cloudSession?.user?.id&&Number(cloudSession.expires_at)>Date.now()/1000);
+}
+function lockWorkspace(message){
+ document.body.classList.add('auth-locked');
+ const workspace=document.getElementById('workspace');
+ workspace.inert=true;workspace.setAttribute('aria-hidden','true');
+ document.getElementById('workspaceFooter').inert=true;
+ for(const dlg of document.querySelectorAll('dialog[open]:not([data-public-dialog])'))dlg.close();
+ document.getElementById('entryShell').classList.remove('hidden');
+ document.getElementById('entryAccountMount').append(document.getElementById('accountFields'));
+ if(message)cloudMsg(message);
+}
+function showEntryAuth(message){
+ lockWorkspace(message);
+ document.getElementById('entryLoading').classList.add('hidden');
+ document.getElementById('entryTour').classList.add('hidden');
+ document.getElementById('tour').classList.add('hidden');
+ document.getElementById('entryAuth').classList.remove('hidden');
+ document.getElementById('entryTitle').focus({preventScroll:true});
+}
+function requireWorkspace(){
+ if(workspaceAuthorized()&&!document.body.classList.contains('auth-locked'))return true;
+ if(entryReady&&!entryRestoring&&!document.body.classList.contains('auth-locked')){showEntryAuth('Your session expired. Sign in again to continue.');return false;}
+ if(entryReady&&!entryRestoring&&!document.getElementById('entryAuth').classList.contains('hidden'))return false;
+ if(entryReady&&!entryRestoring&&document.getElementById('entryTour').classList.contains('hidden'))showEntryAuth();
+ return false;
+}
+function readEntryPlan(){
+ const q=new URLSearchParams(location.search);
+ const fromUrl=q.has('partner')?'partner':q.get('subscribe');
+ const plans=[...document.getElementById('signupPlan').options].map(o=>o.value);
+ return plans.includes(fromUrl)?fromUrl:null;
+}
+function openEntryForVisitor(){
+ if(workspaceAuthorized())return unlockWorkspace();
+ const plan=readEntryPlan();
+ if(plan){showEntryAuth();document.getElementById('signupPlan').value=plan;document.getElementById('cloudSignup').classList.remove('hidden');}
+ else if(localStorage.getItem('rdpTourDone')||new URLSearchParams(location.search).has('billing'))showEntryAuth();
+ else tourStart();
+}
+function unlockWorkspace(){
+ if(!workspaceAuthorized()||!entryReady)return;
+ clearTimeout(entryRefreshTimer);
+ document.getElementById('entryShell').classList.add('hidden');
+ document.getElementById('entryTour').classList.add('hidden');
+ document.getElementById('tour').classList.add('hidden');
+ document.getElementById('settingsAccountMount').append(document.getElementById('accountFields'));
+ document.getElementById('cloudSignup').classList.add('hidden');
+ document.getElementById('workspace').inert=false;
+ document.getElementById('workspace').removeAttribute('aria-hidden');
+ document.getElementById('workspaceFooter').inert=false;
+ document.body.classList.remove('auth-locked');
+ localStorage.setItem('rdpTourDone','1');
+ go('start');
+ if(!entryIntentHandled){
+  entryIntentHandled=true;
+  const q=new URLSearchParams(location.search);
+  let pending=null;try{pending=JSON.parse(localStorage.getItem(PLAN_INTENT_KEY)||'null')}catch{}
+  if(pending&&pending.email===cloudSession.user.email?.toLowerCase()){
+   const plan=pending.plan;
+   if(!q.has('billing')&&!q.has('partner')&&!q.has('subscribe')){
+    if(plan==='partner')q.set('partner','1');else q.set('subscribe',plan);
+   }
+   localStorage.removeItem(PLAN_INTENT_KEY);
+  }
+  if(typeof orOpenBillingLink==='function')orOpenBillingLink(q);
+  if(q.has('deal'))v7OpenDigestLink();
+ }
+ scheduleEntryRefresh();
+}
+function scheduleEntryRefresh(){
+ clearTimeout(entryRefreshTimer);
+ if(!cloudSession)return;
+ const remaining=Number(cloudSession.expires_at)*1000-Date.now();
+ const delay=remaining>30000?Math.min(30000,remaining-30000):remaining>0?Math.min(5000,remaining):30000;
+ entryRefreshTimer=setTimeout(async()=>{
+  if(!cloudSession)return;
+  if(!workspaceAuthorized()){showEntryAuth('Your session expired. Sign in again to continue.');}
+  try{if(navigator.onLine!==false&&!cloudBusy){await cloudRefresh();if(workspaceAuthorized()&&document.body.classList.contains('auth-locked'))unlockWorkspace();}}
+  catch(e){if(!workspaceAuthorized())showEntryAuth('Your session expired. Sign in again to continue.');}
+  scheduleEntryRefresh();
+ },delay);
+}
+async function startEntry(){
+ entryReady=true;lockWorkspace();
+ for(const type of ['click','submit','change'])document.addEventListener(type,event=>{
+  const target=event.target;
+  if(target instanceof Element&&target.closest('#workspace,#workspaceFooter,dialog:not([data-public-dialog])')&&!requireWorkspace()){
+   event.preventDefault();event.stopImmediatePropagation();
+  }
+ },true);
+ await cloudRestore();
+ entryRestoring=false;
+ if(workspaceAuthorized())unlockWorkspace();else openEntryForVisitor();
+}
+
 function tourStep(n){
  if(n>=TOUR.length)return tourEnd();
  tourAt=Math.max(0,n);
  const [view,title,text]=TOUR[tourAt];
- go(view);
+ if(workspaceAuthorized()){
+  document.getElementById('workspace').prepend(document.getElementById('tour'));
+  go(view);
+ }else{
+  lockWorkspace();
+  document.getElementById('entryLoading').classList.add('hidden');
+  document.getElementById('entryAuth').classList.add('hidden');
+  document.getElementById('entryTour').classList.remove('hidden');
+  document.getElementById('entryTour').append(document.getElementById('tour'));
+ }
  document.getElementById('tour').classList.remove('hidden');
  document.getElementById('tourBar').textContent='Step '+(tourAt+1)+' of '+TOUR.length;
  document.getElementById('tourTitle').textContent=title;
  document.getElementById('tourText').textContent=text;
  document.getElementById('tourBack').disabled=tourAt===0;
- document.getElementById('tourNext').textContent=tourAt===TOUR.length-1?'Finish':'Next';
+ document.getElementById('tourNext').textContent=tourAt===TOUR.length-1?'Get Started':'Next';
 }
 function tourStart(){tourStep(0)}
-function tourEnd(){document.getElementById('tour').classList.add('hidden');localStorage.setItem('rdpTourDone','1');go('start')}
+function tourEnd(){document.getElementById('tour').classList.add('hidden');localStorage.setItem('rdpTourDone','1');if(workspaceAuthorized())go('start');else showEntryAuth()}
 const TIPS={
  'Saved searches':'Save a search, then re-run it later. Properties you haven\'t seen before are marked New.',
  'Property Leads':'Leads you saved from searches, driving for dollars or by hand. Open one to research it; its score updates as you add details.',
@@ -572,7 +713,7 @@ function renderStartTop(){
   :`<button type="button" class="btn ghost" onclick="go('${item.view}')">${item.label}</button>`}</li>`).join('')
   :'<li>Nothing yet. Open Surplus cases and pick a county to load cases.</li>';
 }
-function go(t){tab=t;if((t==='contracts'||t==='surplus')&&typeof ddLoadSignatures==='function')ddLoadSignatures();showTabs();document.querySelectorAll('[id^="view-"]').forEach(e=>e.classList.add('hidden'));document.getElementById('view-'+t).classList.remove('hidden');render();if(t==='foreclosure')loadForeclosureSales();if(t==='surplus'){if(!countyDiscovery)loadCountyDiscovery();loadNamedReport('surplus')}if(t==='county-funds')loadUnclaimedList();if(t==='prop-search')propSearchShown();if(t==='review')ddRenderReview();if(t==='outreach')outreachShown();if(t==='preforeclosure'||t==='probate')loadFilings(t);if(t==='settings'&&typeof orAdminProbe==='function')orAdminProbe();if(t==='states')statesShown();if(t==='partners')partnersShown();if(t==='contracts')ddFillCasePicker()}
+function go(t){if(!requireWorkspace()||!navGroup(t))return false;tab=t;if((t==='contracts'||t==='surplus')&&typeof ddLoadSignatures==='function')ddLoadSignatures();showTabs();document.querySelectorAll('[id^="view-"]').forEach(e=>e.classList.add('hidden'));document.getElementById('view-'+t).classList.remove('hidden');render();if(t==='foreclosure')loadForeclosureSales();if(t==='surplus'){if(!countyDiscovery)loadCountyDiscovery();loadNamedReport('surplus')}if(t==='county-funds')loadUnclaimedList();if(t==='prop-search')propSearchShown();if(t==='review')ddRenderReview();if(t==='outreach')outreachShown();if(t==='preforeclosure'||t==='probate')loadFilings(t);if(t==='settings'&&typeof orAdminProbe==='function')orAdminProbe();if(t==='states')statesShown();if(t==='partners')partnersShown();if(t==='contracts')ddFillCasePicker()}
 function runAutomation(){
  const county=document.getElementById('county').value;let found=0,hot=0,vaulted=0;
  leads.forEach(l=>{if(l.c!==county)return;found++;if(document.getElementById('autoScore').checked){l.score=scoreOf(l);l.status=labelOf(l.score)}if(scoreOf(l)>=80){hot++;if(document.getElementById('autoVault').checked&&!l.vault){l.vault=1;vaulted++}}});
@@ -583,7 +724,7 @@ function resetStarter(){if(confirm('Reset to starter data?')){leads=null;surplus
 function addLead(){try{const v=id=>document.getElementById(id).value.trim(),a=v('nAddr');if(!a)throw Error('Add a property address.');if(leads.some(l=>l.a.trim().toLowerCase()===a.toLowerCase()))throw Error('This address is already saved.');const equity=v('nEquity')===''?null:nonnegative(v('nEquity'),'Equity');if(equity>100)throw Error('Equity cannot exceed 100%.');const l={a,c:v('nCounty'),city:v('nCity'),askingPrice:v('nAsking')===''?null:nonnegative(v('nAsking'),'Asking price'),propertyType:v('nType'),source:v('nSource'),owner:v('nOwner')||'Unknown',phone:v('nPhone'),email:v('nEmail'),mail:v('nMail'),notes:v('nNotes'),equity,vacant:+document.getElementById('nVacant').checked,tax:+document.getElementById('nTax').checked,fore:+document.getElementById('nFore').checked,absentee:+document.getElementById('nAbsentee').checked,vault:0};l.score=scoreOf(l);l.status=labelOf(l.score);leads.unshift(l);save();render();['nAddr','nCity','nAsking','nEquity','nSource','nOwner','nPhone','nEmail','nMail','nNotes'].forEach(id=>document.getElementById(id).value='');['nVacant','nTax','nFore','nAbsentee'].forEach(id=>document.getElementById(id).checked=false);alert('Lead saved on this device.');}catch(e){alert(e.message)}}
 function addInvestor(){try{if(document.getElementById('iMax').value.trim())nonnegative(document.getElementById('iMax').value,'Buyer budget');let n=document.getElementById('iName').value.trim(); if(!n) return alert('Add name'); investors.push({n,p:document.getElementById('iPhone').value,e:document.getElementById('iEmail').value,city:document.getElementById('iCity').value,max:document.getElementById('iMax').value,type:document.getElementById('iType').value,box:document.getElementById('iBox').value,notes:document.getElementById('iNotes').value}); save(); render(); alert('Buyer added');}catch(e){alert(e.message)}}
 function addSurplus(){const status=document.getElementById('surplusMsg');status.textContent='';try{const v=id=>document.getElementById(id).value.trim();if(!v('sAddr')||!v('sCase'))throw Error('Complete property address and case number.');if(!v('sSale')||!v('sDebt'))throw Error('Enter sale and debt amounts (zero if applicable).');const record={claimStage:'Researching',a:v('sAddr'),c:v('sCounty'),caseNo:v('sCase'),owner:v('sOwner2')||'Unknown',sale:nonnegative(v('sSale'),'Sale'),debt:nonnegative(v('sDebt'),'Debt'),auction:v('sAuction'),rule:v('sRule'),trigger:v('sTrigger'),manual:v('sManual'),source:v('sSource'),confirmed:document.getElementById('sConfirmed').checked};if(record.confirmed&&!deadlineOf(record))throw Error('Provide a source and valid trigger or manual date, or leave the case unverified.');if(surplus.some(x=>x.c===record.c&&x.caseNo.toLowerCase()===record.caseNo.toLowerCase()))throw Error('This case is already saved.');surplus.unshift(record);save();render();status.textContent='Case '+record.caseNo+' saved on this device. Check Settings for cloud sync status.';}catch(e){status.textContent=e.message;}}
-function exportBackup(){const data={schema:'realdeals-backup-v1',createdAt:new Date().toISOString(),leads,investors,surplus,logs};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='realdeals-backup-'+todayEastern()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function exportBackup(){if(!requireWorkspace())return;const data={schema:'realdeals-backup-v1',createdAt:new Date().toISOString(),leads,investors,surplus,logs};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='realdeals-backup-'+todayEastern()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function importBackup(file){if(!file)return;try{if(file.size>5*1024*1024)throw Error('Backup exceeds 5 MB.');const data=JSON.parse(await file.text());if(data.schema!=='realdeals-backup-v1'||!['leads','investors','surplus'].every(k=>Array.isArray(data[k])&&data[k].length<=10000))throw Error('Invalid RealDeals backup.');for(const k of ['leads','investors','surplus'])for(const x of data[k]){if(!x||typeof x!=='object'||Array.isArray(x)||Object.values(x).some(v=>v!==null&&!['string','number','boolean'].includes(typeof v)))throw Error('Invalid record values.');for(const field of ['a','c','owner','phone','email','mail','notes','status','city','propertyType','source','n','p','e','type','box','caseNo','auction','rule','trigger','manual'])if(x[field]!=null&&typeof x[field]!=='string')throw Error('Invalid text field.');}for(const x of data.leads)if(!x||typeof x.a!=='string'||typeof x.owner!=='string'||typeof x.c!=='string')throw Error('Invalid lead record.');for(const x of data.investors)if(!x||typeof x.n!=='string')throw Error('Invalid buyer record.');for(const x of data.surplus)if(!x||typeof x.a!=='string'||typeof x.caseNo!=='string'||typeof x.c!=='string'||!Number.isFinite(x.sale)||!Number.isFinite(x.debt)||x.sale<0||x.debt<0)throw Error('Invalid case record.');if(!confirm('Merge this backup? Existing records will be retained.'))return;const merge=(target,rows,key)=>rows.forEach(x=>{if(!target.some(y=>key(y)===key(x)))target.push(x)});merge(leads,data.leads,x=>x.a.trim().toLowerCase());merge(investors,data.investors,x=>[x.n,x.e||'',x.p||''].join('|').toLowerCase());merge(surplus,data.surplus,x=>[x.c,x.caseNo].join('|').toLowerCase());save();render();document.getElementById('backupMsg').textContent='Backup merged. Existing records retained.';}catch(e){document.getElementById('backupMsg').textContent='Import failed: '+e.message}}
 function calcOffer(){try{const arv=nonnegative(document.getElementById('arv').value,'ARV'),rep=nonnegative(document.getElementById('rep').value,'Repairs'),fee=nonnegative(document.getElementById('fee').value,'Fee');if(!arv)throw Error('ARV must be greater than zero.');const offer=Math.round(arv*.7-rep-fee);document.getElementById('offerOut').textContent=offer>0?'Max Offer: '+fmt(offer)+' • Estimate only.':'No positive offer under these assumptions.';}catch(e){document.getElementById('offerOut').textContent=e.message}}
 function genContract(kind){
@@ -616,7 +757,7 @@ function renderClaimPipeline(){
  document.getElementById('claimFeePct').value=pct;
  box.innerHTML=CLAIM_STAGES.map(stage=>`<span class="pill surplus">${stage}: ${counts[stage]}</span>`).join(' ')+`<p>Estimated fees in progress: <b>${fmt(Math.round(pending*pct/100))}</b> · Estimated fees from paid claims: <b>${fmt(Math.round(paid*pct/100))}</b> (at ${pct}%, before costs)</p>`;
 }
-function addDiscoveryCase(button){
+function addDiscoveryCase(button){if(!requireWorkspace())return;
  const {county,deed,parcel,owner,balance,source}=button.dataset;
  const sourceRecord=countyDiscovery?.counties?.[county]?.records?.find(r=>String(r.taxDeedId)===deed)||{};
  const key=county+'|'+deed.trim().toUpperCase();
@@ -1179,6 +1320,7 @@ function revealButton(kind,index){
  return `<button type="button" class="btn orange" onclick="revealOwner('${kind}',${index},this)">Reveal Owner &amp; Phone (1 Credit)</button>`;
 }
 async function revealOwner(kind,index,button){
+ if(!requireWorkspace())return;
  const rec=kind==='lead'?leads[index]:surplus[index];
  if(!rec)return;
  if(rec.claim_status==='already_claimed_or_active'){alert('Review the clerk docket and remaining funds before spending a lookup credit.');return;}
@@ -1274,6 +1416,7 @@ function rolloverSoldForeclosures(){
 }
 
 function render(){
+ if(!workspaceAuthorized())return;
  renderStart();
  renderStartTop();
  rolloverSoldForeclosures();
@@ -1628,7 +1771,7 @@ opportunityCaseForm.addEventListener('submit', event => {
  }
 });
 addTips(); showTabs(); render();
-if(!localStorage.getItem('rdpTourDone')&&!navigator.webdriver&&!/billing=/.test(location.search))setTimeout(tourStart,600);
+
 // Publishable project key only. Authentication tokens stay in memory.
 const CLOUD_URL='https://jfmedjpcvbwmkytdjbmm.supabase.co';
 const CLOUD_KEY='sb_publishable_2wx2AEIzFiUwFvPkwV9x8A_rtbUxftX';
@@ -1815,7 +1958,7 @@ function splitMailing(text){
  if(last)parts.splice(-1,1,last[1],last[2]);
  return parts;
 }
-async function skipTraceOwner(button){
+async function skipTraceOwner(button){if(!requireWorkspace())return;
  const out=button.nextElementSibling?.classList.contains('skipResult')?button.nextElementSibling:Object.assign(document.createElement('div'),{className:'skipResult'});
  button.after(out);
  const parts=splitMailing(button.dataset.mail);
@@ -1842,7 +1985,7 @@ async function skipTraceOwner(button){
  return data;
  }catch(error){out.textContent=error.message;button.disabled=false;}
 }
-async function findSurplusOwner(button){
+async function findSurplusOwner(button){if(!requireWorkspace())return;
  const out=button.nextElementSibling;
  const {county,parcel,owner}=button.dataset;
  button.disabled=true;
@@ -1948,7 +2091,7 @@ async function cloudRequest(path,options={}){
   }
  }
  const text=await response.text();let data;try{data=text?JSON.parse(text):null}catch{throw Error('Unexpected cloud response. Local records retained.')}
- if(!response.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Cloud request failed.');return data;
+ if(!response.ok){const error=Error(data?.msg||data?.message||data?.error_description||data?.error||'Cloud request failed.');error.httpStatus=response.status;throw error;}return data;
 }
 async function cloudTask(fn){if(cloudBusy)return;cloudBusy=true;document.querySelectorAll('[data-cloud-action]').forEach(b=>b.disabled=true);try{await fn()}catch(e){cloudMsg(e.message)}finally{cloudBusy=false;document.querySelectorAll('[data-cloud-action]').forEach(b=>b.disabled=false)}}
 function validateCloudData(data){
@@ -1961,7 +2104,21 @@ function validateCloudData(data){
  for(const r of data.surplus)if(typeof r.a!=='string'||typeof r.c!=='string'||typeof r.caseNo!=='string'||!Number.isFinite(r.sale)||!Number.isFinite(r.debt)||r.sale<0||r.debt<0)throw Error('Invalid cloud surplus case.');
  return data;
 }
-async function cloudRefresh(){if(!cloudSession)throw Error('Sign in first.');if(Date.now()/1000>cloudSession.expires_at-60)cloudSession=cloudSessionFrom(await cloudRequest('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:cloudSession.refresh_token})}));}
+async function cloudRefresh(){
+ if(!cloudSession)throw Error('Sign in first.');
+ if(Date.now()/1000>cloudSession.expires_at-60){
+  try{cloudSession=cloudSessionFrom(await cloudRequest('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:cloudSession.refresh_token})}));}
+  catch(error){
+   if([400,401,403].includes(error.httpStatus)){
+    cloudSession=null;localStorage.removeItem(CLOUD_SESSION_KEY);clearTimeout(entryRefreshTimer);clearTimeout(syncTimer);
+    cloudVersion=null;syncedSnapshot=null;syncPaused=false;entryIntentHandled=false;
+    document.getElementById('cloudActions').classList.add('hidden');
+    showEntryAuth('Your session is no longer valid. Sign in again to continue.');
+   }
+   throw error;
+  }
+ }
+}
 const workspaceData=()=>({leads,investors,surplus,logs});
 function workspaceSnapshot(data){
  return JSON.stringify(data,(_,value)=>{
@@ -2038,13 +2195,14 @@ async function syncWorkspace(){
  });
 }
 async function cloudLogin(){return cloudTask(async()=>{
- cloudMsg('Signing in…');cloudSession=null;localStorage.removeItem(CLOUD_SESSION_KEY);refreshNamedReports();cloudVersion=null;syncedSnapshot=null;syncPaused=false;document.getElementById('cloudActions').classList.add('hidden');
+ cloudMsg('Signing in…');cloudSession=null;clearTimeout(entryRefreshTimer);entryIntentHandled=false;showEntryAuth();localStorage.removeItem(CLOUD_SESSION_KEY);refreshNamedReports();cloudVersion=null;syncedSnapshot=null;syncPaused=false;document.getElementById('cloudActions').classList.add('hidden');
  const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;document.getElementById('cloudPassword').value='';
  if(!email||!password)throw Error('Enter your SQPR EquitySurplusPro™ email and password.');
  cloudSession=cloudSessionFrom(await cloudRequest('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})}));
  await afterCloudSignIn();
 })}
 async function afterCloudSignIn(){
+ if(entryReady&&!entryRestoring)unlockWorkspace();
  document.getElementById('cloudActions').classList.remove('hidden');
  refreshNamedReports();
  if(typeof ddBrandPull==='function')ddBrandPull();
@@ -2083,24 +2241,28 @@ if(typeof window!=='undefined'){
 window.addEventListener('online',syncWorkspace);
 setInterval(syncWorkspace,15000);
 window.addEventListener('storage',event=>{
+ if(event.key===CLOUD_SESSION_KEY&&!event.newValue){cloudSession=null;clearTimeout(entryRefreshTimer);clearTimeout(syncTimer);cloudVersion=null;syncedSnapshot=null;syncPaused=false;entryIntentHandled=false;document.getElementById('cloudActions').classList.add('hidden');showEntryAuth('Signed out in another tab.');return;}
  if(event.key?.startsWith('rdp_')&&cloudSession){
   syncPaused=true;
   cloudMsg('Another tab changed device storage. Reload this tab before continuing.');
  }
 });
 }
-async function cloudLogout(){return cloudTask(async()=>{let failed=false;try{if(cloudSession)await cloudRequest('/auth/v1/logout',{method:'POST'})}catch{failed=true}cloudSession=null;localStorage.removeItem(CLOUD_SESSION_KEY);refreshNamedReports();cloudVersion=null;syncedSnapshot=null;syncPaused=false;clearTimeout(syncTimer);document.getElementById('cloudActions').classList.add('hidden');cloudMsg('Signed out on this page. Local records remain on this device.'+(failed?' Remote session revocation could not be confirmed.':''))})}
+async function cloudLogout(){return cloudTask(async()=>{showEntryAuth('Signing out…');let failed=false;try{if(cloudSession)await cloudRequest('/auth/v1/logout',{method:'POST'})}catch{failed=true}cloudSession=null;localStorage.removeItem(CLOUD_SESSION_KEY);entryIntentHandled=false;clearTimeout(entryRefreshTimer);showEntryAuth();refreshNamedReports();cloudVersion=null;syncedSnapshot=null;syncPaused=false;clearTimeout(syncTimer);document.getElementById('cloudActions').classList.add('hidden');cloudMsg('Signed out on this page. Local records remain on this device.'+(failed?' Remote session revocation could not be confirmed.':''))})}
 
-if(typeof window!=='undefined')cloudRestore();
+
 function showCloudSignup(){if(cloudBusy)return;document.getElementById('cloudSignup').classList.toggle('hidden');}
 async function cloudSignup(){return cloudTask(async()=>{
  if(cloudSession)throw Error('Sign out before creating a separate account.');
+ const plan=document.getElementById('signupPlan').value;
+ if(!plan)throw Error('Select a Partner, Pro or Agency plan first.');
  const email=document.getElementById('signupEmail').value.trim(),password=document.getElementById('signupPassword').value,again=document.getElementById('signupAgain').value;
  document.getElementById('signupPassword').value='';document.getElementById('signupAgain').value='';
  if(!email||!email.includes('@'))throw Error('Enter a valid account email.');
  if(password.length<12)throw Error('Choose a password of at least 12 characters.');
  if(password!==again)throw Error('Passwords do not match. Enter both again.');
  await cloudRequest('/auth/v1/signup?redirect_to='+encodeURIComponent('https://realdeals.proverifyfield.com/'),{method:'POST',body:JSON.stringify({email,password})});
+ localStorage.setItem(PLAN_INTENT_KEY,JSON.stringify({email:email.toLowerCase(),plan}));
  document.getElementById('cloudEmail').value=email;
  cloudMsg('Account request submitted. Check your email for confirmation, then return here and sign in. If no email arrives, do not keep submitting: check spam and report the message shown. Existing accounts may receive no new confirmation. No device records have been uploaded.');
 })}
@@ -2111,14 +2273,15 @@ async function cloudConfirmEmail(){return cloudTask(async()=>{
  document.getElementById('cloudEmail').value=email;cloudMsg('Email confirmation accepted. Sign in above with your SQPR EquitySurplusPro™ password. Local records are unchanged.');
 })}
 
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=55',{updateViaCache:'none'}).catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js?v=65',{updateViaCache:'none'}).catch(()=>{});
 function v7OpenDigestLink(){
+ if(!requireWorkspace())return;
  const key=new URLSearchParams(location.search).get('deal');if(!key)return;const bits=key.split('|');
  if(bits[0]==='SAVED-P'){document.getElementById('search').value=bits.slice(1).join('|');go('leads');}
  else if(bits[0]==='SAVED-S'){document.getElementById('surplusSearch').value=bits[2]||'';document.getElementById('fSurplusCounty').value='';document.getElementById('fSurplus').value='';go('surplus');}
  else if(bits[0]==='S'){go('surplus');void loadCountyDiscovery().then(()=>{const input=document.getElementById('discoverySearch');input.value=bits[2]||'';document.getElementById('discoveryCounty').value=bits[1]||'';const details=input.closest('details');if(details)details.open=true;showCountyDiscovery();});}
  else if(bits[0]==='F'){go('foreclosure');}
 }
-addEventListener('DOMContentLoaded',v7OpenDigestLink);
-</script><script src="property-search.js?v=64"></script><script src="deal-desk.js?v=48"></script><script src="outreach.js?v=47"></script><script type="module" src="sprint2.js?v=45"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=54"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=51"></script></body></html>
+addEventListener('DOMContentLoaded',startEntry);
+</script><script src="property-search.js?v=65"></script><script src="deal-desk.js?v=65"></script><script src="outreach.js?v=65"></script><script type="module" src="sprint2.js?v=65"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=54"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=65"></script></body></html>
 

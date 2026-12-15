@@ -17,13 +17,18 @@ jobs:
           python -m http.server 8752 &
           python - <<'PY'
           from playwright.sync_api import sync_playwright, expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           with sync_playwright() as p:
            b=p.chromium.launch(args=['--no-sandbox'])
            page=b.new_page(viewport={'width':390,'height':800})
+           mock_auth(page)
            errors=[]
            page.on('pageerror',lambda e:errors.append(str(e)))
            page.on('dialog',lambda d:d.accept())
            page.goto('http://localhost:8752')
+           wait_workspace(page)
            page.evaluate("go('leads')")
            page.fill('#nAddr','Test Parcel 000')
            page.fill('#nEquity','65')
@@ -39,7 +44,7 @@ jobs:
            card.get_by_role('button',name='Vault').click()
            page.evaluate("go('vault')")
            expect(page.locator('#vaultList')).to_contain_text('Test Parcel 000')
-           page.reload()
+           page.reload(); wait_workspace(page)
            page.evaluate("go('kanban')")
            expect(page.locator('#kanban')).to_contain_text('Acceptance 100/100')
            page.evaluate("go('foreclosure')")
@@ -74,10 +79,10 @@ jobs:
            assert page.evaluate("typeof psNearMe") == 'function'
            page.evaluate("go('settings')")
            page.locator('#billingBox summary').click()
-           expect(page.locator('#billingStatus')).to_contain_text('sign in')
+           expect(page.locator('#billingStatus')).to_contain_text('No subscription yet.')
            page.locator('#alertBox summary').click()
            expect(page.locator('#alertForm')).to_be_visible()
-           expect(page.locator('#alertMsg')).to_contain_text('Sign in')
+           expect(page.locator('#alertMsg')).to_contain_text('Alerts are off.')
            assert not errors,errors
            print('Mobile browser checks passed')
           PY

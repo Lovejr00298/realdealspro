@@ -31,7 +31,7 @@ async function open(row){
 const stopMatch=location.hash.match(/^#stop-updates=([0-9a-f-]{36})$/i);
 if(stopMatch){
  const token=stopMatch[1];history.replaceState(null,'',location.pathname+location.search);
- const d=document.createElement('dialog');d.id='v7ClaimantUpdates';d.setAttribute('aria-label','Stop case updates');
+ const d=document.createElement('dialog');d.id='v7ClaimantUpdates';d.dataset.publicDialog='true';d.setAttribute('aria-label','Stop case updates');
  d.innerHTML='<header class="v7-drawer-head"><h2>Stop case updates</h2><button type="button">Close</button></header><div class="v7-drawer-body"><p>Stop future automated case updates to this recipient. Messages already accepted by a sender cannot be recalled.</p><button type="button" id="stopClaimUpdates" class="btn">Stop updates</button><p role="status"></p></div>';
  document.body.append(d);d.querySelector('header button').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());d.showModal();
  d.querySelector('#stopClaimUpdates').onclick=async e=>{e.target.disabled=true;try{

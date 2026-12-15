@@ -18,11 +18,15 @@ jobs:
           python - <<'PY'
           import json
           from playwright.sync_api import sync_playwright, expect
+          import sys
+          sys.path.insert(0, "tests")
+          from mock_auth import mock_auth, wait_workspace
           feature={'attributes':{'ParcelID':'14 0001 LL0011','Address':'12 OAK ST','Owner':'ESTATE OF JANE DOE','OwnerAddr1':'9 PINE RD','OwnerAddr2':'MIAMI FL 33101','ClassCode':'R3'},
                    'geometry':{'rings':[[[-84.39,33.75],[-84.38,33.75],[-84.38,33.76],[-84.39,33.75]]]}}
           with sync_playwright() as p:
            b=p.chromium.launch(args=['--no-sandbox'])
            page=b.new_page()
+           mock_auth(page)
            errors=[]; seen=[]
            page.on('pageerror',lambda e:errors.append(str(e)))
            def fulton(route):
@@ -31,6 +35,7 @@ jobs:
            page.route('https://gismaps.fultoncountyga.gov/**',fulton)
            page.route('https://unpkg.com/**',lambda r:r.abort())
            page.goto('http://localhost:8753')
+           wait_workspace(page)
            page.evaluate("go(document.getElementById('psForm').closest('[id^=view-]').id.slice(5))")
            page.select_option('#psForm select[name=state]','GA')
            expect(page.locator('#psForm select[name=county] option')).to_have_count(6)
