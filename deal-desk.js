@@ -295,6 +295,7 @@ const ddOptionalFields = new Set(['parcelId', 'noticeDate']);
 const ddNumberFields = new Set(['salePrice', 'surplus', 'assessed', 'debt', 'feePct', 'price', 'deposit', 'inspectionDays', 'assignFee', 'splitPct', 'termMonths']);
 
 function ddDocFields() {
+  ddResetDocReview();
   const doc = ddDocs[document.getElementById('ddDocType').value];
   document.getElementById('ddDocFields').innerHTML = doc.fields.map(name => {
     if (name === 'saleType') return `<label class="small">${ddFieldLabels[name]}<select name="saleType"><option value="mortgage">Mortgage foreclosure sale</option><option value="taxdeed">Tax deed / tax sale</option></select></label>`;
@@ -393,6 +394,8 @@ function ddDocBody(kind, state, v, b) {
   return '';
 }
 
+const ddClaimDocKinds = new Set(['surplusAgreement','flTaxDeedClaim','surplusPoa']);
+function ddResetDocReview(){const check=document.getElementById('ddDocReviewConfirm');if(check)check.checked=false;}
 function ddBuildDoc() {
   const kind = document.getElementById('ddDocType').value;
   const state = document.getElementById('ddDocState').value;
@@ -415,12 +418,13 @@ function ddBuildDoc() {
   const noPoa = (ddNoPoaCounties[state] || []).find(c => String(v.county || '').trim().toLowerCase().replace(/ county$/, '') === c.toLowerCase());
   if (kind === 'surplusPoa' && noPoa) throw Error(noPoa + ' County does not accept powers of attorney for excess funds. The owner must file the claim directly (or through a Georgia-licensed attorney).');
   if (kind === 'jv' && Number(v.splitPct) > 100) throw Error('Profit share cannot exceed 100%.');
-  const b = ddBrand();
+  const brand = ddBrand();
+  const b = {...brand, company:String(brand.company||'').trim()||'[Your legal name or business name]'};
   const title = ddDocTitle(kind, state, v);
   const contact = [b.company || b.name, b.address, b.phone, b.email].filter(Boolean).map(escapeHtml).join(' · ');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Georgia,serif;max-width:780px;margin:24px auto;padding:0 18px;line-height:1.45;color:#111}h1{font-size:22px;text-align:center}h3{font-size:15px;margin:16px 0 4px}table{border-collapse:collapse;width:100%}td{border:1px solid #999;padding:5px}.draft{border:2px solid #b91c1c;color:#b91c1c;padding:8px;font-family:Arial,sans-serif;font-size:13px}.sig{display:flex;gap:30px;flex-wrap:wrap;margin-top:28px}.sig>div{flex:1;min-width:220px}.line{border-bottom:1px solid #000;height:34px}.hdr{text-align:center;font-family:Arial,sans-serif;font-size:12px}@media print{.noprint{display:none}}</style></head><body>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>body{font-family:Georgia,serif;max-width:780px;margin:24px auto;padding:0 18px;line-height:1.45;color:#111}h1{font-size:22px;text-align:center}h3{font-size:15px;margin:16px 0 4px}table{border-collapse:collapse;width:100%}td{border:1px solid #999;padding:5px}.draft{border:2px solid #b91c1c;color:#b91c1c;padding:8px;font-family:Arial,sans-serif;font-size:13px}.sig{display:flex;gap:30px;flex-wrap:wrap;margin-top:28px}.sig>div{flex:1;min-width:220px}.line{border-bottom:1px solid #000;height:34px}.hdr{text-align:center;font-family:Arial,sans-serif;font-size:12px}@media print{.noprint{display:none}}</style></head><body data-sqpr-claim-doc="${ddClaimDocKinds.has(kind)?'yes':'no'}">
     ${b.logo ? `<div style="text-align:center"><img src="${escapeHtml(b.logo)}" alt="" style="max-height:60px"></div>` : ''}<div class="hdr">${contact}</div>
-    <p class="draft"><b>DRAFT TEMPLATE — NOT LEGAL ADVICE.</b> Generated ${new Date().toLocaleDateString()} for use in ${ddStates[state].name}. Laws change and differ by county and claim type. Have a licensed ${ddStates[state].name} attorney review and approve this document before anyone signs it.</p>
+    <p class="draft"><b>DRAFT TEMPLATE — NOT LEGAL ADVICE.</b> Generated ${new Date().toLocaleDateString()} for use in ${ddStates[state].name}. SQPR supplies the drafting tool only, not legal services or the parties to this transaction. Laws change and differ by county and claim type. Have a licensed ${ddStates[state].name} attorney review and approve this document before anyone signs it.</p>
     <h1>${escapeHtml(title)}</h1>${ddDocBody(kind, state, v, b)}
     <p class="noprint"><button onclick="print()">Print or save as PDF</button></p></body></html>`;
   const signer = String(v.client || v.seller || v.partner || v.buyer || '').trim();
@@ -433,6 +437,8 @@ async function ddSendForSignature() {
   const out = document.getElementById('ddSignLink');
   try {
     if (!cloudSession) throw Error('Sign in under Settings to send documents for e-signature.');
+    if (!String(ddBrand().company||'').trim()) throw Error('Enter your own legal name or business name under Settings → Branding first.');
+    if (!document.getElementById('ddDocReviewConfirm')?.checked) throw Error('Confirm independent attorney review, verified party identity and authority before creating a signing link. You can still generate a draft.');
     const {kind, title, html, signer, v} = ddBuildDoc();
     await cloudRefresh();
     const [row] = await cloudRequest('/rest/v1/signature_requests?select=id', {method: 'POST', headers: {Prefer: 'return=representation'},
@@ -442,13 +448,14 @@ async function ddSendForSignature() {
     field.setAttribute('aria-label', 'Signing link');
     const copy = Object.assign(document.createElement('button'), {type: 'button', className: 'btn ghost', textContent: 'Copy link'});
     copy.addEventListener('click', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = 'Copied'; }));
-    const message = 'Please review and sign: ' + title + '. After signing, the page asks for a photo of your government ID and a signed IRS Form W-9. ' + link;
+    const message = 'Please review and sign if you agree: ' + title + '. Verify the sender and keep this link private. ' + (ddClaimDocKinds.has(kind)?'If independently confirmed necessary for your claim, the page offers an ID/W-9 upload. Do not send these by ordinary email or text. ':'') + link;
     const email = Object.assign(document.createElement('a'), {href: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(message), textContent: 'Email it'});
     const text = Object.assign(document.createElement('a'), {href: 'sms:?&body=' + encodeURIComponent(message), textContent: 'Text it'});
     const label = document.createElement('p');
     label.textContent = 'Signing link for ' + signer + ':';
     out.replaceChildren(label, field, copy, ' ', email, ' · ', text);
-    status.textContent = title + ' is ready to sign. Send the link to ' + signer + '. Have an attorney review it first.';
+    status.textContent = title + ' signing link created for ' + signer + '. Verify the recipient before sharing; nothing has been sent.';
+    ddResetDocReview();
     ddLoadSignatures();
   } catch (error) {
     status.textContent = error.message;
@@ -667,5 +674,8 @@ function v7FeeWarning(){
  let output=document.getElementById('v7FeeWarning');if(!output){output=document.createElement('p');output.id='v7FeeWarning';output.className='small';output.setAttribute('role','status');form.append(output);}output.textContent=warning;
  const generate=form.querySelector('button[type="submit"]');if(generate)generate.disabled=Boolean(warning);
 }
+document.getElementById('ddDocForm')?.addEventListener('input',e=>{if(e.target.id!=='ddDocReviewConfirm')ddResetDocReview();});
+document.getElementById('ddDocForm')?.addEventListener('change',e=>{if(e.target.id!=='ddDocReviewConfirm')ddResetDocReview();});
+document.getElementById('ddBrandForm')?.addEventListener('input',ddResetDocReview);
 document.getElementById('ddDocForm')?.addEventListener('input',v7FeeWarning);
 document.getElementById('ddDocForm')?.addEventListener('change',v7FeeWarning);
