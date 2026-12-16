@@ -55,6 +55,7 @@ with sync_playwright() as p:
         tour=page.get_by_role('link',name='Skip the tour')
         if tour.is_visible():tour.click()
         page.evaluate("go('settings');document.getElementById('cloudSignup').classList.remove('hidden');document.getElementById('cloudSignup').closest('details')?.setAttribute('open','')")
+        page.locator('#signupPlan').select_option('partner')
         page.locator('#signupEmail').fill('mock@example.invalid')
         page.locator('#signupPassword').fill('MockPassword-123!')
         page.locator('#signupAgain').fill('MockPassword-123!')
