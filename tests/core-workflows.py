@@ -42,6 +42,8 @@ with sync_playwright() as p:
                 route.fulfill(json=state['requests']);return
             if '/functions/v1/closing-tools' in url:route.fulfill(json={'allowed':True});return
             if '/rpc/active_expansion_states' in url:route.fulfill(json=[{'code':c,'name':n} for c,n in [('OH','Ohio'),('TN','Tennessee'),('IN','Indiana')]]);return
+            if '/rpc/v7_founder_availability' in url:
+                route.fulfill(json={'paid':0,'remaining':15,'cap':15});return
             if '/functions/v1/billing' in url:
                 assert body['agree_terms'] is True
                 route.fulfill(json={'url':origin+'/pricing.html?mock-checkout=created'});return
