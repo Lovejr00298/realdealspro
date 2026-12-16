@@ -12,8 +12,9 @@ async function entitled(db:any,user:string){
  return {ok:!error&&((s?.status==='active'&&/^(growth|agency)(_|$)/.test(s.plan??''))||o?.role==='owner'),owner:o?.role==='owner'};
 }
 export async function enrich(db:any,user:string,row:any,apiKey:string,request=fetch){
+ if(isPractice(row))return {contacts:null,enrichment:'Practice record; no paid lookup'};
  if(!apiKey)return {contacts:null,enrichment:'Provider not connected'};
- const parsed=String(row.mail||row.a||'').match(/^(.+?),\s*([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
+ const parsed=String(row.a||'').match(/^(.+?),\s*([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
  const a=row.propertyAddress??row.addressParts??(parsed?{street:parsed[1],city:parsed[2],state:parsed[3],zip:parsed[4]}:{});
  const p:Lookup={street:a.street??row.street??'',city:a.city??row.city??'',state:a.state??row.state??'',zip:a.zip??row.zip??''};
  if(validateLookup(p))return {contacts:null,enrichment:'Full address not available; no paid lookup'};
