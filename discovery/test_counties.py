@@ -20,6 +20,45 @@ Report Date:             11/27/2026 7:55:04 AM
         self.assertEqual(report["records"], [{"taxDeedId": "155-2026", "reportedBalance": 20754.5, "reportDate": "2026-11-27",
                                               "parcelId": "032528340700014223", "source": osceola.REPORT}])
 
+    def test_marion_unpadded_date_and_optional_currency_sign(self):
+        from marion import parse_report
+        report = """Tax Deeds Surplus Funds Report
+Report run on 12/4/2026
+Sale_date Sale number Tax number Parcel number Current balance Assessed_name
+2024-01-10 123456 98765 0000-111-222 12,345.67 SYNTHETIC OWNER
+2025-02-03 123457 98766 0000-111-333 $ 2,345.00 ANOTHER TEST OWNER
+"""
+        rows = parse_report(report, "https://example.invalid/mock.pdf")
+        self.assertEqual([r["reportedBalance"] for r in rows], [12345.67, 2345.0])
+        self.assertEqual(rows[0]["reportDate"], "2026-12-04")
+        self.assertEqual(rows[0]["taxDeedId"], "123456")
+        with self.assertRaises(ValueError):
+            parse_report(report + "2025-03-03 012 ????\n", "test")
+
+    def test_cobb_current_monthly_link(self):
+        from georgia import cobb_pdf_url
+        html = b'<a href="/Property/Delinquent/Static/Excess%20Funds/December%202026%20Excess%20Funds%20List.pdf?t=123">View <b>Current Excess Funds List</b></a>'
+        with mock.patch("georgia.fetch", return_value=html):
+            self.assertEqual(cobb_pdf_url(), "https://www.cobbtax.gov/Property/Delinquent/Static/Excess%20Funds/December%202026%20Excess%20Funds%20List.pdf?t=123")
+        with mock.patch("georgia.fetch", return_value=b'<a href="https://example.invalid/file.pdf">View Current Excess Funds List</a>'):
+            with self.assertRaises(ValueError):
+                cobb_pdf_url()
+
+    def test_douglas_explicit_unclaimed_only(self):
+        from excess_lists import parse_douglas
+        head = ["Sale Date","Delinquent Taxpayer Name","Parcel Number","Years Open","Purchaser","Sale Price","Overage","Claimed"]
+        row = ["10/6/2026","SYNTHETIC OWNER","TEST123","2025","MOCK BUYER","$100,000.00","$12,345.67","NO"]
+        other = [row[:2]+["TEST"+str(i)]+row[3:7]+[status] for i,status in enumerate(["YES","GA Dept of Rev","", "PENDING"])]
+        records = parse_douglas([head,row,*other])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["reportedBalance"], 12345.67)
+        self.assertEqual(records[0]["parcelId"], "TEST123")
+        self.assertEqual(records[0]["saleDate"], "2026-10-06")
+        with self.assertRaises(ValueError):
+            parse_douglas([head[:-1],row])
+        with self.assertRaises(ValueError):
+            parse_douglas([head,row,row[:6]+["$1.23","NO"]])
+
     def test_clayton(self):
         text = "EXCESS FUNDS LISTING\nJUNE 2026\nWILLIAMS, DEVON 05213 214013 A07 44,134.74$              11/05/24\nC&S REALTY SOLUTIONS LLC 05247D  F005 3,107.06$                10/05/21\nZERO OWNER 05015 017010 0.00$ 02/02/21"
         rows = parse_clayton(text)
@@ -54,3 +93,4 @@ Report Date:             11/27/2026 7:55:04 AM
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -55,12 +55,13 @@ class StaleFallback(unittest.TestCase):
         publish.osceola_report = lambda: {"status": "ok", "records": []}
         publish.foreclosure_sales = lambda: []
         publish.gather = lambda sources: {}
-        last = {"counties": {"Henry, GA": {"status": "ok", "records": [{"parcelId": "1", "reportedBalance": 5.0}]}}}
+        last = {"fetchedAt": "2026-12-15T13:00:00Z", "counties": {"Henry, GA": {"status": "ok", "records": [{"parcelId": "1", "reportedBalance": 5.0}]}}}
         batch = {"fetchedAt": "x", "counties": {"Henry, GA": {"status": "error", "error": "404"}, "Pasco": {"status": "ok", "records": [{"parcelId": "2", "reportedBalance": 1.0}]}}}
         out = publish.public_batch(batch, last)["counties"]
-        self.assertEqual(out["Henry, GA"], {"status": "ok", "records": [{"parcelId": "1", "reportedBalance": 5.0}], "stale": True})
+        self.assertEqual(out["Henry, GA"], {"status": "ok", "records": [{"parcelId": "1", "reportedBalance": 5.0}], "stale": True, "lastVerifiedAt": "2026-12-15T13:00:00Z"})
         self.assertEqual(publish.public_batch({**batch, "counties": {**batch["counties"], "White, GA": {"status": "error", "error": "x"}}}, last)["counties"]["White, GA"], {"status": "error"})
 
 
 if __name__ == "__main__":
     unittest.main()
+

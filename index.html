@@ -324,12 +324,12 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 <button class="btn" type="button" onclick="importCountyCases()">Import cases for review</button><p id="sourceStatus" role="status"></p>
 </details><section aria-label="County discovery">
 <label for="discoveryCounty">County scan: pick a county to see its surplus list</label><select id="discoveryCounty" onchange="showCountyDiscovery();loadNamedReport('surplus')"><option value="">Select county</option></select>
-<label for="discoverySearch">Filter county results</label><input id="discoverySearch" placeholder="Case number or parcel ID" oninput="showCountyDiscovery()">
+<p class="small">✓ Automatic lists load from the latest successful scan. Prior reports and outages require clerk confirmation. Other counties have manual search and import.</p><label for="discoverySearch">Filter county results</label><input id="discoverySearch" placeholder="Case number or parcel ID" oninput="showCountyDiscovery()">
 <button type="button" class="btn" onclick="loadCountyDiscovery()">Check latest county scan</button>
 <p id="discoveryStatus" role="status"></p><div id="discoveryResults"></div><div id="surplusNamedReport"></div></section>
 <h3>Claim pipeline</h3><div id="claimPipeline" class="small"></div><label for="claimFeePct">Your fee % (for estimates)</label><input id="claimFeePct" type="number" min="0" max="100" step="0.5" onchange="setClaimFee(this.value)"><h3 id="savedCasesHeading">My saved cases</h3><div class="row"><label>Show <select id="fSurplus" onchange="render()"><option value="">All Surplus</option><option value="Needs verification">Needs verification</option><option value="Past planning date">Past planning date</option><option value="Open">Open Only</option><option value="Near Deadline">Near Deadline Only</option></select></label><label>County <select id="fSurplusCounty" onchange="render()"><option value="">All Counties</option><option>Alachua</option><option>Baker</option><option>Bay</option><option>Bradford</option><option>Brevard</option><option>Broward</option><option>Calhoun</option><option>Charlotte</option><option>Citrus</option><option>Clay</option><option>Collier</option><option>Columbia</option><option>DeSoto</option><option>Dixie</option><option>Duval</option><option>Escambia</option><option>Flagler</option><option>Franklin</option><option>Gadsden</option><option>Gilchrist</option><option>Glades</option><option>Gulf</option><option>Hamilton</option><option>Hardee</option><option>Hendry</option><option>Hernando</option><option>Highlands</option><option>Hillsborough</option><option>Holmes</option><option>Indian River</option><option>Jackson</option><option>Jefferson</option><option>Lafayette</option><option>Lake</option><option>Lee</option><option>Leon</option><option>Levy</option><option>Liberty</option><option>Madison</option><option>Manatee</option><option>Marion</option><option>Martin</option><option>Miami-Dade</option><option>Monroe</option><option>Nassau</option><option>Okaloosa</option><option>Okeechobee</option><option>Orange</option><option>Osceola</option><option>Palm Beach</option><option>Pasco</option><option>Pinellas</option><option>Polk</option><option>Putnam</option><option>Santa Rosa</option><option>Sarasota</option><option>Seminole</option><option>St. Johns</option><option>St. Lucie</option><option>Sumter</option><option>Suwannee</option><option>Taylor</option><option>Union</option><option>Volusia</option><option>Wakulla</option><option>Walton</option><option>Washington</option></select></label></div><label for="surplusSearch">Search saved cases</label><input id="surplusSearch" placeholder="Case number, property, or former owner" oninput="render()"><p id="surplusReview" class="small"></p><p class="small">Review holds are internal and do not change planning dates.</p><div id="surplusList"></div><h3>Add Surplus Case</h3><label for="sAddr">Property address</label><input id="sAddr" autocomplete="off" placeholder="Property Address"><label for="sCase">Clerk case number</label><input id="sCase" autocomplete="off" placeholder="Clerk Case # e.g. 2025-CA-1234"><label for="sOwner2">Former owner</label><input id="sOwner2" autocomplete="off" placeholder="Former Owner"><div class="row"><div><label for="sSale">Sale price ($)</label><input id="sSale" autocomplete="off" type="number" placeholder="Sale Price $"></div><div><label for="sDebt">Debt owed ($)</label><input id="sDebt" autocomplete="off" type="number" placeholder="Debt Owed $"></div></div><label>Auction date (reference only)</label><input id="sAuction" type="date"><label>County</label><select id="sCounty"><option>Alachua</option><option>Baker</option><option>Bay</option><option>Bradford</option><option>Brevard</option><option>Broward</option><option>Calhoun</option><option>Charlotte</option><option>Citrus</option><option>Clay</option><option>Collier</option><option>Columbia</option><option>DeSoto</option><option>Dixie</option><option>Duval</option><option>Escambia</option><option>Flagler</option><option>Franklin</option><option>Gadsden</option><option>Gilchrist</option><option>Glades</option><option>Gulf</option><option>Hamilton</option><option>Hardee</option><option>Hendry</option><option>Hernando</option><option>Highlands</option><option>Hillsborough</option><option>Holmes</option><option>Indian River</option><option>Jackson</option><option>Jefferson</option><option>Lafayette</option><option>Lake</option><option>Lee</option><option>Leon</option><option>Levy</option><option>Liberty</option><option>Madison</option><option>Manatee</option><option>Marion</option><option>Martin</option><option>Miami-Dade</option><option>Monroe</option><option>Nassau</option><option>Okaloosa</option><option>Okeechobee</option><option>Orange</option><option>Osceola</option><option>Palm Beach</option><option>Pasco</option><option>Pinellas</option><option selected>Polk</option><option>Putnam</option><option>Santa Rosa</option><option>Sarasota</option><option>Seminole</option><option>St. Johns</option><option>St. Lucie</option><option>Sumter</option><option>Suwannee</option><option>Taylor</option><option>Union</option><option>Volusia</option><option>Wakulla</option><option>Walton</option><option>Washington</option></select><label>Planning rule</label><select id="sRule"><option value="review">Owner / other — manual review</option><option value="assignment">Foreclosure assignment — certificate filing + 60 days</option><option value="taxNonowner">Tax deed nonowner — mailed notice + 120 days</option><option value="manual">Manually confirmed planning date</option></select><label>Rule trigger date (certificate filing / mailed notice)</label><input id="sTrigger" type="date"><label>Manually confirmed planning date</label><input id="sManual" type="date"><label for="sSource">Clerk document or source reference</label><input id="sSource" autocomplete="off" placeholder="Clerk document / source reference"><label><input id="sConfirmed" type="checkbox" style="width:22px">I confirmed this rule and trigger for this claimant from the source</label><button class="btn green" onclick="addSurplus()">Add Surplus Case</button><p id="surplusMsg" role="status"></p></div>
 <div id="view-investors" class="panel hidden"><h2>Buyers / Investors List — Who To Sell To</h2><p class="small">This is your own buyers list. SQPR does not provide buyers, investors or funding or guarantee a sale. Add your own contacts and verify their identity, proof of funds, buying criteria and permission before sharing. Starter test buyers are fictional; do not call test numbers.</p><input id="searchInv" placeholder="Search buyer by name, city, buy box..." oninput="render()"><div id="invList"></div><h3>Add Buyer / Investor — Full Contact</h3><input id="iName" placeholder="Full Name"><div class="row"><input id="iPhone" placeholder="Phone"><input id="iEmail" placeholder="Email"></div><input id="iCity" placeholder="City They Buy In - e.g. Lakeland"><div class="row"><input id="iMax" placeholder="Max Price $"><select id="iType"><option>Cash Buyer</option><option>Hard Money</option><option>Fix & Flip</option><option>Buy & Hold / Rental</option><option>Land Buyer</option></select></div><input id="iBox" placeholder="Buy Box - e.g. 3 bed, Lakeland, $150k, fixer"><input id="iNotes" placeholder="Notes - last deal, follow-up"><button class="btn" onclick="addInvestor()">Add Buyer</button><div class="yellowBox" style="margin-top:12px"><b>Where to find real buyers in Polk:</b><p class="small">1) Polk REIA meetups in Lakeland / Winter Haven<br>2) Facebook groups: Polk County Real Estate Investors, Florida Cash Buyers<br>3) Title companies - ask who closes cash deals<br>4) County clerk - look up cash buyers on recent deeds<br>5) Add them here, then this app will auto-match them to Hot leads.</p></div></div>
-<div id="view-states" class="panel hidden"><h2>State expansion</h2><p class="small tip">How to: every state and county is listed. <b>Active</b> states load surplus and foreclosure lists automatically. In <b>Coming soon</b> states you can still import a county's list (Surplus cases → Import), look up owners and run outreach today. <b>Attorney only</b> states bar paid non-attorney recovery, so work them through a licensed attorney. <b>Restricted</b> states cap fees or limit assignments; read the statute note before you sign anyone. Voting is free: vote once for the state you want next; you can change your vote.</p><div id="statesStatus" class="small" role="status"></div><div id="waveProgress" class="wave" hidden></div><input id="statesSearch" type="search" placeholder="Find a state" aria-label="Find a state" oninput="statesRender()"><div id="statesBoard"></div></div>
+<div id="view-states" class="panel hidden"><h2>State expansion</h2><p class="small tip">How to: every state and county is listed. <b>Active</b> states have supported automatic county sources; coverage varies by county. In <b>Coming soon</b> states you can still import a county's list (Surplus cases → Import), look up owners and run outreach today. <b>Attorney only</b> states bar paid non-attorney recovery, so work them through a licensed attorney. <b>Restricted</b> states cap fees or limit assignments; read the statute note before you sign anyone. Voting is free: vote once for the state you want next; you can change your vote.</p><div id="statesStatus" class="small" role="status"></div><div id="waveProgress" class="wave" hidden></div><input id="statesSearch" type="search" placeholder="Find a state" aria-label="Find a state" oninput="statesRender()"><div id="statesBoard"></div></div>
 <div id="view-partners" class="panel hidden"><h2>Partner network</h2><div class="yellowBox small"><b>Independent professional directory.</b> SQPR does not provide or appoint attorneys, title companies, closing agents or notaries, endorse listed professionals, or represent any referral fee arrangement. You select, hire and pay them independently. Verify current licensing, credentials, conflicts, fees and suitability before hiring. A listing or directory review is not a guarantee.</div><div id="partnersList"></div><h3>Check a license</h3><ul class="small"><li>Attorneys: <a href="https://www.floridabar.org/directories/find-mbr/" target="_blank" rel="noopener">The Florida Bar</a> · <a href="https://www.gabar.org/" target="_blank" rel="noopener">State Bar of Georgia</a> · <a href="https://www.ncbar.gov/" target="_blank" rel="noopener">North Carolina State Bar</a> · <a href="https://www.scbar.org/" target="_blank" rel="noopener">South Carolina Bar</a></li><li>Title companies: <a href="https://www.alta.org/" target="_blank" rel="noopener">American Land Title Association</a></li><li>Notaries: <a href="https://www.nationalnotary.org/" target="_blank" rel="noopener">National Notary Association</a></li></ul><details id="partnerAdmin" class="hidden"><summary><b>Add a vetted partner</b> (only you see this)</summary><form onsubmit="partnerAdd(event)"><div class="row"><select name="kind" aria-label="Type"><option value="attorney">Attorney</option><option value="title">Title company</option><option value="notary">Mobile notary</option></select><input name="name" placeholder="Name or firm" required></div><div class="row"><input name="states" placeholder="States served, e.g. FL, GA"><input name="phone" placeholder="Phone"></div><div class="row"><input name="email" type="email" placeholder="Email"><input name="website" type="url" placeholder="https://website"></div><textarea name="notes" placeholder="Notes: specialty, license number, how you vetted them" maxlength="1000"></textarea><div class="row"><input name="firm_name" placeholder="Firm name"><input name="state" placeholder="State code, e.g. FL" maxlength="2" pattern="[A-Z]{2}"></div><input name="counties_served" placeholder="Counties served, comma separated; * for statewide"><label><input name="flat_fee_review_accepted" type="checkbox"> Accepts flat-fee review requests</label><label><input name="vetted" type="checkbox"> I verified credentials and documented my checks above</label><button class="btn blue" type="submit">Add partner</button><p id="partnerAddStatus" class="small" role="status"></p></form></details></div>
 <div id="view-contracts" class="panel hidden"><h2>📄 Contracts — Worksheets</h2><div class="yellowBox"><b>Important:</b><p class="small">Draft worksheets are not legal advice or a guarantee of compliance. You supply your own attorney and other professionals. Have a licensed attorney in the applicable jurisdiction review your document, fees and authority before anyone signs. Verify case and party details; use the official claim form when required. SQPR is not a party to your transaction merely because you use its software. <a href="guide.html#disclosures" target="_blank" rel="noopener">Read service disclosures and safe-use guidance</a>.</p></div>
 <h3>1) Off-Market Purchase Agreement Worksheet</h3><input id="ctSeller" placeholder="Seller Name"><input id="ctBuyer" placeholder="Buyer Name - You / Your LLC"><input id="ctAddr" placeholder="Property Address"><div class="row"><input id="ctPrice" type="number" placeholder="Purchase Price $"><input id="ctEarnest" type="number" placeholder="Earnest $"></div><div class="row"><input id="ctClose" type="date"><select id="ctCloseType"><option>Cash - As Is</option><option>Cash - With Inspection</option><option>Assignment Allowed</option></select></div><button class="btn blue" onclick="genContract('purchase')">Generate Purchase Worksheet</button><div id="ctOut1" class="greenBox hidden" style="margin-top:10px"></div>
@@ -769,6 +769,7 @@ function renderClaimPipeline(){
 }
 function addDiscoveryCase(button){if(!requireWorkspace())return;
  const {county,deed,parcel,owner,balance,source}=button.dataset;
+ if(countyImportStatus(countyDiscovery,county)!=='automatic'){window.guideNotice?.('This report is not current. Open the official county source before importing.');return;}
  const sourceRecord=countyDiscovery?.counties?.[county]?.records?.find(r=>String(r.taxDeedId)===deed)||{};
  const key=county+'|'+deed.trim().toUpperCase();
  if(surplus.some(record=>record.c+'|'+record.caseNo.trim().toUpperCase()===key)){button.textContent='In my cases';button.disabled=true;return;}
@@ -783,7 +784,7 @@ let countyDiscovery;
 let countyLoading;
 function loadCountyDiscovery(){return countyLoading??=(fetchCountyDiscovery().finally(()=>countyLoading=null));}
 function showCountyDiscovery(){
- if(!countyDiscovery)return;
+ if(!countyDiscovery){const county=document.getElementById('discoveryCounty').value;document.getElementById('discoveryResults').innerHTML=county?'<p>County scan unavailable. Check the official source or try again.</p>'+countyManualActions(county):'';return;}
  document.getElementById('discoveryResults').innerHTML=renderCountyDiscovery(
   countyDiscovery, document.getElementById('discoveryCounty').value,
   document.getElementById('discoverySearch').value.trim().toUpperCase());
@@ -808,50 +809,89 @@ async function fetchCountyDiscovery(){
   status.textContent='County scan loaded. Verify each case with the clerk.';window.rdpValueRefresh?.();
  }catch(error){status.textContent=error.message;}
 }
+function countyImportStatus(batch, county){
+ const source=batch?.counties?.[county];
+ return source?.status==='ok'?(source.stale?'stale':'automatic'):source?'unavailable':'manual';
+}
+function countyDisplayName(county){return /, [A-Z]{2}$/.test(county)?county:county+', FL';}
 function markAutomaticCounties(batch){
- const select=document.getElementById('discoveryCounty');
- const auto=Object.keys(batch.counties).filter(county=>batch.counties[county].status==='ok').sort();
- let group=select.querySelector('optgroup[data-auto]');
- if(!group){group=document.createElement('optgroup');group.dataset.auto='1';select.insertBefore(group,select.options[1]?.parentElement===select?select.options[1]:select.querySelector('optgroup'));}
- group.label='Automatic county lists ('+auto.length+')';
- for(const county of auto){
-  const option=[...select.options].find(o=>o.value===county)||new Option(county,county);
-  option.value=county;option.textContent=county+(/, [A-Z]{2}$/.test(county)?'':', FL')+' ✓';
-  group.append(option);
+ const select=document.getElementById('discoveryCounty'),selected=select.value;
+ const groups=[...document.querySelectorAll('#sourceCounty optgroup')].map(g=>g.cloneNode(true));
+ const configured=Object.keys(batch?.counties||{}).sort();
+ select.replaceChildren(new Option('Select county',''));
+ const fresh=document.createElement('optgroup'),retry=document.createElement('optgroup');
+ fresh.dataset.auto='1';retry.dataset.retry='1';
+ for(const county of configured){
+  const option=new Option(countyDisplayName(county)+(countyImportStatus(batch,county)==='automatic'?' ✓':countyImportStatus(batch,county)==='stale'?' — prior report':' — unavailable'),county);
+  (countyImportStatus(batch,county)==='automatic'?fresh:retry).append(option);
  }
+ fresh.label='Automatic county lists ('+fresh.children.length+')';
+ retry.label='Sources awaiting refresh ('+retry.children.length+')';
+ if(fresh.children.length)select.append(fresh);
+ if(retry.children.length)select.append(retry);
+ for(const group of groups){
+  for(const option of [...group.children])if(configured.includes(option.value))option.remove();
+  if(group.children.length){group.label=group.label.replace(/ ?\(manual import.*?\)$/,'')+' — manual search';select.append(group);}
+ }
+ select.value=[...select.options].some(o=>o.value===selected)?selected:'';
 }
 const OFFICIAL_TERMS={FL:'tax deed surplus funds list clerk',GA:'tax commissioner excess funds list',NC:'surplus funds foreclosure clerk of superior court',SC:'tax sale overage list',OH:'clerk of courts excess funds foreclosure list',TN:'clerk and master delinquent tax sale excess proceeds',IN:'auditor tax sale surplus list',AL:'revenue commissioner tax sale excess funds'};
 const STATE_NAMES={FL:'Florida',GA:'Georgia',NC:'North Carolina',SC:'South Carolina',OH:'Ohio',TN:'Tennessee',IN:'Indiana',AL:'Alabama'};
-function officialSearchLink(county){
+const COUNTY_OFFICIAL_PAGES={
+ 'Polk':'https://polkclerkfl.gov/189/Tax-Deeds',
+ 'Marion':'https://www.marioncountyclerk.org/departments/records-recording/tax-deeds-and-lands-available-for-taxes/unclaimed-funds/',
+ 'Manatee':'https://www.manateeclerk.com/departments/tax-deeds/list-of-unclaimed-funds/',
+ 'Cobb, GA':'https://www.cobbtax.gov/property/delinquent_taxes/index.php',
+ 'Douglas, GA':'https://douglastax.org/excess-funds',
+ 'Brevard':'https://www.brevardclerk.us/services/clerk-services/unclaimed-funds/',
+ 'Orange':'https://www.occompt.com/191/Tax-Deed-Sales',
+ 'Duval':'https://taxdeed.duvalclerk.com/Home/',
+ 'DeSoto':'https://www.desotoclerk.com/clerk-services/tax-deeds/'
+};
+function secureCountyLink(value){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}catch{return null;}}
+function officialSearchLink(county, result){
+ const direct=secureCountyLink(COUNTY_OFFICIAL_PAGES[county]||result?.records?.[0]?.source);
+ if(direct)return '<a href="'+escapeHtml(direct)+'" target="_blank" rel="noopener noreferrer">Open '+escapeHtml(countyDisplayName(county))+' official source</a>';
  const [name,state='FL']=county.split(/, (?=[A-Z]{2}$)/);
- const q=`"${name} County" ${STATE_NAMES[state]||state} ${OFFICIAL_TERMS[state]||'surplus funds list'}`;
- return `<a href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Search for ${escapeHtml(name)} County's official list</a>`;
+ const stateName=window.usCountiesRef?.states?.find(s=>s.code===state)?.name||STATE_NAMES[state]||state;
+ const q=`"${name}" "${stateName}" county ${OFFICIAL_TERMS[state]||'official clerk surplus funds list'}`;
+ return '<a href="https://www.google.com/search?q='+encodeURIComponent(q)+'" target="_blank" rel="noopener noreferrer">Search official records for '+escapeHtml(name+', '+stateName)+'</a> (web search; verify the county and state on the official government or clerk site)';
+}
+function openManualCounty(button){
+ const county=button.dataset.county,select=document.getElementById('sourceCounty');
+ if(![...select.options].some(o=>o.value===county))return;
+ select.value=county;const details=select.closest('details');if(details)details.open=true;
+ select.scrollIntoView({block:'center'});select.focus({preventScroll:true});
+}
+function countyManualActions(county,result){
+ return '<p>'+officialSearchLink(county,result)+'</p><p class="small">Confirm the current balance and case on the official report; then paste its documented rows into the manual import form.</p><button class="btn ghost" type="button" data-county="'+escapeHtml(county)+'" onclick="openManualCounty(this)">Open manual import for this county</button>';
 }
 function renderCountyDiscovery(batch, selected="", query=""){
  if(!batch||!batch.counties||!Number.isFinite(Date.parse(batch.fetchedAt)))throw Error('County scan format is invalid.');
  if(!selected)return '<p>Select a county to view its records.</p>';
  const lockedState=(selected.match(/, ([A-Z]{2})$/)||[])[1];
- if(lockedState&&typeof expansionStateUnlocked==='function'&&!expansionStateUnlocked(lockedState))return `<p>${escapeHtml(selected)} is in an expansion state. Its automated daily county list ${EXPANSION_LOCK}</p><button type="button" class="btn orange" onclick="go('settings');const b=document.getElementById('billingBox');if(b){b.open=true;orBillingShown();b.scrollIntoView()}">See add-ons</button>`;
- if(!Object.hasOwn(batch.counties,selected))return `<p>${escapeHtml(selected)} doesn't post a list the app can read automatically yet. ${officialSearchLink(selected)} (web search; use only the county's own .gov or clerk site), then paste its rows in the "County for this batch" box below. Counties marked ✓ load automatically.</p>`;
+ if(lockedState&&Object.hasOwn(batch.counties,selected)&&typeof expansionStateUnlocked==='function'&&!expansionStateUnlocked(lockedState))return `<p>${escapeHtml(selected)} is in an expansion state. Its automated daily county list ${EXPANSION_LOCK}</p><button type="button" class="btn orange" onclick="go('settings');const b=document.getElementById('billingBox');if(b){b.open=true;orBillingShown();b.scrollIntoView()}">See add-ons</button>`;
+ if(!Object.hasOwn(batch.counties,selected))return `<p><b>Manual source · ${escapeHtml(countyDisplayName(selected))}</b></p><p>Automatic imports are not available for this county yet.</p>${countyManualActions(selected)}`;
  const sections=[];
  for(const [county,result] of [[selected,batch.counties[selected]]]){
   if(result.status!=='ok'){
-   sections.push('<p>'+escapeHtml(county)+': source unavailable on this scan.</p>');
+   sections.push('<p><b>Temporary source outage · '+escapeHtml(countyDisplayName(county))+'</b></p><p>The scheduled scan could not read this source. Try the official source directly; future scans will retry.</p>'+countyManualActions(county,result));
    continue;
   }
   const names=privateLists?.surplusNames?.[county]||{};
   const saved=new Set(surplus.map(record=>record.c+'|'+record.caseNo.trim().toUpperCase()));
   const records=result.records.filter(record=>typeof record.taxDeedId==='string'&&Number.isFinite(record.reportedBalance)&&record.reportedBalance>0&&[record.taxDeedId,record.parcelId].some(value=>String(value||"").toUpperCase().includes(query)));
   const cards=records.map(record=>{
-   const url=new URL(record.source);
-   const source=url.protocol==='https:'&&['app.pascoclerk.com','www.hillsclerk.com','www.marioncountyclerk.org','marioncountyclerk.org','courts.osceolaclerk.com','dekalbtaxga.gov','www.gwinnetttaxcommissioner.com','www.cobbtax.gov','publicaccess.claytoncountyga.gov','tax.chathamcountyga.gov','www.clerk.org'].includes(url.hostname)
-    ?` · <a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">Clerk report</a>`:'';
+   const url=secureCountyLink(record.source);
+   const source=url?` · <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Clerk report</a>`:'';
    const owner=names[record.taxDeedId]||'';
    return `<div class="lead"><b>${escapeHtml(record.taxDeedId)}</b> · ${fmt(record.reportedBalance)} reported balance${source}
     <div class="small">${escapeHtml(record.parcelId||'')}${record.reportDate?' · Report date '+escapeHtml(record.reportDate):''}</div>${owner?`<div class="small">Former owner on clerk report: <b>${escapeHtml(owner)}</b></div>`:''}
-    <button type="button" class="btn" data-county="${escapeHtml(county)}" data-deed="${escapeHtml(record.taxDeedId)}" data-parcel="${escapeHtml(record.parcelId||'')}" data-owner="${escapeHtml(owner)}" data-balance="${record.reportedBalance}" data-source="${escapeHtml(record.source)}" onclick="addDiscoveryCase(this)"${saved.has(county+'|'+record.taxDeedId.trim().toUpperCase())?' disabled>In my cases':'>Add to my cases'}</button>
-    <button type="button" class="btn ghost" data-county="${escapeHtml(county)}" data-parcel="${escapeHtml(record.parcelId||'')}" data-owner="${escapeHtml(owner)}" onclick="findSurplusOwner(this)">Find owner</button><div class="small" aria-live="polite"></div></div>`;
+    <button type="button" class="btn" data-county="${escapeHtml(county)}" data-deed="${escapeHtml(record.taxDeedId)}" data-parcel="${escapeHtml(record.parcelId||'')}" data-owner="${escapeHtml(owner)}" data-balance="${record.reportedBalance}" data-source="${escapeHtml(record.source)}" onclick="addDiscoveryCase(this)"${saved.has(county+'|'+record.taxDeedId.trim().toUpperCase())?' disabled>In my cases':result.stale?' disabled>Await current report':'>Add to my cases'}</button>
+    <button type="button" class="btn ghost" data-county="${escapeHtml(county)}" data-parcel="${escapeHtml(record.parcelId||'')}" data-owner="${escapeHtml(owner)}" onclick="findSurplusOwner(this)"${result.stale?' disabled':''}>Find owner</button><div class="small" aria-live="polite"></div></div>`;
   }).join('');
+  const last=result.lastVerifiedAt&&Number.isFinite(Date.parse(result.lastVerifiedAt))?' Last successful scan: '+escapeHtml(new Date(result.lastVerifiedAt).toLocaleString('en-US',{timeZone:'America/New_York'}))+' Eastern.':'';
+  sections.push(result.stale?'<p><b>Prior report — refresh unavailable</b></p><p>Historical research only; excluded from new lead imports and reported live totals.'+last+'</p>'+countyManualActions(county,result):'<p><b>Automatic import · last scan successful</b></p><p class="small">Report dates are shown where available. Verify every balance and claim status with the clerk.</p>'+officialSearchLink(county,result));
   sections.push(`<details open><summary>${escapeHtml(county)} · ${records.length} to review${result.stale ? " · Last verified report (refresh unavailable)" : ""}</summary>${cards}</details>`);
  }
  return (cloudSession?'':'<p class="small">Sign in under Settings to see former owner names from the clerk reports.</p>')+'<p>Scan time: '+escapeHtml(new Date(batch.fetchedAt).toLocaleString('en-US',{timeZone:'America/New_York'}))+' Eastern</p>'+sections.join('');
@@ -1070,6 +1110,7 @@ async function loadNationwideCounties(){
    group.append(...(ref.counties[st.code]||[]).map(n=>new Option(n.replace(/ (County|Parish|Borough|Census Area|Municipality|City and Borough)$/,'')+', '+st.code)));
    select.append(group);
   }
+  markAutomaticCounties(countyDiscovery);
  }catch{}
 }
 loadNationwideCounties();
@@ -2295,5 +2336,5 @@ function v7OpenDigestLink(){
  else if(bits[0]==='F'){go('foreclosure');}
 }
 addEventListener('DOMContentLoaded',startEntry);
-</script><script src="property-search.js?v=71"></script><script src="deal-desk.js?v=72"></script><script src="outreach.js?v=72"></script><script type="module" src="sprint2.js?v=73"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=72"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=65"></script><script src="launch-pricing.js?v=66"></script><script src="concierge.js?v=73"></script><script src="workspace-guide.js?v=71"></script></body></html>
+</script><script src="property-search.js?v=71"></script><script src="deal-desk.js?v=72"></script><script src="outreach.js?v=72"></script><script type="module" src="sprint2.js?v=74"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=72"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=65"></script><script src="launch-pricing.js?v=66"></script><script src="concierge.js?v=73"></script><script src="workspace-guide.js?v=71"></script></body></html>
 

@@ -11,8 +11,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install playwright==1.56.0 cryptography==44.0.0 pypdf==5.1.0
+          python -m pip install playwright==1.56.0 cryptography==44.0.0 pypdf==5.1.0 openpyxl==3.1.5 xlrd==2.0.1
           python -m playwright install --with-deps chromium
+      - name: Validate all county source parsers
+        run: python -m unittest discover -s discovery -p 'test_*.py'
       - run: |
           python - <<'PY'
           import base64, json, sys
@@ -209,3 +211,4 @@ jobs:
            assert not errors, errors
            print('Clerk list checks passed')
           PY
+

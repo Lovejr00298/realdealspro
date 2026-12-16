@@ -155,6 +155,53 @@ def parse_table(rows, county, source="", columns=None):
     return records
 
 
+DOUGLAS_PAGE = "https://douglastax.org/excess-funds"
+
+
+def parse_douglas(rows, source=DOUGLAS_PAGE):
+    """Only explicit NO in the county's Claimed column is eligible for review."""
+    expected = ["SALE DATE", "DELINQUENT TAXPAYER NAME", "PARCEL NUMBER",
+                "YEARS OPEN", "PURCHASER", "SALE PRICE", "OVERAGE", "CLAIMED"]
+    found = False
+    records = {}
+    for row in rows:
+        headers = [" ".join(str(c).upper().split()) for c in row]
+        if headers == expected:
+            found = True
+            continue
+        if not found or not row:
+            continue
+        if not first_date(str(row[0])):
+            continue
+        if len(row) != len(expected):
+            raise ValueError("Douglas excess funds table row changed")
+        sale, owner, parcel, _, _, _, raw, claimed = row
+        if claimed.strip().upper() != "NO":
+            continue
+        if not re.fullmatch(r"\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}", raw.strip()):
+            raise ValueError("Douglas unclaimed balance is invalid")
+        balance = cell_amount(raw)
+        if balance <= 0:
+            continue
+        if not parcel.strip() or not owner.strip():
+            raise ValueError("Douglas unclaimed row has no parcel or owner")
+        sale_date = cell_date(sale)
+        key = parcel.strip() + "/" + sale_date
+        record = {"county": "Douglas, GA", "taxDeedId": key, "parcelId": parcel.strip(),
+                  "reportedBalance": balance, "saleDate": sale_date, "formerOwner": owner.strip(),
+                  "reportDate": None, "source": source}
+        if key in records and records[key] != record:
+            raise ValueError("Conflicting Douglas balances for the same parcel and sale")
+        records[key] = record
+    if not found:
+        raise ValueError("Douglas excess funds table heading changed")
+    return list(records.values())
+
+
+def fetch_douglas():
+    return parse_douglas(html_rows(fetch(DOUGLAS_PAGE)))
+
+
 def fetch_list(county):
     if county in TABLES:
         t = TABLES[county]
@@ -162,3 +209,4 @@ def fetch_list(county):
         return parse_table(html_rows(data) if t["kind"] == "html" else sheet_rows(data, t["kind"]), county, t["url"], t.get("columns"))
     s = SOURCES[county]
     return parse_rows(pdf_layout(fetch(s["url"])), county, s["owner"], s.get("parcel"), s["url"], s.get("dated", True))
+

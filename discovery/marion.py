@@ -8,7 +8,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 INDEX = "https://www.marioncountyclerk.org/departments/records-recording/tax-deeds-and-lands-available-for-taxes/unclaimed-funds/"
-ROW = re.compile(r"^\s*\d{4}-\d{2}-\d{2}\s+(\d+(?:[ ]*[A-Z])?)\s+\d+\s+([\w-]+)\s+\$\s*(-?\d[\d,]*\.\d{2})(?=\s|$)")
+ROW = re.compile(r"^\s*\d{4}-\d{2}-\d{2}\s+(\d+(?:[ ]*[A-Z])?)\s+\d+\s+([\w-]+)\s+\$?\s*(-?\d[\d,]*\.\d{2})(?=\s|$)")
 
 
 class ReportLinks(HTMLParser):
@@ -28,7 +28,7 @@ class ReportLinks(HTMLParser):
 
 
 def parse_report(content, source):
-    dates = set(re.findall(r"Report run on (\d{2}/\d{2}/\d{4})", content))
+    dates = set(re.findall(r"Report run on (\d{1,2}/\d{1,2}/\d{4})", content))
     if "Tax Deeds Surplus Funds Report" not in content or len(dates) != 1:
         raise ValueError("Unrecognized Marion report")
     report_date = datetime.strptime(dates.pop(), "%m/%d/%Y").date().isoformat()
@@ -69,3 +69,4 @@ def fetch_marion():
     result = subprocess.run(["pdftotext", "-layout", "-", "-"], input=pdf,
                             capture_output=True, check=True, timeout=30)
     return parse_report(result.stdout.decode("utf-8"), source)
+
