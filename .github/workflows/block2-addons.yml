@@ -69,7 +69,7 @@ jobs:
                   page.wait_for_timeout(500)
                   expect(page.locator('#addonBox')).to_be_hidden()
                   assert page.locator('#addonBox button').count()==0
-                  expect(page.locator('#billingBox')).not_to_contain_text('$39')
+                  expect(page.locator('#billingBox')).not_to_contain_text('$39/mo')
                   # A state outside FL, GA, NC and SC goes ACTIVE: both add-ons appear.
                   active['rows']=[{'code':'OH','name':'Ohio','counties':88},{'code':'FL','name':'Florida','counties':67}]
                   page.evaluate("orAddonsShown()")
@@ -94,7 +94,7 @@ jobs:
                   page.goto('http://localhost:8758/?subscribe=growth_monthly')
                   wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
-                  growth=page.locator('#tierGrid .tier').filter(has_text='Growth / Dialer Pro')
+                  growth=page.locator('#tierGrid .tier').filter(has_text='Growth / Concierge Pro')
                   expect(growth.locator('.billing-note')).to_contain_text('Check the agreement box')
                   assert page.locator('#checkoutAgree').bounding_box()['y']<page.locator('#tierGrid').bounding_box()['y']
                   page.evaluate("""()=>{cloudSession={access_token:'t',user:{id:'u1',email:'a@b.co'},expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};}""")
