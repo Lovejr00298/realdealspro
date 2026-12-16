@@ -21,7 +21,7 @@ input[type=text]{width:100%;max-width:600px;padding:10px;font-size:16px;box-sizi
 <iframe id="doc" sandbox="allow-same-origin allow-modals" title="Document" hidden></iframe>
 <p><button type="button" id="pdf" hidden>Download signed PDF</button></p>
 <div id="signing" hidden>
-<p class="small">Read the whole document before signing.</p>
+<p class="small">Read the whole document before signing. Verify the sender, parties, authority and terms; get your own legal advice if needed. SQPR supplies the signing technology, not legal or notarial services, and is not a party merely because this tool is used. Do not sign if you disagree or do not understand. An e-signature is not notarization. Keep this link private.</p>
 <label for="name">Type your full legal name</label>
 <input id="name" type="text" autocomplete="name">
 <p id="padLabel">Draw your signature</p>
@@ -32,7 +32,7 @@ input[type=text]{width:100%;max-width:600px;padding:10px;font-size:16px;box-sizi
 </div>
 <div id="vault" hidden>
 <h2>Upload your documents</h2>
-<p class="small">The sender needs these to file your claim. Files go to a private, secure folder that only the sender can open. On a phone you can take a photo.</p>
+<p class="small">Upload only if you have independently verified the sender and confirmed the documents are necessary for your claim. They are stored in the case-specific storage associated with the sender’s request. Do not share ID, SSN or W-9 through ordinary email or text.</p>
 <label for="photoId">1. Government photo ID (driver's license, state ID or passport), front side</label>
 <input id="photoId" type="file" accept="image/*,application/pdf">
 <button type="button" data-kind="photo_id" data-input="photoId" class="upload">Upload photo ID</button>
@@ -41,8 +41,8 @@ input[type=text]{width:100%;max-width:600px;padding:10px;font-size:16px;box-sizi
 <input id="w9" type="file" accept="image/*,application/pdf">
 <button type="button" data-kind="w9" data-input="w9" class="upload">Upload W-9</button>
 <p id="vaultStatus" role="status"></p>
-<div id="ronBox" hidden><h2>Notarize online</h2><p class="small">Some claim forms must be notarized. If the sender asked you to, you can meet a licensed notary by video.</p><a id="ron" class="ron" target="_blank" rel="noopener noreferrer">Launch Online Notary (RON)</a></div>
 </div>
+<div id="ronBox" hidden><h2>Notarize online</h2><p class="small">If required, use your own qualified independent notary. The external link is a convenience, not a SQPR-provided notary. Verify eligibility, credentials, fees and provider terms directly.</p><a id="ron" class="ron" target="_blank" rel="noopener noreferrer">Launch Online Notary (RON)</a></div>
 <script src="vendor/pdf-lib-1.17.1.min.js"></script>
 <script>
 const API = 'https://jfmedjpcvbwmkytdjbmm.supabase.co/rest/v1/rpc/';
@@ -72,7 +72,9 @@ function show(doc) {
   $('doc').hidden = false;
   $('pdf').hidden = doc.status !== 'signed';
   $('signing').hidden = doc.status !== 'sent';
-  $('vault').hidden = false;
+  const claimMark = new DOMParser().parseFromString(doc.document_html,'text/html').body.dataset.sqprClaimDoc;
+  const isClaim = claimMark === 'yes' || (!claimMark && /surplus|excess funds|excess proceeds|tax deed owner packet/i.test(doc.title));
+  $('vault').hidden = !isClaim;
   if (/^https:\/\//.test(doc.ron_url || '')) { $('ron').href = doc.ron_url; $('ronBox').hidden = false; }
   if (doc.status === 'signed') status('Signed by ' + doc.signed_name + ' on ' + new Date(doc.signed_at).toLocaleString() + '. Download the signed PDF for your records.');
   else { status('Prepared for ' + doc.signer_name + '.'); $('name').value ||= doc.signer_name; }

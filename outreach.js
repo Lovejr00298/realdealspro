@@ -824,7 +824,7 @@ async function statesSetStatus(code, status) {
 // ---- Partner network directory ----
 async function partnersShown() {
   const list = document.getElementById('partnersList');
-  if (!cloudSession) { list.innerHTML = '<p class="small">Sign in under Settings to see vetted partners.</p>'; return; }
+  if (!cloudSession) { list.innerHTML = '<p class="small">Sign in under Settings to see independent professional directory listings.</p>'; return; }
   try {
     await cloudRefresh();
     const [rows, probe] = await Promise.all([cloudRequest('/rest/v1/partner_directory?select=*&order=kind,name'), orAdminCall({action: 'probe'}).catch(() => ({}))]);
@@ -849,7 +849,7 @@ async function partnersShown() {
         }
         return card;
       })];
-    }) : [Object.assign(document.createElement('p'), {className: 'small', textContent: 'No vetted partners listed yet. Use the official directories below to find a licensed professional.'})]));
+    }) : [Object.assign(document.createElement('p'), {className: 'small', textContent: 'No matching professional directory listings yet. Use the official directories below to find a licensed professional.'})]));
   } catch (error) { list.textContent = error.message; }
 }
 async function partnerAdd(event) {
