@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {PGlite}from '@electric-sql/pglite';
-import {pickDeals,draftPacket,approvalTransition,mao,dayEastern}from '../supabase/functions/_shared/concierge.mjs';import {plans}from '../supabase/functions/_shared/founder-prices.ts';
+import {pickDeals,draftPacket,approvalTransition,mao,dayEastern,isPractice,officialProperty}from '../supabase/functions/_shared/concierge.mjs';import {plans}from '../supabase/functions/_shared/founder-prices.ts';
 import {digestHtml}from '../supabase/functions/_shared/digest.ts';
 const st={surplus_on:true,distressed_on:true,surplus_cap:3,distressed_cap:3,minimum_net:10000,minimum_score:70},access={all:false,states:[]};
 const s=(id,net,extra={})=>({c:'Polk',caseNo:id,a:id,owner:'Synthetic Holdings LLC',sale:net,debt:0,saleType:'mortgage',claimStage:'Researching',...extra});
@@ -40,4 +40,17 @@ test('DB founder allocation 15 max, pending holds, paid never recycle, expiratio
  await db.query("insert into auth.users values ($1),($2)",[uuid(1),uuid(2)]);await db.query("insert into concierge_settings(user_id,surplus_on,distressed_on) values($1,true,true)",[uuid(1)]);
  for(let i=1;i<=4;i++){const v=(await db.query("select v8_queue_deal($1,'surplus',$2,'{}') v",[uuid(1),'S'+i])).rows[0].v;assert.equal(Boolean(v),i<=3);}
  await db.exec("set role authenticated");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uuid(2)]);assert.equal((await db.query('select * from concierge_queue')).rows.length,0);await assert.rejects(db.query("update concierge_queue set stage='approved'"),/permission denied/);await db.close();
+});
+
+test('practice records are excluded and official parcel situs must be independently verified before enrichment',async()=>{
+ assert(isPractice(s('TEST',100000,{test:true})));assert(isPractice(p('1420 E Main St, Lakeland')));
+ assert.equal(pickDeals({surplus:[s('2025-CA-004812',99999)],leads:[p('FLAGGED',{sample:true})]}, {},st,access).length,0);
+ const record={state:'FL',c:'Polk',parcelId:'123-456',a:'Unverified entry',mail:'Never use mailing address'};
+ let requested=0;const fixture=async(url)=>{requested++;const q=new URL(url);assert.equal(q.hostname,'services9.arcgis.com');assert.match(q.searchParams.get('where'),/PARCEL_ID = '123-456'/);
+  return {ok:true,json:async()=>({features:[{attributes:{CO_NO:63,PARCEL_ID:'123-456',PHY_ADDR1:'123 VERIFIED ST',PHY_CITY:'LAKELAND',PHY_ZIPCD:'33801'}}]})};};
+ const good=await officialProperty(record,fixture);assert.equal(good?.street,'123 VERIFIED ST');assert.equal(good?.zip,'33801');
+ assert.equal(await officialProperty({...record,test:true},fixture),null);assert.equal(await officialProperty({...record,parcelId:''},fixture),null);assert.equal(requested,1);
+ assert.equal(await officialProperty(record,async()=>({ok:false})),null);
+ assert.equal(await officialProperty(record,async()=>({ok:true,json:async()=>({features:[{attributes:{CO_NO:63,PARCEL_ID:'other',PHY_ADDR1:'123 VERIFIED ST',PHY_CITY:'LAKELAND',PHY_ZIPCD:'33801'}}]})})),null);
+ assert.equal(await officialProperty({...record,state:'OH'},fixture),null);
 });

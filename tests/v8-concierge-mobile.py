@@ -1,6 +1,7 @@
 """Explicit mock-only, no live provider, Stripe, mail or signature traffic."""
 import functools,http.server,os,threading
 from pathlib import Path
+import tempfile
 from playwright.sync_api import sync_playwright,expect
 from mock_auth import mock_auth,wait_workspace
 root=Path(__file__).resolve().parents[1]
@@ -38,6 +39,19 @@ with sync_playwright() as p:
   expect(page.locator('#conciergeSetStatus')).to_contain_text('Saved');assert settings['minimum_net']==10000 and settings['minimum_score']==70
   page.evaluate("go('start')");page.locator('#conciergeRun').click();expect(page.locator('.concierge-card')).to_have_count(6)
   expect(page.locator('#startTop')).to_be_visible()
+  first=page.locator('.concierge-card').first
+  with page.expect_download() as pending_pdf:
+   first.get_by_role('button',name='Download draft packet (PDF)').click()
+  pdf=pending_pdf.value
+  assert pdf.suggested_filename=='SQPR-concierge-draft.pdf'
+  with tempfile.TemporaryDirectory() as tmp:
+   target=Path(tmp)/'draft.pdf';pdf.save_as(target);assert target.read_bytes().startswith(b'%PDF-')
+  # Explicit flag, not merely an unchanged starter-data key.
+  rows[-1]['packet']['row']['test']=True
+  page.reload();wait_workspace(page);expect(page.locator('.concierge-card')).to_have_count(6)
+  practice=page.locator('.concierge-card').last;expect(practice).to_contain_text('PRACTICE RECORD')
+  for label in ['1. Send Draft Packet to Attorney / Title for Review','2. Approve & Send to Client / Seller','Open Deal Details & Strategy →']:
+   expect(practice.get_by_role('button',name=label)).to_be_disabled()
   first=page.locator('.concierge-card').first;step2=first.get_by_role('button',name='2. Approve & Send to Client / Seller');expect(step2).to_be_disabled()
   first.get_by_role('button',name='Open Deal Details & Strategy →').click();drawer=page.locator('#v7Drawer');expect(drawer).to_be_visible();expect(drawer.get_by_role('button',name='Generate / e-sign')).to_be_disabled();expect(drawer.get_by_role('button',name='2. Approve & Send to Client / Seller')).to_be_disabled()
   page.keyboard.press('Escape')

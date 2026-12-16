@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4';
-import {pickDeals,draftPacket,approvalTransition,dayEastern,isPractice} from '../_shared/concierge.mjs';
+import {pickDeals,draftPacket,approvalTransition,dayEastern,isPractice,officialProperty} from '../_shared/concierge.mjs';
 import {unlockedStates} from '../_shared/addon-access.ts';
 import {lookupKey,skipTraceRequest,extractContacts,batchError,validateLookup,type Lookup} from '../skip-trace/index.ts';
 const env=(k:string)=>Deno.env.get(k)??'';
@@ -13,17 +13,16 @@ async function entitled(db:any,user:string){
 }
 export async function enrich(db:any,user:string,row:any,apiKey:string,request=fetch){
  if(isPractice(row))return {contacts:null,enrichment:'Practice record; no paid lookup'};
- if(!apiKey)return {contacts:null,enrichment:'Provider not connected'};
- const parsed=String(row.a||'').match(/^(.+?),\s*([^,]+),\s*([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/);
- const a=row.propertyAddress??row.addressParts??(parsed?{street:parsed[1],city:parsed[2],state:parsed[3],zip:parsed[4]}:{});
- const p:Lookup={street:a.street??row.street??'',city:a.city??row.city??'',state:a.state??row.state??'',zip:a.zip??row.zip??''};
- if(validateLookup(p))return {contacts:null,enrichment:'Full address not available; no paid lookup'};
+ const verifiedProperty=await officialProperty(row,request);
+ if(!verifiedProperty||validateLookup(verifiedProperty))return {contacts:null,enrichment:'Official situs address not verified; no paid lookup'};
+ const p:Lookup=verifiedProperty;
+ if(!apiKey)return {contacts:null,verifiedProperty,enrichment:'Official situs verified; provider not connected'};
  const key=lookupKey(p);
  const {data:cached,error:cacheError}=await db.from('skip_trace_lookups').select('result').eq('user_id',user).eq('query_key',key).order('created_at',{ascending:false}).limit(1).maybeSingle();
- if(cacheError)return {contacts:null,enrichment:'Contact cache unavailable'};
- if(cached)return {contacts:cached.result,enrichment:'Cached; verify match and relationship'};
+ if(cacheError)return {contacts:null,verifiedProperty,enrichment:'Contact cache unavailable'};
+ if(cached)return {contacts:cached.result,verifiedProperty,enrichment:'Cached; verify match and relationship'};
  const {data:ticket,error}=await db.rpc('v7_reserve_lookup',{p_kind:'skip',p_key:key,p_user_id:user});
- if(error||!ticket?.allowed)return {contacts:null,enrichment:'Lookup budget unavailable or exhausted'};
+ if(error||!ticket?.allowed)return {contacts:null,verifiedProperty,enrichment:'Lookup budget unavailable or exhausted'};
  let status='failed';
  try{
   const r=await request('https://api.batchdata.com/api/v1/property/skip-trace',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},body:JSON.stringify({requests:[skipTraceRequest(p)]}),signal:AbortSignal.timeout(12000)});
@@ -31,8 +30,8 @@ export async function enrich(db:any,user:string,row:any,apiKey:string,request=fe
   const contacts=extractContacts(data);
   const {data:tenant}=await db.from('tenant_members').select('tenant_id').eq('user_id',user).maybeSingle();
   const {error:save}=await db.from('skip_trace_lookups').insert({user_id:user,query_key:key,result:contacts,tenant_id:tenant?.tenant_id});if(save)throw Error('Cache save failed');
-  status='completed';return {contacts,enrichment:'Provider results; verify match, possible relatives and entitlement'};
- }catch{return {contacts:null,enrichment:'Lookup failed; no automatic retry'};}
+  status='completed';return {contacts,verifiedProperty,enrichment:'Provider results; verify match, possible relatives and entitlement'};
+ }catch{return {contacts:null,verifiedProperty,enrichment:'Lookup failed; no automatic retry'};}
  finally{await db.rpc('v7_finish_lookup',{p_id:ticket.reservation_id,p_status:status});}
 }
 export async function runUser(db:any,user:string,discovery:any){

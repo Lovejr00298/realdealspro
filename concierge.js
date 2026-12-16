@@ -5,11 +5,15 @@
  section.innerHTML='<h3>Today’s Top Deals — Ready for Review</h3><p class="small">Growth / Concierge Pro & Agency · up to 3 surplus and 3 distressed deals per day. No automatic outreach.</p><button type="button" class="btn orange" id="conciergeRun">Run Daily Concierge Now</button> <button type="button" class="btn ghost" id="conciergeConfigure">Automation settings</button><p id="conciergeStatus" role="status" class="small"></p><div id="conciergeCards"></div>';
  document.getElementById('startTop').after(section);
  const box=document.createElement('details');box.id='conciergeSettings';
- box.innerHTML='<summary><b>Automation &amp; Daily Concierge</b></summary><p class="small">Off by default. When enabled, the server prepares drafts daily using synchronized saved records and eligible county feeds. Each selected record may use one BatchData credit; no provider calls for incomplete addresses or cached matches. Existing monthly allowances apply.</p><form id="conciergeForm"><label><input type="checkbox" name="surplus_on"> Surplus Funds Auto-Prep Queue</label><label>Maximum cases/day <input type="number" name="surplus_cap" min="1" max="3" value="3" required></label><label>Minimum net estimated surplus ($) <input type="number" name="minimum_net" min="10000" max="100000000" step="1" value="10000" required></label><label><input type="checkbox" name="distressed_on"> Distressed Off-Market Property Auto-Prep Queue</label><label>Maximum properties/day <input type="number" name="distressed_cap" min="1" max="3" value="3" required></label><label>Minimum opportunity score <input type="number" name="minimum_score" min="70" max="100" value="70" required></label><button type="submit" class="btn">Save automation settings</button><p role="status" id="conciergeSetStatus" class="small"></p></form>';
+ box.innerHTML='<summary><b>Automation &amp; Daily Concierge</b></summary><p class="small">Off by default. When enabled, the server prepares drafts daily using synchronized saved records and eligible county feeds. Each selected record may use one BatchData credit; no paid provider calls without official parcel address verification or for cached matches. Existing monthly allowances apply.</p><form id="conciergeForm"><label><input type="checkbox" name="surplus_on"> Surplus Funds Auto-Prep Queue</label><label>Maximum cases/day <input type="number" name="surplus_cap" min="1" max="3" value="3" required></label><label>Minimum net estimated surplus ($) <input type="number" name="minimum_net" min="10000" max="100000000" step="1" value="10000" required></label><label><input type="checkbox" name="distressed_on"> Distressed Off-Market Property Auto-Prep Queue</label><label>Maximum properties/day <input type="number" name="distressed_cap" min="1" max="3" value="3" required></label><label>Minimum opportunity score <input type="number" name="minimum_score" min="70" max="100" value="70" required></label><button type="submit" class="btn">Save automation settings</button><p role="status" id="conciergeSetStatus" class="small"></p></form>';
  document.getElementById('alertBox').after(box);
  const status=document.getElementById('conciergeStatus'), cards=document.getElementById('conciergeCards'),form=document.getElementById('conciergeForm'), setStatus=document.getElementById('conciergeSetStatus');
  const esc=escapeHtml, money=v=>v===null||v===undefined?'Needs verification':fmt(v), endpoint='/functions/v1/daily-concierge';
  const key=(r,k)=>k==='surplus'?'S|'+String(r.c||'').trim().toUpperCase().replace(/\s+/g,' ')+'|'+String(r.caseNo||'').trim().toUpperCase().replace(/\s+/g,' '):'P|'+String(r.a||'').trim().toUpperCase().replace(/\s+/g,' ');
+ const str=v=>String(v??'').trim(), norm=v=>str(v).toUpperCase().replace(/\s+/g,' ');
+const sampleCases=new Set(['2025-CA-004812','2025-CA-004933','2025-CA-005101','2025-CA-005220','2025-CA-006102','2025-CA-006340']);
+const sampleAddresses=new Set(['1420 E Main St, Lakeland','815 N Florida Ave, Lakeland','2308 S Bartow Rd, Bartow','512 W Stanford St, Bartow','1907 1st St, Winter Haven','3310 Ave G NW, Winter Haven','710 E Hinson Ave, Haines City','905 N 10th St, Haines City','1204 W Church St, Orlando','88 W Bay St, Tampa'].map(norm));
+const isPractice=r=>!!(isSample(r)||r.test||r.sample||r.demo||sampleCases.has(norm(r.caseNo))||sampleAddresses.has(norm(r.a))||/^(test|sample|demo)\b/i.test(str(r.notes))||/^Former Owner - /i.test(str(r.owner)));
  let rows=[],owner=null,busy=false;
  const call=async payload=>{if(!requireWorkspace())throw Error('Sign in first.');await cloudRefresh();return cloudRequest(endpoint,{method:'POST',signal:AbortSignal.timeout(120000),body:JSON.stringify(payload)});};
  const session=()=>cloudSession?.user?.id;
@@ -41,7 +45,7 @@
  };
  function packetText(q){
   const p=q.packet,r=p.row,n=p.net,w=p.worksheet;
-  return [p.title,'DRAFT — NOT FOR SIGNATURE UNTIL ATTORNEY/TITLE APPROVES',r.a,r.c,r.caseNo?'Case '+r.caseNo:'',r.source?'Official source: '+r.source:'Official source to verify',
+  return [isPractice(r)?'PRACTICE RECORD — DO NOT CONTACT':'',p.title,'DRAFT — NOT FOR SIGNATURE UNTIL ATTORNEY/TITLE APPROVES',r.a,r.c,r.caseNo?'Case '+r.caseNo:'',r.source?'Reported source: '+r.source:'Official source to verify',p.verifiedProperty?'Official parcel situs: '+[p.verifiedProperty.street,p.verifiedProperty.city,p.verifiedProperty.state,p.verifiedProperty.zip].join(', ')+' | '+p.verifiedProperty.source:'Official situs not verified; confirm before contact.',
    n?'Gross '+money(n.gross)+' − open liens '+money(n.liens.total)+' = net estimate '+money(n.net):'',...(n?.liens?.items??[]).map(i=>i.creditor+': '+money(i.amount)+' ('+i.basis+')'),
    p.approach?.title,p.approach?.reason,p.approach?.cap,p.approach?.disclosure,
    w?'ARV '+money(w.arv)+'; repairs '+money(w.repairs)+'; fee '+money(w.fee)+'; MAO '+money(w.maxOffer)+'. '+w.basis:'',
@@ -61,6 +65,7 @@
   const pages=pdf.getPages();pages.forEach((p,i)=>p.drawText('Confidential research draft | Page '+(i+1)+' of '+pages.length,{x:42,y:28,size:9,font,color:muted}));pdf.setTitle('SQPR EquitySurplusPro - Research draft');return pdf.save();
  }
  function materialize(q){
+  if(isPractice(q.packet.row))throw Error('Practice record: archive only.');
   const p=q.packet, kind=q.kind==='surplus'?'surplus':'lead',list=kind==='surplus'?surplus:leads;
   let i=list.findIndex(r=>key(r,q.kind)===q.deal_key);
   if(i<0){const r=p.row;let base=kind==='surplus'?{a:String(r.a),c:String(r.c),caseNo:String(r.caseNo),owner:String(r.owner||'Unknown'),sale:Number(r.sale),debt:Number(r.debt),saleType:r.saleType,source:r.source,claim_status:r.claim_status||'unverified',claimStage:'Researching',rule:'review',confirmed:false}:{...r};
@@ -83,7 +88,7 @@
    location.href='mailto:'+encodeURIComponent(email.trim())+'?subject='+encodeURIComponent('DRAFT for attorney/title review')+'&body='+encodeURIComponent(packetText(q));
    msg.textContent='Draft handed to your email app; send it there. Wait for returned review.';await load();
   });
-  review.disabled=q.stage!=='draft'||isSample(q.packet.row);
+  review.disabled=q.stage!=='draft'||isPractice(q.packet.row);
   const approve=button('2. Approve & Send to Client / Seller',async()=>{
    if(q.stage==='review_requested'){
     if(!confirm('Confirm the attorney/title company returned approval, the owner/seller and contact permission are verified, and the final terms will be checked before sending.')){approve.disabled=false;return;}
@@ -91,10 +96,11 @@
    }
    await load();document.getElementById('v7Drawer')?.close();openDoc(q);
   });
-  approve.disabled=isSample(q.packet.row)||!['review_requested','approved'].includes(q.stage);
+  approve.disabled=isPractice(q.packet.row)||!['review_requested','approved'].includes(q.stage);
   if(q.stage==='review_requested')msg.textContent='Review requested (email delivery not verified). Obtain returned professional approval before step 2.';
   if(q.stage==='approved')msg.textContent='Approved for final document preparation. Check final agreement, then explicitly send the signing link from Documents.';
   const inspect=button('Open Deal Details & Strategy →',async()=>{const {kind,i}=materialize(q);v7OpenDeal(kind,i);});
+  inspect.disabled=isPractice(q.packet.row);
   const download=button('Download draft packet (PDF)',async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await draftPdf(q)],{type:'application/pdf'}));a.download='SQPR-concierge-draft.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);download.disabled=false;});
   const archive=button('Archive queue card',async()=>{if(!confirm('Archive this queue card? The saved case is not removed.')){archive.disabled=false;return;}await call({action:'archive',id:q.id});await load();});
   div.append(review,approve,inspect,download,archive,msg);return div;
@@ -104,13 +110,13 @@
   cards.replaceChildren();for(const kind of ['surplus','distressed']){
    const h=document.createElement('h4');h.textContent=kind==='surplus'?'Surplus Funds Auto-Prep':'Distressed Off-Market Auto-Prep';cards.append(h);
    const list=rows.filter(q=>q.kind===kind);if(!list.length){const p=document.createElement('p');p.className='small';p.textContent='No queued drafts. Enable this queue and run the concierge.';cards.append(p);}
-   for(const q of list){const p=q.packet,r=p.row,card=document.createElement('article');card.className='card concierge-card';card.innerHTML='<b>'+esc(r.a||r.caseNo)+'</b><p class="small">'+esc(q.day)+' · '+esc(q.stage.replaceAll('_',' '))+' · '+esc(r.c)+'</p><p><b>'+esc(kind==='surplus'?money(p.net?.net)+' net estimate · '+p.approach?.badge:p.score+'/100 · MAO '+money(p.worksheet?.maxOffer))+'</b></p><p class="small">'+esc(p.enrichment)+' · '+(p.contacts?.people?.length??0)+' possible people/relations; identity unverified</p><details><summary>Draft packet, disclosures & outreach</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(packetText(q))+'</pre></details>';if(p.contacts){const details=document.createElement('details');details.innerHTML='<summary>Contact enrichment — verify identity before contact</summary><p class="small">'+esc((p.contacts.names??[]).join(', '))+'</p><p class="small">'+esc((p.contacts.people??[]).map(x=>x.name+' · '+(x.relation||'possible owner')+(x.deceased?' · reported deceased':'')).join('; '))+'</p><p class="small">'+esc((p.contacts.phones??[]).map(x=>x.number+(x.dnc?' (do not contact)':'')).join(', '))+'</p><p class="small">'+esc((p.contacts.emails??[]).join(', '))+'</p>';card.append(details);}const warning=document.createElement('p');warning.className='small';warning.textContent=isSample(r)?'PRACTICE RECORD — not a real opportunity. Archive this card; do not contact anyone.':'Research draft: verify official source, amounts and identity before any outreach.';card.append(warning,controls(q));cards.append(card);}
+   for(const q of list){const p=q.packet,r=p.row,card=document.createElement('article');card.className='card concierge-card';card.innerHTML='<b>'+esc(r.a||r.caseNo)+'</b><p class="small">'+esc(q.day)+' · '+esc(q.stage.replaceAll('_',' '))+' · '+esc(r.c)+'</p><p><b>'+esc(kind==='surplus'?money(p.net?.net)+' net estimate · '+p.approach?.badge:p.score+'/100 · MAO '+money(p.worksheet?.maxOffer))+'</b></p><p class="small">'+esc(p.enrichment)+' · '+(p.contacts?.people?.length??0)+' possible people/relations; identity unverified</p><details><summary>Draft packet, disclosures & outreach</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(packetText(q))+'</pre></details>';if(p.contacts){const details=document.createElement('details');details.innerHTML='<summary>Contact enrichment — verify identity before contact</summary><p class="small">'+esc((p.contacts.names??[]).join(', '))+'</p><p class="small">'+esc((p.contacts.people??[]).map(x=>x.name+' · '+(x.relation||'possible owner')+(x.deceased?' · reported deceased':'')).join('; '))+'</p><p class="small">'+esc((p.contacts.phones??[]).map(x=>x.number+(x.dnc?' (do not contact)':'')).join(', '))+'</p><p class="small">'+esc((p.contacts.emails??[]).join(', '))+'</p>';card.append(details);}const warning=document.createElement('p');warning.className='small';warning.textContent=isPractice(r)?'PRACTICE RECORD — not a real opportunity. Archive this card; do not contact anyone.':'Research draft: verify official source, amounts and identity before any outreach.';card.append(warning,controls(q));cards.append(card);}
   }
  }
  document.addEventListener('rdp:deal-open',e=>{
   if(owner!==session())return;const {kind,index}=e.detail,row=(kind==='surplus'?surplus:leads)[index];if(!row)return;
   const q=rows.find(q=>q.deal_key===key(row,kind==='surplus'?'surplus':'distressed'));if(!q)return;
-  const d=document.getElementById('v7Drawer');const buttons=[...d.querySelectorAll('button')];if(q.stage!=='approved'||isSample(q.packet.row))for(const b of buttons)if(['Generate / e-sign','Approve / share','SMS','Call'].includes(b.textContent))b.disabled=true;
+  const d=document.getElementById('v7Drawer');const buttons=[...d.querySelectorAll('button')];if(q.stage!=='approved'||isPractice(q.packet.row))for(const b of buttons)if(['Generate / e-sign','Approve / share','SMS','Call'].includes(b.textContent))b.disabled=true;
   d.querySelector('#v7DrawerMessage').before(controls(q));
  });
  new MutationObserver(()=>{if(!workspaceAuthorized())reset();else if(owner!==session())load();}).observe(document.body,{attributes:true,attributeFilter:['class']});
