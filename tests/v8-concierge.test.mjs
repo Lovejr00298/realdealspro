@@ -20,7 +20,7 @@ test('draft packet contains existing strategy, statute, net itemization, MAO, no
  assert.equal(fs.readFileSync('supabase/functions/_shared/concierge-intel.mjs','utf8'),fs.readFileSync('deal-intel.mjs','utf8'));
 });
 test('All six prices and renewal intervals, no setup on annual plans',()=>{
- const f=plans(),r=plans('retail');assert.deepEqual(Object.values(f).map(x=>[x.cents,x.setup,x.interval]),[[29700,24900,'month'],[297000,0,'year'],[49700,39900,'month'],[497000,0,'year'],[99700,99900,'month'],[997000,0,'year']]);assert.deepEqual(Object.values(r).map(x=>x.cents),[50000,500000,75000,750000,100000,1000000]);
+ const f=plans(),r=plans('retail');assert.deepEqual(Object.values(f).map(x=>[x.cents,x.setup,x.interval]),[[29700,24900,'month'],[297000,0,'year'],[49700,39900,'month'],[497000,0,'year'],[99700,99900,'month'],[997000,0,'year']]);assert.deepEqual(Object.values(r).map(x=>[x.cents,x.setup,x.interval]),[[50000,24900,'month'],[500000,0,'year'],[75000,39900,'month'],[750000,0,'year'],[149700,99900,'month'],[1497000,0,'year']]);
 });
 test('DB founder allocation 15 max, pending holds, paid never recycle, expiration frees unpaid, idempotency, private SQL access, queue caps and RLS',async()=>{
  const db=new PGlite();await db.exec("create role anon;create role authenticated;create role service_role;create schema auth;create schema rdp_private;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create table public.subscriptions(user_id uuid,plan text,status text,stripe_subscription_id text);");
