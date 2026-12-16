@@ -49,6 +49,17 @@
    p.disclosure,'Contact matches and relatives are unverified. Confirm identity and authority before any contact. No sensitive evidence included in this draft.',
    ...p.outreach.map(x=>'Day '+x.day+' draft: '+x.text)].filter(Boolean).join('\n');
  }
+ async function draftPdf(q){
+  const lib=window.PDFLib;if(!lib?.PDFDocument)throw Error('PDF builder unavailable; refresh and retry.');
+  const pdf=await lib.PDFDocument.create(),font=await pdf.embedFont(lib.StandardFonts.Helvetica),bold=await pdf.embedFont(lib.StandardFonts.HelveticaBold),ink=lib.rgb(.06,.13,.23),muted=lib.rgb(.35,.38,.43);
+  const supported=new Set(font.getCharacterSet()),safe=t=>[...String(t)].map(c=>supported.has(c.codePointAt(0))?c:'?').join('');
+  let page,y;function next(){page=pdf.addPage([612,792]);page.drawRectangle({x:0,y:730,width:612,height:62,color:ink});page.drawText('SQPR EquitySurplusPro',{x:42,y:753,size:19,font:bold,color:lib.rgb(1,1,1)});y=704;}
+  next();for(const raw of ('RESEARCH DRAFT - NOT VERIFIED OR FOR SIGNATURE\n'+packetText(q)).split('\n')){
+   let line='';const flush=()=>{if(!line)return;if(y<60)next();page.drawText(line,{x:42,y,size:11,font,color:ink});y-=16;line='';};
+   for(const word of safe(raw).split(/\s+/)){for(let i=0;i<word.length;){let part=word.slice(i);while(font.widthOfTextAtSize(part,11)>528)part=part.slice(0,-1);const candidate=line?line+' '+part:part;if(font.widthOfTextAtSize(candidate,11)>528)flush();line=line?line+' '+part:part;i+=part.length;if(i<word.length)flush();}}flush();y-=7;
+  }
+  const pages=pdf.getPages();pages.forEach((p,i)=>p.drawText('Confidential research draft | Page '+(i+1)+' of '+pages.length,{x:42,y:28,size:9,font,color:muted}));pdf.setTitle('SQPR EquitySurplusPro - Research draft');return pdf.save();
+ }
  function materialize(q){
   const p=q.packet, kind=q.kind==='surplus'?'surplus':'lead',list=kind==='surplus'?surplus:leads;
   let i=list.findIndex(r=>key(r,q.kind)===q.deal_key);
@@ -84,7 +95,7 @@
   if(q.stage==='review_requested')msg.textContent='Review requested (email delivery not verified). Obtain returned professional approval before step 2.';
   if(q.stage==='approved')msg.textContent='Approved for final document preparation. Check final agreement, then explicitly send the signing link from Documents.';
   const inspect=button('Open Deal Details & Strategy →',async()=>{const {kind,i}=materialize(q);v7OpenDeal(kind,i);});
-  const download=button('Download draft packet',async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([packetText(q)],{type:'text/plain'}));a.download='concierge-draft.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);download.disabled=false;});
+  const download=button('Download draft packet (PDF)',async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await draftPdf(q)],{type:'application/pdf'}));a.download='SQPR-concierge-draft.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);download.disabled=false;});
   const archive=button('Archive queue card',async()=>{if(!confirm('Archive this queue card? The saved case is not removed.')){archive.disabled=false;return;}await call({action:'archive',id:q.id});await load();});
   div.append(review,approve,inspect,download,archive,msg);return div;
  }
@@ -93,7 +104,7 @@
   cards.replaceChildren();for(const kind of ['surplus','distressed']){
    const h=document.createElement('h4');h.textContent=kind==='surplus'?'Surplus Funds Auto-Prep':'Distressed Off-Market Auto-Prep';cards.append(h);
    const list=rows.filter(q=>q.kind===kind);if(!list.length){const p=document.createElement('p');p.className='small';p.textContent='No queued drafts. Enable this queue and run the concierge.';cards.append(p);}
-   for(const q of list){const p=q.packet,r=p.row,card=document.createElement('article');card.className='card concierge-card';card.innerHTML='<b>'+esc(r.a||r.caseNo)+'</b><p class="small">'+esc(q.day)+' · '+esc(q.stage.replaceAll('_',' '))+' · '+esc(r.c)+'</p><p><b>'+esc(kind==='surplus'?money(p.net?.net)+' net estimate · '+p.approach?.badge:p.score+'/100 · MAO '+money(p.worksheet?.maxOffer))+'</b></p><p class="small">'+esc(p.enrichment)+' · '+(p.contacts?.people?.length??0)+' possible people/relations; identity unverified</p><details><summary>Draft packet, disclosures & outreach</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(packetText(q))+'</pre></details>';if(p.contacts){const details=document.createElement('details');details.innerHTML='<summary>Contact enrichment — verify identity before contact</summary><p class="small">'+esc((p.contacts.names??[]).join(', '))+'</p><p class="small">'+esc((p.contacts.people??[]).map(x=>x.name+' · '+(x.relation||'possible owner')+(x.deceased?' · reported deceased':'')).join('; '))+'</p><p class="small">'+esc((p.contacts.phones??[]).map(x=>x.number+(x.dnc?' (do not contact)':'')).join(', '))+'</p><p class="small">'+esc((p.contacts.emails??[]).join(', '))+'</p>';card.append(details);}card.append(controls(q));cards.append(card);}
+   for(const q of list){const p=q.packet,r=p.row,card=document.createElement('article');card.className='card concierge-card';card.innerHTML='<b>'+esc(r.a||r.caseNo)+'</b><p class="small">'+esc(q.day)+' · '+esc(q.stage.replaceAll('_',' '))+' · '+esc(r.c)+'</p><p><b>'+esc(kind==='surplus'?money(p.net?.net)+' net estimate · '+p.approach?.badge:p.score+'/100 · MAO '+money(p.worksheet?.maxOffer))+'</b></p><p class="small">'+esc(p.enrichment)+' · '+(p.contacts?.people?.length??0)+' possible people/relations; identity unverified</p><details><summary>Draft packet, disclosures & outreach</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(packetText(q))+'</pre></details>';if(p.contacts){const details=document.createElement('details');details.innerHTML='<summary>Contact enrichment — verify identity before contact</summary><p class="small">'+esc((p.contacts.names??[]).join(', '))+'</p><p class="small">'+esc((p.contacts.people??[]).map(x=>x.name+' · '+(x.relation||'possible owner')+(x.deceased?' · reported deceased':'')).join('; '))+'</p><p class="small">'+esc((p.contacts.phones??[]).map(x=>x.number+(x.dnc?' (do not contact)':'')).join(', '))+'</p><p class="small">'+esc((p.contacts.emails??[]).join(', '))+'</p>';card.append(details);}const warning=document.createElement('p');warning.className='small';warning.textContent='Research draft: verify official source, amounts and identity before any outreach.';card.append(warning,controls(q));cards.append(card);}
   }
  }
  document.addEventListener('rdp:deal-open',e=>{
