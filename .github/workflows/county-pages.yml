@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - concierge.js
+      - workspace-guide.js
       - launch-pricing.js
       - index.html
       - sign.html
@@ -72,7 +73,35 @@ jobs:
         run: |
           (cd discovery && python -m unittest test_georgia test_counties test_clerk_lists test_excess_lists test_wave2a test_wave2b)
           mkdir site
-          cp -r launch-pricing.js concierge.js expansion-addons.mjs vault-packet.mjs signed-pdf.mjs deal-dispatch.mjs deal-intel.js deal-intel.mjs claimant-updates.js claimant-rules.mjs index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js sprint4.js lien-audit.mjs case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
+          cp -r launch-pricing.js concierge.js workspace-guide.js expansion-addons.mjs vault-packet.mjs signed-pdf.mjs deal-dispatch.mjs deal-intel.js deal-intel.mjs claimant-updates.js claimant-rules.mjs index.html sign.html guide.html pricing.html CNAME manifest.webmanifest sw.js sprint4.js lien-audit.mjs case-history.mjs sprint3.js closing-rules.mjs packet.mjs vendor sprint2.js sprint2.css v7-ui-rules.mjs property-search.js deal-desk.js outreach.js us-counties.json icons site/
+          # Fail the publish before upload if a local script, stylesheet, or PWA asset is missing.
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          root = Path("site")
+          missing = []
+          class Assets(HTMLParser):
+              def __init__(self, page):
+                  super().__init__()
+                  self.page = page
+              def handle_starttag(self, tag, pairs):
+                  attrs = dict(pairs)
+                  url = attrs.get("src") if tag == "script" else attrs.get("href") if tag == "link" and set(attrs.get("rel", "").split()) & {"stylesheet", "manifest", "icon", "apple-touch-icon"} else None
+                  if not url:
+                      return
+                  parts = urlsplit(url)
+                  if parts.scheme or parts.netloc or not parts.path:
+                      return
+                  path = root / unquote(parts.path).lstrip("/")
+                  if not path.is_file() or not path.stat().st_size:
+                      missing.append(f"{self.page}: {url}")
+          for page in ("index.html", "pricing.html", "guide.html", "sign.html"):
+              Assets(page).feed((root / page).read_text(encoding="utf-8"))
+          if missing:
+              raise SystemExit("Missing published assets: " + ", ".join(missing))
+          print("Published HTML assets verified.")
+          PY
           python discovery/publish.py > site/county-discovery.json
           python discovery/publish_private.py > site/county-private.json
       - uses: actions/upload-pages-artifact@v3
