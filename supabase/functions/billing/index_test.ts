@@ -57,3 +57,38 @@ Deno.test('add-on checkout is a $39 or $97 monthly subscription with no setup fe
   assertEquals([pass.customer, pass.line_items[0].price_data.unit_amount, pass.metadata.addon, pass.metadata.addon_state], ['cus_1', 9700, 'all_states', '']);
   assertEquals([ADDONS.addon_state_pack.cents, ADDONS.addon_all_states.cents], [3900, 9700]);
 });
+
+Deno.test('all founder and retail checkout amounts and legal entity match the final catalog', () => {
+  const tiers = [
+    ['starter', 29700, 50000, 24900],
+    ['growth', 49700, 75000, 39900],
+    ['agency', 99700, 149700, 99900],
+  ] as const;
+  for (const rate of ['founder', 'retail'] as const) {
+    for (const [key, founder, retail, setup] of tiers) {
+      const amount = rate === 'founder' ? founder : retail;
+      for (const [period, interval] of [['monthly', 'month'], ['yearly', 'year']] as const) {
+        const planKey = key + '_' + period;
+        const plan = plans(rate)[planKey];
+        const p = checkoutParams(plan, planKey, { id: 'mock-user' }, null, 0, {id:'mock-reservation',rate,expires_at:9999999999});
+        const items = p.line_items;
+        assertEquals(items[0].price_data.unit_amount, amount * (interval === 'year' ? 10 : 1));
+        assertEquals(items[0].price_data.recurring?.interval, interval);
+        assert(items[0].price_data.product_data.name.includes('SQPR EquitySurplusPro™'));
+        assert(items[0].price_data.product_data.name.includes('SQPR FIELD SOLUTIONS LLC'));
+        assertEquals(items.length, interval === 'year' ? 1 : 2);
+        if (interval === 'month') {
+          assertEquals(items[1].price_data.unit_amount, setup);
+          assert(!('recurring' in items[1].price_data));
+          assert(items[1].price_data.product_data.name.includes('SQPR FIELD SOLUTIONS LLC'));
+        }
+        assertEquals(p.metadata.rate, rate);
+        assertEquals(p.subscription_data.metadata.plan, planKey);
+        assertEquals(p.metadata.consent_version, '2026-12-16');
+        assert(!('trial_period_days' in p.subscription_data));
+      }
+    }
+  }
+  assert(checkConsent({agree_terms:true,consent_version:'2026-12-15'}), 'stale price consent must fail');
+  assert(!plans('founder').partner, 'free partner access must not create Stripe checkout');
+});

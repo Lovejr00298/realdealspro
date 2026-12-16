@@ -30,7 +30,26 @@ jobs:
                   mock_auth(page)
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
+                  offer={'remaining':12,'cap':15,'paid':3,'held':0,'override':False}
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json=offer))
                   page.goto('http://localhost:8758/pricing.html')
+                  expect(page.locator('#launchAvailability')).to_contain_text('12 of 15')
+                  expect(page.locator('.founder-launch')).to_contain_text("15-Spot Founder's Rate Lock-In")
+                  expect(page.locator('.founder-launch')).to_contain_text('$500 / $750 / $1,497')
+                  expect(page.locator('#terms')).to_contain_text('SQPR EquitySurplusPro™ (operated by SQPR FIELD SOLUTIONS LLC)')
+                  expect(page.locator('#terms')).to_contain_text('$14,970')
+                  assert page.locator('#plans [data-launch-price]').all_inner_texts()==['$297','$497','$997']
+                  assert page.locator('#plans [data-launch-annual]').all_inner_texts()==['$2,970','$4,970','$9,970']
+                  assert page.locator('#plans [data-retail-reference] s').all_inner_texts()==['$500/mo','$750/mo','$1,497/mo']
+                  for title in ['Partner Plan','Starter Pro','Growth / Concierge Pro','Agency White-Label']:
+                      expect(page.locator('#plans').get_by_role('heading',name=title,exact=True)).to_be_visible()
+                  expect(page.locator('#plans')).to_contain_text('SQPR Website Factory™ access')
+                  offer.update(remaining=0,paid=15)
+                  page.reload()
+                  expect(page.locator('#launchAvailability')).to_contain_text('Retail prices now apply')
+                  assert page.locator('#plans [data-launch-price]').all_inner_texts()==['$500','$750','$1,497']
+                  assert page.locator('#plans [data-launch-annual]').all_inner_texts()==['$5,000','$7,500','$14,970']
+                  assert page.locator('#plans [data-retail-reference]:visible').count()==0
                   vs=page.locator('#vsTable')
                   expect(vs).to_be_visible()
                   assert [t.strip() for t in vs.locator('thead th').all_inner_texts()]==['Feature','Other Tools','SQPR EquitySurplusPro™']
@@ -48,7 +67,8 @@ jobs:
                   mock_auth(page)
                   errors=[];bodies=[];active={'rows':[]}
                   page.on('pageerror',lambda e:errors.append(str(e)))
-                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':12,'cap':15,'paid':3,'held':0,'override':False}))
+                  offer={'remaining':12,'cap':15,'paid':3,'held':0,'override':False}
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json=offer))
                   page.route('**/rpc/active_expansion_states',lambda r:r.fulfill(json=active['rows']))
                   page.route('**/rpc/state_vote_counts',lambda r:r.fulfill(json=[{'state_code':'OH','votes':12},{'state_code':'TN','votes':5},{'state_code':'FL','votes':40}]))
                   page.route('**/rest/v1/us_states_ref*',lambda r:r.fulfill(json=[{'code':'FL','scraper_status':'ACTIVE'},{'code':'OH','scraper_status':'COMING_SOON'},{'code':'TN','scraper_status':'COMING_SOON'}]))
@@ -63,9 +83,27 @@ jobs:
                   page.get_by_text('Subscription & billing',exact=True).click()
                   vs=page.locator('#billingBox #vsTable')
                   expect(vs).to_be_visible()
+                  expect(page.locator('#launchAvailability')).to_contain_text('12 of 15')
+                  assert page.locator('#tierGrid [data-launch-price]').all_inner_texts()==['$297','$497','$997']
+                  assert page.locator('#tierGrid [data-launch-annual]').all_inner_texts()==['$2,970','$4,970','$9,970']
+                  expect(page.locator('#checkoutAgreeBox')).to_contain_text('SQPR FIELD SOLUTIONS LLC')
+                  expect(page.locator('#tierGrid')).to_contain_text('SQPR Website Factory™ access')
                   assert vs.bounding_box()['y']<page.locator('#tierGrid').bounding_box()['y']
                   assert vs.evaluate('t=>t.scrollWidth<=t.clientWidth+1')
                   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),'settings overflows'
+                  offer.update(remaining=0,paid=15)
+                  page.evaluate("document.getElementById('billingBox').open=false")
+                  page.evaluate("document.getElementById('billingBox').open=true")
+                  expect(page.locator('#launchAvailability')).to_contain_text('Retail prices now apply')
+                  assert page.locator('#tierGrid [data-launch-price]').all_inner_texts()==['$500','$750','$1,497']
+                  assert page.locator('#tierGrid [data-launch-annual]').all_inner_texts()==['$5,000','$7,500','$14,970']
+                  expect(page.locator('#signupPlan option[value=agency_yearly]')).to_have_text('Agency White-Label — $14,970/year ($0 setup)')
+                  offer.update(remaining=12,paid=3)
+                  page.reload()
+                  wait_workspace(page)
+                  page.get_by_role('button',name='Settings',exact=True).first.click()
+                  page.get_by_text('Subscription & billing',exact=True).click()
+                  expect(page.locator('#launchAvailability')).to_contain_text('12 of 15')
                   page.wait_for_timeout(500)
                   expect(page.locator('#addonBox')).to_be_hidden()
                   assert page.locator('#addonBox button').count()==0
@@ -89,7 +127,7 @@ jobs:
                   page.evaluate("""()=>{cloudSession={access_token:'t',user:{id:'u1',email:'a@b.co'},expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};document.getElementById('checkoutAgree').checked=true;}""")
                   box.get_by_role('button',name='Add State Pack').click()
                   page.wait_for_url('**/pricing.html?checkout=test')
-                  assert bodies[-1]=={'action':'checkout','plan':'addon_state_pack','state':'OH','agree_terms':True,'consent_version':'2026-12-15'},bodies
+                  assert bodies[-1]=={'action':'checkout','plan':'addon_state_pack','state':'OH','agree_terms':True,'consent_version':'2026-12-16'},bodies
                   # Plan, credit-pack and add-on buttons: the message shows beside the tapped button, and checkout opens once the box is checked.
                   page.goto('http://localhost:8758/?subscribe=growth_monthly')
                   wait_workspace(page)
@@ -111,7 +149,7 @@ jobs:
                   page.select_option('#topupPack','topup_500')
                   buy.click()
                   page.wait_for_url('**/pricing.html?checkout=test')
-                  assert bodies[-1]=={'action':'checkout','plan':'topup_500','agree_terms':True,'consent_version':'2026-12-15'},bodies
+                  assert bodies[-1]=={'action':'checkout','plan':'topup_500','agree_terms':True,'consent_version':'2026-12-16'},bodies
                   page.goto('http://localhost:8758')
                   wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()

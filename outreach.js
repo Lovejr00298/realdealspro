@@ -580,7 +580,7 @@ async function orAdmin(action, email) {
   } catch (error) { out.textContent = error.message; }
 }
 
-const OR_CONSENT_VERSION = '2026-12-15';
+const OR_CONSENT_VERSION = '2026-12-16';
 const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Concierge Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
 
 // Shows checkout messages beside the tapped button too, since #billingStatus sits above the plans and is off-screen on phones.
