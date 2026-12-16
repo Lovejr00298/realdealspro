@@ -127,6 +127,7 @@ function ddSetReview(rank, status) {
   if (status === 'Rejected' && !note) { alert('Add a short note explaining why this deal is rejected.'); return; }
   review[id] = {status, note, at: new Date().toISOString()};
   localStorage.setItem(ddReviewKey, JSON.stringify(review));
+  const d=ddShown[rank], row=(d.kind==='Surplus'?surplus:leads)[d.index];if(row){row.reviewStatus=status;save();}
   ddRenderReview();
 }
 
@@ -166,6 +167,7 @@ function ddSetReviewQuiet(id, status) {
   const review = ddRead(ddReviewKey, {});
   review[id] = {...review[id], status, at: new Date().toISOString()};
   localStorage.setItem(ddReviewKey, JSON.stringify(review));
+  const d=ddDeals().find(x=>x.id===id);if(d){const row=(d.kind==='Surplus'?surplus:leads)[d.index];if(row){row.reviewStatus=status;save();}}
 }
 
 function ddSuppressed(contact) {

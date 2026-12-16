@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SQPR EquitySurplusPro™ pricing: surplus funds and off-market deals in FL, GA, NC and SC</title>
-<meta name="description" content="Find surplus funds and off-market deals in Florida, Georgia, North Carolina and South Carolina. Plans from $0 to $697/month.">
+<meta name="description" content="Find surplus funds and off-market deals in Florida, Georgia, North Carolina and South Carolina. Plans from $0 to $997/month.">
 <meta name="theme-color" content="#0b1e3a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png">
 <style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#111;line-height:1.5;background:#f7f9fc}
@@ -9,7 +9,7 @@ header{background:#0b1e3a;color:#fff;padding:36px 16px;text-align:center}header 
 main{max-width:960px;margin:0 auto;padding:16px}h2{color:#0b1e3a;margin-top:32px}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:20px}
 .plan{background:#fff;border:1px solid #dde3ee;border-radius:14px;padding:20px}.plan.best{border:2px solid #f97316}
-.price{font-size:34px;font-weight:700;color:#0b1e3a}.price span{font-size:15px;font-weight:400;color:#555}
+.price{font-size:34px;font-weight:700;color:#0b1e3a}.price span:not([data-launch-price]){font-size:15px;font-weight:400;color:#555}
 .back{position:absolute;left:16px;top:14px;color:#fff;text-decoration:none;font-weight:600;font-size:15px}header{position:relative}
 .btn{display:inline-block;background:#f97316;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:600;margin-top:10px}.btn.alt{background:#0b1e3a}
 ul{padding-left:20px}table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #dde3ee;padding:8px;text-align:left;vertical-align:top}th{background:#eef2f8}
@@ -30,21 +30,21 @@ fetch('https://jfmedjpcvbwmkytdjbmm.supabase.co/rest/v1/rpc/active_expansion_sta
 <main>
 <h2>SQPR EquitySurplusPro&trade; vs. other platforms</h2>
 <div class="vs-wrap"><table class="vs" id="vsTable"><colgroup><col class="vs-f"><col><col></colgroup><thead><tr><th scope="col">Feature</th><th scope="col">Other Tools</th><th scope="col" class="vs-rdp">SQPR EquitySurplusPro&trade;</th></tr></thead><tbody><tr><th scope="row">Dual Pre-Foreclosure Wholesaling + Post-Sale Surplus Lists</th><td>PropStream / Propwire: pre-foreclosure lists, but no post-sale surplus lists. GoHighLevel snapshots: no property data.</td><td class="vs-rdp">Both in one workspace: pre-foreclosure leads for wholesaling and post-sale surplus cases for recovery.</td></tr><tr><th scope="row">Native County Clerk Scrapers &amp; &ldquo;Already Claimed&rdquo; Docket Checks</th><td>National data feeds. No county clerk docket check for claims already filed.</td><td class="vs-rdp">Daily lists pulled from official county clerk sources, with cases flagged when the docket shows a claim already filed or active.</td></tr><tr><th scope="row">Statutory Fee-Cap &amp; State Contract Routing</th><td>No state fee-cap warnings or statute-based contract routing. You bring your own contracts.</td><td class="vs-rdp">Fee-cap warnings with statute notes, and the right state contract picked for each case.</td></tr><tr><th scope="row">Built-In BatchData Skip-Tracing + Mobile ID/W-9 Closing Vault</th><td>PropStream / Propwire: skip tracing, but no claimant ID/W-9 vault. GoHighLevel snapshots: skip tracing needs a third-party add-on.</td><td class="vs-rdp">BatchData skip tracing built in, plus private Photo ID and W-9 upload on the mobile signing page.</td></tr><tr><th scope="row">Turnkey White-Label Sub-Accounts</th><td>GoHighLevel: white-label sub-accounts, but no real-estate or surplus data. PropStream / Propwire: no white-label.</td><td class="vs-rdp">Agency White-Label plan: your domain, logo and colors, 5 agent seats, with the data included.</td></tr></tbody></table><p class="small vs-note">Other Tools means PropStream, Propwire and GoHighLevel snapshots, based on their publicly listed features as of December 2026. Those names are trademarks of their owners, who are not affiliated with SQPR EquitySurplusPro.</p></div>
-<div class="plans" id="plans">
-<div class="plan"><h3>Partner</h3><div class="price">$0<span>/month</span></div><p>E-signed Partner Revenue-Share &amp; Fee-Cap Compliance Agreement. Share 20% of each fee you collect.</p><ul><li>25 BatchData lookups/month</li><li>5 free starter reveals</li><li>Unlocks after you e-sign in the app</li></ul><a class="btn alt" href="/?partner=1">Become a partner</a></div>
-<div class="plan"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Starter Pro</h3><div class="price">$127<span>/month</span></div><p>+ $149 non-refundable setup fee<br>or <b>$1,270/year</b>, setup fee waived</p><ul><li>100 BatchData lookups/month</li><li>Every surplus, foreclosure and property tool</li></ul><a class="btn" href="/?subscribe=starter_monthly">Choose Starter Pro</a></div>
-<div class="plan best"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Growth / Dialer Pro</h3><div class="price">$247<span>/month</span></div><p>+ $249 non-refundable setup fee<br>or <b>$2,470/year</b>, setup fee waived</p><ul><li>350 BatchData lookups/month</li><li>Open-lien checks</li><li>Outreach automation</li></ul><a class="btn" href="/?subscribe=growth_monthly">Choose Growth</a></div>
-<div class="plan"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Agency White-Label</h3><div class="price">$697<span>/month</span></div><p>+ $799 non-refundable setup fee<br>or <b>$6,970/year</b>, setup fee waived</p><ul><li>Custom domain</li><li>Logo and color branding</li><li>5 sub-agent seats</li><li>750 shared lookups/month</li></ul><a class="btn" href="/?subscribe=agency_monthly">Choose Agency</a></div>
+<section class="founder-launch" style="padding:14px;border:2px solid #d97706;border-radius:12px;margin:12px 0;background:#fff7ed;color:#7c2d12"><b>Founder’s Launch Window — First 15 Paid Members Lock In Rate for Life</b><p>Retail prices step up to $500 / $750 / $1,000 once filled. Existing subscription rates remain unchanged.</p><p id="launchAvailability" role="status">Checking launch availability…</p></section><div class="plans" id="plans">
+<div class="plan"><h3>Partner</h3><div class="price">$0<span>/month</span></div><p>E-signed Partner Revenue-Share &amp; Fee-Cap Compliance Agreement. Share 20% of each fee you collect.</p><ul><li>25 BatchData lookups/month</li><li>Includes 5 starter reveals; $0 setup</li><li>Unlocks after you e-sign in the app</li></ul><a class="btn alt" href="/?partner=1">Become a partner</a></div>
+<div class="plan"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Starter Pro</h3><div class="price"><span data-launch-price="297" data-retail-price="500">$297</span><span>/month</span><small style="display:block;font-size:12px;color:#475569">Retail $500/mo</small></div><p>+ $249 non-refundable setup fee<br>or <b>$2,970/year</b>, setup fee waived + 2 months free</p><ul><li>100 BatchData lookups/month</li><li>Every surplus, foreclosure and property tool</li></ul><a class="btn" href="/?subscribe=starter_monthly">Choose Starter Pro</a></div>
+<div class="plan best"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Growth / Concierge Pro</h3><div class="price"><span data-launch-price="497" data-retail-price="750">$497</span><span>/month</span><small style="display:block;font-size:12px;color:#475569">Retail $750/mo</small></div><p>+ $399 non-refundable setup fee<br>or <b>$4,970/year</b>, setup fee waived + 2 months free</p><ul><li>350 BatchData lookups/month</li><li>Open-lien checks</li><li>Daily Top-3 surplus + Top-3 distressed concierge (opt-in)</li><li>Outreach automation</li></ul><a class="btn" href="/?subscribe=growth_monthly">Choose Growth</a></div>
+<div class="plan"><span class="founder">Founder's Rate — Early Adopter Lock-In</span><h3>Agency White-Label</h3><div class="price"><span data-launch-price="997" data-retail-price="1,000">$997</span><span>/month</span><small style="display:block;font-size:12px;color:#475569">Retail $1,000/mo</small></div><p>+ $999 non-refundable setup fee<br>or <b>$9,970/year</b>, setup fee waived + 2 months free</p><ul><li>Custom domain</li><li>Logo and color branding</li><li>5 sub-agent seats</li><li>750 shared lookups/month</li></ul><a class="btn" href="/?subscribe=agency_monthly">Choose Agency</a></div>
 </div>
 <h2>Compare plans</h2>
 <div style="overflow-x:auto"><table>
-<tr><th></th><th>Partner</th><th>Starter Pro</th><th>Growth / Dialer Pro</th><th>Agency White-Label</th></tr>
-<tr><td>Monthly</td><td>$0</td><td>$127</td><td>$247</td><td>$697</td></tr>
-<tr><td>Setup &amp; activation fee (monthly plans, non-refundable)</td><td>None</td><td>$149</td><td>$249</td><td>$799</td></tr>
-<tr><td>Yearly (setup fee waived)</td><td>—</td><td>$1,270</td><td>$2,470</td><td>$6,970</td></tr>
-<tr><td>BatchData lookups per month</td><td>25 + 5 starter reveals</td><td>100</td><td>350</td><td>750 shared</td></tr>
+<tr><th></th><th>Partner</th><th>Starter Pro</th><th>Growth / Concierge Pro</th><th>Agency White-Label</th></tr>
+<tr><td>Founder monthly</td><td>$0</td><td>$297</td><td>$497</td><td>$997</td></tr>
+<tr><td>Future retail monthly</td><td>$0</td><td>$500</td><td>$750</td><td>$1,000</td></tr><tr><td>Setup &amp; activation fee (monthly plans, non-refundable)</td><td>None</td><td>$249</td><td>$399</td><td>$999</td></tr>
+<tr><td>Yearly (setup fee waived + 2 months free)</td><td>—</td><td>$2,970</td><td>$4,970</td><td>$9,970</td></tr>
+<tr><td>BatchData lookups per month</td><td>25 (includes 5 starter reveals)</td><td>100</td><td>350</td><td>750 shared</td></tr>
 <tr><td>Open-lien checks</td><td>—</td><td>—</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Outreach automation</td><td>—</td><td>—</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Daily Top-3 surplus + Top-3 distressed concierge</td><td>—</td><td>—</td><td>Yes</td><td>Yes</td></tr><tr><td>Outreach automation</td><td>—</td><td>—</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Custom domain, logo and colors</td><td>—</td><td>—</td><td>—</td><td>Yes</td></tr>
 <tr><td>Seats</td><td>1</td><td>1</td><td>1</td><td>1 + 5 agents</td></tr>
 <tr><td>Fee split</td><td>20% of fees you collect</td><td>None</td><td>None</td><td>None</td></tr>
@@ -74,4 +74,4 @@ fetch('https://jfmedjpcvbwmkytdjbmm.supabase.co/rest/v1/rpc/active_expansion_sta
 <p><a class="btn" href="#plans">Pick your plan</a></p>
 </main>
 <footer><a href="/">← Back to the app</a> · SQPR EquitySurplusPro™ is operated by SQPR FIELD SOLUTIONS LLC · Data comes from official county and state sources. Always verify amounts with the clerk.</footer>
-</body></html>
+<script src="launch-pricing.js?v=66"></script></body></html>

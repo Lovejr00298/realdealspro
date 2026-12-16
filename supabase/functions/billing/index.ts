@@ -12,15 +12,8 @@ const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 export type Plan = { name: string; cents: number; interval: 'month' | 'year'; setup: number };
-const c = (k: string, d: number) => Number(env(k)) || d;
-export const plans = (): Record<string, Plan> => ({
-  starter_monthly: { name: 'SQPR EquitySurplusPro™ Starter Pro (monthly)', cents: c('STARTER_MONTHLY_CENTS', 12700), interval: 'month', setup: c('STARTER_SETUP_CENTS', 14900) },
-  starter_yearly: { name: 'SQPR EquitySurplusPro™ Starter Pro (yearly)', cents: c('STARTER_YEARLY_CENTS', 127000), interval: 'year', setup: 0 },
-  growth_monthly: { name: 'SQPR EquitySurplusPro™ Growth / Dialer Pro (monthly)', cents: c('GROWTH_MONTHLY_CENTS', 24700), interval: 'month', setup: c('GROWTH_SETUP_CENTS', 24900) },
-  growth_yearly: { name: 'SQPR EquitySurplusPro™ Growth / Dialer Pro (yearly)', cents: c('GROWTH_YEARLY_CENTS', 247000), interval: 'year', setup: 0 },
-  agency_monthly: { name: 'SQPR EquitySurplusPro™ Agency White-Label (monthly)', cents: c('AGENCY_MONTHLY_CENTS', 69700), interval: 'month', setup: c('AGENCY_SETUP_CENTS', 79900) },
-  agency_yearly: { name: 'SQPR EquitySurplusPro™ Agency White-Label (yearly)', cents: c('AGENCY_YEARLY_CENTS', 697000), interval: 'year', setup: 0 },
-});
+import { plans } from '../_shared/founder-prices.ts';
+export { plans } from '../_shared/founder-prices.ts';
 export const TOPUPS: Record<string, { cents: number; credits: number }> = { topup_100: { cents: 4500, credits: 100 }, topup_500: { cents: 17500, credits: 500 } };
 export const BASE_STATES = ['FL', 'GA', 'NC', 'SC'];
 export const ADDONS: Record<string, { addon: 'state_pack' | 'all_states'; name: string; cents: number }> = {
@@ -61,7 +54,7 @@ export function addonParams(key: string, state: string, active: ExpansionState[]
   };
 }
 export const trialDays = () => Math.max(0, Number(env('TRIAL_DAYS') || 0));
-export const CONSENT_VERSION = '2026-12-07';
+export const CONSENT_VERSION = '2026-12-15';
 export const CONSENT_TEXT = 'I agree to the one-time non-refundable Setup & Activation Fee and recurring subscription terms. Setup fees and consumed lookup credits are non-refundable upon activation. I may cancel my recurring subscription anytime before my next renewal date to stop future charges.';
 export const checkConsent = (b: { agree_terms?: unknown; consent_version?: unknown }) =>
   b.agree_terms === true && b.consent_version === CONSENT_VERSION ? null : 'Check the box to agree to the setup fee and subscription terms before checkout.';
@@ -76,7 +69,7 @@ export function form(data: Record<string, unknown>, prefix = ''): string[] {
   });
 }
 
-export function checkoutParams(plan: Plan, planKey: string, user: { id: string; email?: string }, customer: string | null, trial: number) {
+export function checkoutParams(plan: Plan, planKey: string, user: { id: string; email?: string }, customer: string | null, trial: number, reservation?: {id:string; rate:string; expires_at:number}) {
   return {
     mode: 'subscription',
     client_reference_id: user.id,
@@ -86,9 +79,9 @@ export function checkoutParams(plan: Plan, planKey: string, user: { id: string; 
       { quantity: 1, price_data: { currency: 'usd', unit_amount: plan.cents, recurring: { interval: plan.interval }, product_data: { name: plan.name } } },
       ...(plan.setup ? [{ quantity: 1, price_data: { currency: 'usd', unit_amount: plan.setup, product_data: { name: 'Setup & Activation Fee (one-time, non-refundable)' } } }] : []),
     ],
-    metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION },
-    subscription_data: { metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION }, ...(trial ? { trial_period_days: trial } : {}) },
-    allow_promotion_codes: 'true',
+    metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION, ...(reservation ? { founder_reservation:reservation.id, rate:reservation.rate } : {}) },
+    subscription_data: { metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION, ...(reservation ? { founder_reservation:reservation.id, rate:reservation.rate } : {}) }, ...(trial ? { trial_period_days: trial } : {}) },
+    ...(reservation ? { expires_at:reservation.expires_at } : {allow_promotion_codes:'true'}),
     success_url: `${APP}/?billing=success`,
     cancel_url: `${APP}/pricing.html`,
   };
@@ -104,10 +97,10 @@ export function topupParams(key: string, user: { id: string; email?: string }, c
   };
 }
 
-export async function stripe(path: string, body: Record<string, unknown>) {
+export async function stripe(path: string, body: Record<string, unknown>, idempotency?:string) {
   const r = await fetch('https://api.stripe.com/v1/' + path, {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + env('STRIPE_SECRET_KEY'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: 'Bearer ' + env('STRIPE_SECRET_KEY'), 'Content-Type': 'application/x-www-form-urlencoded', ...(idempotency?{'Idempotency-Key':idempotency}:{}) },
     body: form(body).join('&'),
   });
   const data = await r.json();
@@ -122,7 +115,7 @@ if (import.meta.main) Deno.serve(async req => {
   const { data: { user } } = await auth.auth.getUser();
   if (!user) return reply(401, { error: 'Sign in first.' });
   if (!env('STRIPE_SECRET_KEY')) return reply(503, { error: "Billing isn't connected yet. The app owner needs to add the Stripe key." });
-  let body: { action?: string; plan?: string; state?: string; agree_terms?: unknown; consent_version?: unknown };
+  let body: { action?: string; plan?: string; state?: string; agree_terms?: unknown; consent_version?: unknown; rate?: string };
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
   const { data: sub } = await db.from('subscriptions').select('stripe_customer_id,status,plan').eq('user_id', user.id).maybeSingle();
@@ -156,10 +149,17 @@ if (import.meta.main) Deno.serve(async req => {
       const s = await stripe('checkout/sessions', topupParams(key, user, sub?.stripe_customer_id ?? null));
       return reply(200, { url: s.url });
     }
-    const plan = plans()[key];
+    const plan = plans(body.rate==='retail'?'retail':'founder')[key];
     if (!plan) return reply(400, { error: 'Unknown plan.' });
     if (['active', 'trialing', 'past_due'].includes(sub?.status ?? '') && !['comp', 'partner'].includes(sub?.plan ?? '')) return reply(409, { error: 'You already have a subscription. Use Manage billing.' });
-    const s = await stripe('checkout/sessions', checkoutParams(plan, key, user, sub?.stripe_customer_id ?? null, sub?.stripe_customer_id ? 0 : trialDays()));
+    if (!['founder','retail'].includes(body.rate??'')) return reply(409,{error:'Refresh pricing and select the displayed launch or retail rate.'});
+    const {data:reservation,error:reserveError}=await db.rpc('v8_reserve_checkout',{p_user:user.id,p_plan:key,p_rate:body.rate});
+    if(reserveError||!reservation?.id)return reply(409,{error:reserveError?.message||reservation?.error||'Checkout availability unavailable. Refresh pricing.'});
+    if(reservation.url) return reply(200,{url:reservation.url});
+    const s = await stripe('checkout/sessions', checkoutParams(plan, key, user, sub?.stripe_customer_id ?? null, 0, reservation),'rdp-launch-'+reservation.id);
+    const {error:attach}=await db.rpc('v8_attach_checkout',{p_id:reservation.id,p_session:s.id,p_url:s.url});
+    if(attach)throw Error('Checkout was reserved but could not be linked. Retry the same plan; no duplicate checkout will be created.');
+
     return reply(200, { url: s.url });
   } catch (e) {
     return reply(502, { error: (e as Error).message });

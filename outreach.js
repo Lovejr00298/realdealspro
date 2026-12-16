@@ -541,8 +541,8 @@ async function orAdmin(action, email) {
   } catch (error) { out.textContent = error.message; }
 }
 
-const OR_CONSENT_VERSION = '2026-12-07';
-const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Dialer Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
+const OR_CONSENT_VERSION = '2026-12-15';
+const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Concierge Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
 
 // Shows checkout messages beside the tapped button too, since #billingStatus sits above the plans and is off-screen on phones.
 function orBillingNote(btn, text) {
@@ -569,7 +569,7 @@ async function orBilling(action, plan, state, btn) {
     if (btn) btn.disabled = true;
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
-      body: JSON.stringify(action === 'checkout' ? {action, plan, ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
+      body: JSON.stringify(action === 'checkout' ? {action, plan, ...(/^(starter|growth|agency)_/.test(plan||'')?{rate:window.rdpLaunchRate}:{}), ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
     location.href = data.url;

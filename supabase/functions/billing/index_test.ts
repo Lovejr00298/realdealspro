@@ -8,12 +8,12 @@ Deno.test('form encodes nested Stripe params', () => {
 Deno.test('monthly tiers add a one-time setup fee; yearly tiers waive it', () => {
   const m = checkoutParams(plans().growth_monthly, 'growth_monthly', { id: 'u1', email: 'a@b.co' }, null, 0);
   assertEquals(m.line_items.length, 2);
-  assertEquals(m.line_items[1].price_data.unit_amount, 24900);
+  assertEquals(m.line_items[1].price_data.unit_amount, 39900);
   assertEquals(m.subscription_data.metadata.plan, 'growth_monthly');
   const y = checkoutParams(plans().agency_yearly, 'agency_yearly', { id: 'u1' }, 'cus_1', 0);
   assertEquals(y.line_items.length, 1);
-  assertEquals([y.customer, y.line_items[0].price_data.unit_amount], ['cus_1', 697000]);
-  assertEquals([plans().starter_monthly.cents, plans().starter_monthly.setup, plans().agency_monthly.setup], [12700, 14900, 79900]);
+  assertEquals([y.customer, y.line_items[0].price_data.unit_amount], ['cus_1', 997000]);
+  assertEquals([plans().starter_monthly.cents, plans().starter_monthly.setup, plans().agency_monthly.setup], [29700, 24900, 99900]);
 });
 
 Deno.test('consent box and version are required', () => {

@@ -75,6 +75,17 @@ if (import.meta.main) Deno.serve(async req => {
     return new Response('Bad signature', { status: 400 });
   }
   const event = JSON.parse(payload);
+  const session=event.data?.object;
+  const reservation=session?.metadata?.founder_reservation;
+  if(reservation&&['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired','checkout.session.async_payment_failed'].includes(event.type)){
+    const state=event.type==='checkout.session.expired'||event.type==='checkout.session.async_payment_failed'?'expired':session.payment_status==='paid'?'paid':null;
+    if(state){
+      const db=createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'));
+      const {error}=await db.rpc('v8_finish_checkout',{p_id:reservation,p_session:session.id,p_user:session.metadata.user_id,p_state:state});
+      if(error)return Response.json({error:'Checkout reconciliation failed'},{status:500});
+    }
+    return Response.json({ok:true,checkout:state??'awaiting payment'});
+  }
   const feeId = partnerFeeId(event);
   if (feeId) {
     const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));

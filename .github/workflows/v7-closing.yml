@@ -36,7 +36,7 @@ jobs:
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
                   page.route('**/functions/v1/closing-tools',lambda r:r.fulfill(json={'allowed':True}))
-                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':15,'cap':15,'override':False}))
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':15,'cap':15,'paid':0,'held':0,'override':False}))
                   page.goto('http://localhost:8755')
                   wait_workspace(page)
                   page.wait_for_function('typeof v7OpenDeal === "function"')
