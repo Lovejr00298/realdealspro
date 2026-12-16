@@ -73,7 +73,8 @@ footer a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radiu
 #guideNotice{position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(540px,calc(100% - 24px));z-index:40;background:#0b1e3a;color:#fff;border:1px solid #334155;border-radius:12px;padding:12px;box-shadow:0 4px 18px #0003;display:flex;align-items:center;gap:10px;line-height:1.4;font-size:14px}#guideNotice[hidden]{display:none}#guideNoticeText{flex:1}#guideNotice button{border:1px solid #b8c6d8;border-radius:8px;color:#fff;background:transparent;font-size:21px;width:38px;min-height:38px;cursor:pointer}
 #guidePracticeDialog{width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #cbd5e1;border-radius:16px;padding:16px;color:#111;background:#fff}#guidePracticeDialog::backdrop{background:rgba(11,30,58,.64)}.guide-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.guide-dialog-head h2{margin:0;font-size:20px}.guide-dialog-head button{width:auto;padding:8px 14px;margin:0;min-height:44px}.guide-training{background:#fff7ed;color:#7c2d12;border:1px solid #fdba74;padding:11px;border-radius:10px;line-height:1.45}#guideScenarioStep{padding:12px;margin:8px 0;background:#f1f5f9;border-radius:10px;line-height:1.45}#guideScenarioStep h3{margin:0 0 5px;font-size:17px}#guideScenarioStep p{margin:0}#guideScenarioProgress{font-weight:700;color:#0b1e3a}
 @media(min-width:700px){.guide-task-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.guide-task-grid button{min-height:85px}.guide-navigation{grid-template-columns:100px minmax(200px,440px)}}
-</style><link rel="stylesheet" href="sprint2.css?v=56"></head><body class="auth-locked">
+ .value-report{border-color:#b9d6c9;background:#fbfdfc}.value-report h3{margin:0 0 6px;color:#0b1e3a}.value-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.value-metrics>div{min-width:0;padding:10px;border:1px solid #dbe5e0;background:white;border-radius:10px}.value-metrics span,.value-highlight>span{display:block;font-size:13px;line-height:1.3;color:#334155}.value-metrics strong{display:block;font-size:24px;margin-top:4px;overflow-wrap:anywhere;color:#0b1e3a}.value-highlight{padding:12px;border-radius:10px;background:#ecfdf5;border:1px solid #bbdfca}.value-highlight strong{display:block;font-size:25px;margin:5px 0;color:#166534;overflow-wrap:anywhere}.value-highlight p{margin:4px 0}.value-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.value-actions button{flex:1 1 160px;min-width:0;white-space:normal;line-height:1.35}.value-basis{font-size:13px;line-height:1.45;color:#334155}.value-basis summary{cursor:pointer;font-weight:600}@media(min-width:700px){.value-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+ </style><link rel="stylesheet" href="sprint2.css?v=56"></head><body class="auth-locked">
 <header><h1>SQPR EquitySurplusPro™</h1><p>Surplus funds recovery and real estate deals • FL, GA, NC, SC</p><span id="modeBadge" class="badge">DEVICE WORKSPACE — LIVE SERVICES NOT CONNECTED</span></header>
 <main id="entryShell" aria-label="Welcome and account access">
  <section id="entryTour" class="panel hidden"></section>
@@ -804,7 +805,7 @@ async function fetchCountyDiscovery(){
   syncTrackedSales();
   renderForeclosureWatch();
   showCountyDiscovery();
-  status.textContent='County scan loaded. Verify each case with the clerk.';
+  status.textContent='County scan loaded. Verify each case with the clerk.';window.rdpValueRefresh?.();
  }catch(error){status.textContent=error.message;}
 }
 function markAutomaticCounties(batch){
@@ -1429,6 +1430,7 @@ function render(){
  if(!workspaceAuthorized())return;
  renderStart();
  renderStartTop();
+ window.rdpValueRefresh?.();
  rolloverSoldForeclosures();
  renderForeclosureWatch();
  renderDailyReview();
@@ -2293,5 +2295,5 @@ function v7OpenDigestLink(){
  else if(bits[0]==='F'){go('foreclosure');}
 }
 addEventListener('DOMContentLoaded',startEntry);
-</script><script src="property-search.js?v=71"></script><script src="deal-desk.js?v=72"></script><script src="outreach.js?v=72"></script><script type="module" src="sprint2.js?v=66"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=72"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=65"></script><script src="launch-pricing.js?v=66"></script><script src="concierge.js?v=72"></script><script src="workspace-guide.js?v=71"></script></body></html>
+</script><script src="property-search.js?v=71"></script><script src="deal-desk.js?v=72"></script><script src="outreach.js?v=72"></script><script type="module" src="sprint2.js?v=73"></script><script src="vendor/pdf-lib-1.17.1.min.js"></script><script type="module" src="sprint3.js?v=72"></script><script type="module" src="sprint4.js?v=50"></script><script type="module" src="deal-intel.js?v=55"></script><script type="module" src="claimant-updates.js?v=65"></script><script src="launch-pricing.js?v=66"></script><script src="concierge.js?v=73"></script><script src="workspace-guide.js?v=71"></script></body></html>
 
