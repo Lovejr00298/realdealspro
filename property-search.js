@@ -796,6 +796,7 @@ function psSaveLead(index) {
   render();
   psDrawMap(null, true);
   status.textContent = 'Saved ' + p.address + ' to Property Leads.';
+  window.guideNotice?.('Lead saved on this device. Open My saved leads to review; check cloud sync in Settings.');
 }
 
 function psSaveAll() {
@@ -809,6 +810,7 @@ function psSaveAll() {
   render();
   psDrawMap(null, true);
   status.textContent = 'Saved ' + fresh.length + ' properties to Property Leads.';
+  window.guideNotice?.(fresh.length + ' leads saved on this device. Open My saved leads to review.');
 }
 
 function psCsvCell(value) {
