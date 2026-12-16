@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.49.4';
-import {pickDeals,draftPacket,approvalTransition,dayEastern} from '../_shared/concierge.mjs';
+import {pickDeals,draftPacket,approvalTransition,dayEastern,isPractice} from '../_shared/concierge.mjs';
 import {unlockedStates} from '../_shared/addon-access.ts';
 import {lookupKey,skipTraceRequest,extractContacts,batchError,validateLookup,type Lookup} from '../skip-trace/index.ts';
 const env=(k:string)=>Deno.env.get(k)??'';
@@ -77,7 +77,8 @@ if(import.meta.main)Deno.serve(async req=>{
   const p=await req.json();
   if(p.action==='run'){const result=await runUser(db,user.id,await discovery());return reply(200,result);}
   if(['review','approve','archive'].includes(p.action)){
-   const {data:q,error}=await db.from('concierge_queue').select('id,stage').eq('id',p.id).eq('user_id',user.id).maybeSingle();if(error||!q)return reply(404,{error:'Queue card not found'});
+   const {data:q,error}=await db.from('concierge_queue').select('id,stage,packet').eq('id',p.id).eq('user_id',user.id).maybeSingle();if(error||!q)return reply(404,{error:'Queue card not found'});
+   if(p.action!=='archive'&&isPractice(q.packet?.row??{}))return reply(400,{error:'Practice record: archive only.'});
    const stage=approvalTransition(q.stage,p.action,p.reviewed);
    const recipient=String(p.recipient??'').trim();
    if(p.action==='review'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return reply(400,{error:'Enter attorney/title email.'});
