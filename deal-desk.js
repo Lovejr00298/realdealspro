@@ -555,6 +555,7 @@ function ddGenerateDoc(event) {
       a.href = url; a.download = title.replace(/[^A-Za-z0-9]+/g, '-') + '.html'; a.click();
     }
     status.textContent = title + ' generated. Review it with an attorney before use.';
+    window.guideNotice?.('Draft generated. Review the document with a qualified professional before sharing. Nothing was sent.');
   } catch (error) {
     status.textContent = error.message;
   }

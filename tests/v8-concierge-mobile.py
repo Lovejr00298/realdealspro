@@ -34,6 +34,30 @@ with sync_playwright() as p:
   page.route('**/rest/v1/concierge_settings?*',settings_api);page.route('**/rest/v1/concierge_queue?*',queue_api);page.route('**/functions/v1/daily-concierge',run_api)
   page.route('**/county-discovery.json',lambda r:r.fulfill(json={'counties':{},'foreclosureSales':{}}))
   page.goto(base);wait_workspace(page);expect(page.locator('#startTop')).to_be_visible()
+  # First-time navigation and safe guided practice must work across all phone widths.
+  expect(page.locator('#guideTasks button[data-guide-view]')).to_have_count(6)
+  expect(page.locator('#guideSection')).to_have_value('start')
+  page.locator('#guideTasks button[data-guide-target="#discoveryCounty"]').click()
+  expect(page.locator('#view-surplus')).to_be_visible()
+  expect(page.locator('#guideSection')).to_have_value('surplus')
+  expect(page.locator('#guideShortcuts')).to_contain_text('My saved cases')
+  page.locator('#guideHome').click();expect(page.locator('#view-start')).to_be_visible()
+  page.locator('#guideTasks button[data-guide-view="prop-search"]').click()
+  expect(page.locator('#psForm')).to_be_visible();expect(page.locator('#guideShortcuts')).to_contain_text('Find properties near me')
+  page.locator('#guideSection').select_option('contracts');expect(page.locator('#ddDocForm')).to_be_visible()
+  page.locator('#guideHome').click();expect(page.locator('#view-start')).to_be_visible()
+  before_practice=page.evaluate('JSON.stringify({surplus,leads,investors})')
+  page.locator('#guidePracticeOpen').click();practice_center=page.locator('#guidePracticeDialog');expect(practice_center).to_be_visible()
+  for scenario in ('claim','property','documents'):
+   practice_center.locator('#guideScenario').select_option(scenario)
+   expect(practice_center.locator('#guideScenarioProgress')).to_have_text('Step 1 of 4')
+   for step in range(4):practice_center.locator('#guidePracticeNext').click()
+   expect(practice_center.locator('#guideScenarioProgress')).to_contain_text('Practice complete')
+   expect(practice_center.locator('#guidePracticeNext')).to_be_disabled()
+  practice_center.locator('#guidePracticeReset').click();expect(practice_center.locator('#guideScenarioProgress')).to_have_text('Step 1 of 4')
+  practice_center.locator('#guidePracticeClose').click();expect(practice_center).not_to_be_visible()
+  assert page.evaluate('JSON.stringify({surplus,leads,investors})')==before_practice and not events
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.locator('#conciergeConfigure').click();expect(page.locator('#conciergeForm [name=surplus_on]')).not_to_be_checked()
   page.locator('#conciergeForm [name=surplus_on]').check();page.locator('#conciergeForm [name=distressed_on]').check();page.get_by_role('button',name='Save automation settings').click()
   expect(page.locator('#conciergeSetStatus')).to_contain_text('Saved');assert settings['minimum_net']==10000 and settings['minimum_score']==70
@@ -74,6 +98,13 @@ with sync_playwright() as p:
   page.keyboard.press('Escape')
   expect(first.get_by_role('button',name='Open Deal Details & Strategy →')).to_be_enabled()
   first.get_by_role('button',name='Open Deal Details & Strategy →').click();expect(drawer).to_be_visible();page.keyboard.press('Escape')
+  # Explicit local stage feedback describes a record update, not outreach or filing.
+  page.evaluate("setClaimStage(surplus.findIndex(r=>r.caseNo==='QA-0'),'Owner contacted')")
+  expect(page.locator('#guideNotice')).to_be_visible()
+  expect(page.locator('#guideNoticeText')).to_contain_text('does not file a claim or send a message')
+  page.locator('#guideNotice button').click();expect(page.locator('#guideNotice')).not_to_be_visible()
+  page.evaluate("setClaimStage(surplus.findIndex(r=>r.caseNo==='QA-0'),'Researching')")
+  page.locator('#guideNotice button').click()
   # Composer handoff is intercepted by the browser (no actual send); confirm prompts are mock-only.
   page.once('dialog',lambda d:d.accept('reviewer@example.invalid'));first.get_by_role('button',name='1. Send Draft Packet to Attorney / Title for Review').click();expect(step2).to_be_enabled()
   page.once('dialog',lambda d:d.accept());step2.click();expect(page.locator('#view-contracts')).to_be_visible();expect(page.locator('#ddDocType')).to_have_value('surplusAgreement')
@@ -81,5 +112,5 @@ with sync_playwright() as p:
   page.evaluate("go('start')");first=page.locator('.concierge-card').first;page.once('dialog',lambda d:d.accept());first.get_by_role('button',name='Archive queue card').click();expect(page.locator('.concierge-card')).to_have_count(5)
   page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-0'))");page.once('dialog',lambda d:d.accept());page.locator('#v7Drawer').get_by_role('button',name='Remove case').click();assert page.evaluate("!surplus.some(r=>r.caseNo==='QA-0')")
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
-  page.close();print(f'PASS: {width}px settings, 6 drafts, digest, safe practice simulation, repeatable details, actual mock review/approval, PDF, archive and mock removal')
+  page.close();print(f'PASS: {width}px guided home, three practice scenarios, local status, settings, 6 drafts, digest, safe practice simulation, repeatable details, actual mock review/approval, PDF, archive and mock removal')
  browser.close()
