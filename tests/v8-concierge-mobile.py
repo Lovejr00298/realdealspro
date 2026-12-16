@@ -2,6 +2,8 @@
 import functools,http.server,os,threading
 from pathlib import Path
 import tempfile
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright,expect
 from mock_auth import mock_auth,wait_workspace
 root=Path(__file__).resolve().parents[1]
@@ -14,6 +16,9 @@ with sync_playwright() as p:
   page=browser.new_page(viewport={'width':width,'height':850},service_workers='block')
   mock_auth(page); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   settings={};rows=[];events=[]
+  today=datetime.now(ZoneInfo('America/New_York')).date().isoformat()
+  scan=datetime.now(timezone.utc).isoformat()
+  feed={'fetchedAt':scan,'counties':{'Polk':{'status':'ok','records':[{'taxDeedId':'MOCK-VALUE-1','reportedBalance':15000,'parcelId':'123','source':'https://example.invalid'},{'taxDeedId':'MOCK-VALUE-1','reportedBalance':15000,'parcelId':'123','source':'https://example.invalid'},{'taxDeedId':'MOCK-CLAIMED','reportedBalance':30000,'claim_status':'already_claimed_or_active','source':'https://example.invalid'}]},'Stale County':{'status':'ok','stale':True,'records':[{'taxDeedId':'MOCK-STALE','reportedBalance':100000,'source':'https://example.invalid'}]}},'foreclosureSales':{}}
   def settings_api(route):
    if route.request.method=='POST': settings.update(route.request.post_data_json);route.fulfill(json={})
    else:route.fulfill(json=[settings] if settings else [])
@@ -26,14 +31,26 @@ with sync_playwright() as p:
       for kind in ('surplus','distressed'):
        r={'a':f'QA {kind} {i}','c':'Polk','owner':'Synthetic Owner','caseNo':f'QA-{i}','sale':20000,'debt':0,'saleType':'mortgage','claimStage':'Researching','source':'https://example.invalid'}
        packet={'row':r,'title':'Attorney review draft','kind':kind,'net':{'gross':20000,'net':20000,'liens':{'total':0,'items':[]}},'approach':{'badge':'Fee recovery','title':'Fee recovery'},'worksheet':{'arv':200000,'repairs':20000,'fee':10000,'maxOffer':110000,'basis':'Estimate'},'score':85,'disclosure':'Fla. Stat. § 45.033 / § 197.582','enrichment':'Synthetic provider result','contacts':{'names':['Synthetic Owner'],'people':[{'name':'Synthetic Relative','relation':'relative'}]},'outreach':[{'day':x,'text':'Mock only'} for x in (1,3,7)]}
+       if i==0:packet['verifiedProperty']={'street':'123 MOCK ST','source':'https://example.invalid'}
        key=f'S|POLK|QA-{i}' if kind=='surplus' else f'P|QA DISTRESSED {i}'
-       rows.append({'id':kind+str(i),'user_id':uid,'kind':kind,'deal_key':key,'day':'2026-12-15','stage':'draft','packet':packet})
+       rows.append({'id':kind+str(i),'user_id':uid,'kind':kind,'deal_key':key,'day':today,'stage':'draft','packet':packet})
     route.fulfill(json={'added':6})
    else:
     q=next(q for q in rows if q['id']==data['id']);q['stage']={'review':'review_requested','approve':'approved','archive':'archived'}[action];route.fulfill(json={'stage':q['stage']})
   page.route('**/rest/v1/concierge_settings?*',settings_api);page.route('**/rest/v1/concierge_queue?*',queue_api);page.route('**/functions/v1/daily-concierge',run_api)
-  page.route('**/county-discovery.json',lambda r:r.fulfill(json={'counties':{},'foreclosureSales':{}}))
+  page.route('**/county-discovery.json',lambda r:r.fulfill(json=feed))
   page.goto(base);wait_workspace(page);expect(page.locator('#startTop')).to_be_visible()
+  expect(page.locator('#valueReport')).to_be_visible()
+  expect(page.locator('#valueCountyLists')).to_have_text('1')
+  expect(page.locator('#valueCountyRecords')).to_have_text('1')
+  expect(page.locator('#valueDrafts')).to_have_text('0')
+  expect(page.locator('#valuePaid')).to_have_text('0')
+  expect(page.locator('#valueAutomationStatus')).to_contain_text('off')
+  # Paid status is a user-recorded count, not an inferred payout from reported sale/debt.
+  page.evaluate("surplus.push({c:'Mock County',caseNo:'MOCK-VALUE-PAID',claimStage:'Paid',sale:99999,debt:0},{c:'Mock County',caseNo:'MOCK-VALUE-PRACTICE',claimStage:'Paid',test:true});rdpValueRefresh()")
+  expect(page.locator('#valuePaid')).to_have_text('1')
+  page.evaluate("surplus.splice(-2);rdpValueRefresh()")
+  expect(page.locator('#valuePaid')).to_have_text('0')
   # First-time navigation and safe guided practice must work across all phone widths.
   expect(page.locator('#guideTasks button[data-guide-view]')).to_have_count(6)
   expect(page.locator('#guideSection')).to_have_value('start')
@@ -68,6 +85,22 @@ with sync_playwright() as p:
   expect(page.locator('#conciergeSetStatus')).to_contain_text('Saved');assert settings['minimum_net']==10000 and settings['minimum_score']==70
   page.evaluate("go('start')");page.locator('#conciergeRun').click();expect(page.locator('.concierge-card')).to_have_count(6)
   expect(page.locator('#startTop')).to_be_visible()
+  expect(page.locator('#valueDrafts')).to_have_text('6')
+  expect(page.locator('#valueToday')).to_have_text('6')
+  expect(page.locator('#valueAddresses')).to_have_text('2')
+  expect(page.locator('#valueEstimate')).to_contain_text('60,000')
+  expect(page.locator('#valueEstimateNote')).to_contain_text('Not money recovered or revenue')
+  expect(page.locator('#valueAutomationStatus')).to_contain_text('enabled')
+  old_events=list(events)
+  page.locator('#valueRefreshBtn').click();expect(page.locator('#valueExportStatus')).to_contain_text('Refresh finished')
+  expect(page.locator('#valueDrafts')).to_have_text('6')
+  assert old_events==events
+  with page.expect_download() as value_pdf:
+   page.locator('#valueDownload').click()
+  assert value_pdf.value.suggested_filename=='SQPR-automatic-value-report.pdf'
+  assert Path(value_pdf.value.path()).read_bytes().startswith(b'%PDF-')
+  assert old_events==events
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   first=page.locator('.concierge-card').first
   with page.expect_download() as pending_pdf:
    first.get_by_role('button',name='Download draft packet (PDF)').click()
@@ -79,6 +112,8 @@ with sync_playwright() as p:
   rows[-1]['packet']['row']['test']=True
   page.reload();wait_workspace(page);expect(page.locator('.concierge-card')).to_have_count(6)
   practice=page.locator('.concierge-card').last;expect(practice).to_contain_text('PRACTICE RECORD')
+  expect(page.locator('#valueDrafts')).to_have_text('5')
+  expect(page.locator('#valueToday')).to_have_text('5')
   for label in ['1. Send Draft Packet to Attorney / Title for Review','2. Confirm Review & Prepare Client / Seller Agreement']:
    expect(practice.get_by_role('button',name=label)).to_be_disabled()
   # The screenshot case: grey disabled actions explain why, while practice detail opens safely.
