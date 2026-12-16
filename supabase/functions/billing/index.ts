@@ -54,8 +54,8 @@ export function addonParams(key: string, state: string, active: ExpansionState[]
   };
 }
 export const trialDays = () => Math.max(0, Number(env('TRIAL_DAYS') || 0));
-export const CONSENT_VERSION = '2026-12-15';
-export const CONSENT_TEXT = 'I agree to the one-time non-refundable Setup & Activation Fee and recurring subscription terms. Setup fees and consumed lookup credits are non-refundable upon activation. I may cancel my recurring subscription anytime before my next renewal date to stop future charges.';
+export const CONSENT_VERSION = '2026-12-16';
+export const CONSENT_TEXT = 'I agree to the SQPR EquitySurplusPro™ (operated by SQPR FIELD SOLUTIONS LLC) Terms of Service, the displayed recurring price and applicable one-time Setup & Activation Fee for monthly plans. Annual plans waive the setup fee and include 2 months free. Setup fees and consumed lookup credits are non-refundable upon activation, subject to applicable law. I may cancel before the next renewal date to stop future charges.';
 export const checkConsent = (b: { agree_terms?: unknown; consent_version?: unknown }) =>
   b.agree_terms === true && b.consent_version === CONSENT_VERSION ? null : 'Check the box to agree to the setup fee and subscription terms before checkout.';
 
@@ -77,7 +77,7 @@ export function checkoutParams(plan: Plan, planKey: string, user: { id: string; 
     customer_email: customer ? undefined : user.email,
     line_items: [
       { quantity: 1, price_data: { currency: 'usd', unit_amount: plan.cents, recurring: { interval: plan.interval }, product_data: { name: plan.name } } },
-      ...(plan.setup ? [{ quantity: 1, price_data: { currency: 'usd', unit_amount: plan.setup, product_data: { name: 'Setup & Activation Fee (one-time, non-refundable)' } } }] : []),
+      ...(plan.setup ? [{ quantity: 1, price_data: { currency: 'usd', unit_amount: plan.setup, product_data: { name: 'SQPR FIELD SOLUTIONS LLC — Setup & Activation Fee (one-time, non-refundable)' } } }] : []),
     ],
     metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION, ...(reservation ? { founder_reservation:reservation.id, rate:reservation.rate } : {}) },
     subscription_data: { metadata: { user_id: user.id, plan: planKey, consent_version: CONSENT_VERSION, ...(reservation ? { founder_reservation:reservation.id, rate:reservation.rate } : {}) }, ...(trial ? { trial_period_days: trial } : {}) },
