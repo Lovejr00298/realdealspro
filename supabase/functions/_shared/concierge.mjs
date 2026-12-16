@@ -7,7 +7,11 @@ export const dayEastern=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZon
 export const dealKey=(r,kind)=>kind==='surplus'?'S|'+norm(r.c)+'|'+norm(r.caseNo):'P|'+norm(r.a);
 export const stateOf=r=>str(r.state).match(/^[A-Z]{2}$/)?r.state:countyState(r.c);
 export const saleTypeOf=r=>r.saleType|| (stateOf(r)==='OH'||r.rolledFrom||/(^|[\s-])CA([\s-]|$)/i.test(str(r.caseNo))?'mortgage':'taxdeed');
+const sampleCases=new Set(['2025-CA-004812','2025-CA-004933','2025-CA-005101','2025-CA-005220','2025-CA-006102','2025-CA-006340']);
+const sampleAddresses=new Set(['1420 E Main St, Lakeland','815 N Florida Ave, Lakeland','2308 S Bartow Rd, Bartow','512 W Stanford St, Bartow','1907 1st St, Winter Haven','3310 Ave G NW, Winter Haven','710 E Hinson Ave, Haines City','905 N 10th St, Haines City','1204 W Church St, Orlando','88 W Bay St, Tampa'].map(norm));
+export const isPractice=r=>!!(r.test||r.sample||r.demo||sampleCases.has(norm(r.caseNo))||sampleAddresses.has(norm(r.a))||/^(test|sample|demo)\b/i.test(str(r.notes))||/^Former Owner - /i.test(str(r.owner)));
 export function isUnworked(r,kind){
+ if(isPractice(r))return false;
  const stage=str(r.reviewStatus&&r.reviewStatus!=='New'?r.reviewStatus:r.claimStage||r.stage||r.status).toLowerCase();
  return !r.test&&!/^(test|sample)\b/i.test(str(r.owner||r.caseNo))&&!r.onHold&&!r.vault&&!r.worked&&!r.contacted&&!r.signature&&!r.signedAt&&!r.agreementSent&&!r.claimActivity&&
   !['disbursed','active_claim','claimed','paid'].includes(str(r.claim_activity).toLowerCase())&&
