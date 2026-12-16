@@ -50,11 +50,30 @@ with sync_playwright() as p:
   rows[-1]['packet']['row']['test']=True
   page.reload();wait_workspace(page);expect(page.locator('.concierge-card')).to_have_count(6)
   practice=page.locator('.concierge-card').last;expect(practice).to_contain_text('PRACTICE RECORD')
-  for label in ['1. Send Draft Packet to Attorney / Title for Review','2. Approve & Send to Client / Seller','Open Deal Details & Strategy →']:
+  for label in ['1. Send Draft Packet to Attorney / Title for Review','2. Confirm Review & Prepare Client / Seller Agreement']:
    expect(practice.get_by_role('button',name=label)).to_be_disabled()
-  first=page.locator('.concierge-card').first;step2=first.get_by_role('button',name='2. Approve & Send to Client / Seller');expect(step2).to_be_disabled()
-  first.get_by_role('button',name='Open Deal Details & Strategy →').click();drawer=page.locator('#v7Drawer');expect(drawer).to_be_visible();expect(drawer.get_by_role('button',name='Generate / e-sign')).to_be_disabled();expect(drawer.get_by_role('button',name='2. Approve & Send to Client / Seller')).to_be_disabled()
+  # The screenshot case: grey disabled actions explain why, while practice detail opens safely.
+  expect(practice).to_contain_text('Steps 1 and 2 are disabled')
+  disabled_color=practice.get_by_role('button',name='1. Send Draft Packet to Attorney / Title for Review').evaluate("(el)=>getComputedStyle(el).backgroundColor")
+  assert disabled_color=='rgb(226, 232, 240)',disabled_color
+  before=list(events);saved=page.evaluate('({surplus:surplus.length,leads:leads.length})')
+  practice.get_by_role('button',name='Open Deal Details & Strategy →').click()
+  dialog=page.locator('#conciergePracticeDialog');expect(dialog).to_be_visible()
+  expect(dialog).to_contain_text('Training only');expect(dialog.locator('#conciergePracticePacket')).to_contain_text('PRACTICE RECORD')
+  expect(dialog.locator('#conciergePracticeStep2')).to_be_disabled()
+  dialog.locator('#conciergePracticeStep1').click();expect(dialog.locator('#conciergePracticeProgress')).to_contain_text('Step 1 passed');expect(dialog.locator('#conciergePracticeStep2')).to_be_enabled()
+  dialog.locator('#conciergePracticeStep2').click();expect(dialog.locator('#conciergePracticeProgress')).to_contain_text('Practice passed')
+  dialog.locator('#conciergePracticeReset').click();expect(dialog.locator('#conciergePracticeStep2')).to_be_disabled()
+  dialog.locator('#conciergePracticeClose').click();expect(dialog).not_to_be_visible()
+  expect(practice.get_by_role('button',name='Open Deal Details & Strategy →')).to_be_enabled()
+  page.locator('#conciergePractice').click();expect(dialog).to_be_visible();expect(dialog).to_contain_text('Synthetic training example')
+  dialog.locator('#conciergePracticeClose').click()
+  assert events==before and page.evaluate('({surplus:surplus.length,leads:leads.length})')==saved
+  first=page.locator('.concierge-card').first;step2=first.get_by_role('button',name='2. Confirm Review & Prepare Client / Seller Agreement');expect(step2).to_be_disabled()
+  first.get_by_role('button',name='Open Deal Details & Strategy →').click();drawer=page.locator('#v7Drawer');expect(drawer).to_be_visible();expect(drawer.get_by_role('button',name='Generate / e-sign')).to_be_disabled();expect(drawer.get_by_role('button',name='2. Confirm Review & Prepare Client / Seller Agreement')).to_be_disabled()
   page.keyboard.press('Escape')
+  expect(first.get_by_role('button',name='Open Deal Details & Strategy →')).to_be_enabled()
+  first.get_by_role('button',name='Open Deal Details & Strategy →').click();expect(drawer).to_be_visible();page.keyboard.press('Escape')
   # Composer handoff is intercepted by the browser (no actual send); confirm prompts are mock-only.
   page.once('dialog',lambda d:d.accept('reviewer@example.invalid'));first.get_by_role('button',name='1. Send Draft Packet to Attorney / Title for Review').click();expect(step2).to_be_enabled()
   page.once('dialog',lambda d:d.accept());step2.click();expect(page.locator('#view-contracts')).to_be_visible();expect(page.locator('#ddDocType')).to_have_value('surplusAgreement')
@@ -62,5 +81,5 @@ with sync_playwright() as p:
   page.evaluate("go('start')");first=page.locator('.concierge-card').first;page.once('dialog',lambda d:d.accept());first.get_by_role('button',name='Archive queue card').click();expect(page.locator('.concierge-card')).to_have_count(5)
   page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-0'))");page.once('dialog',lambda d:d.accept());page.locator('#v7Drawer').get_by_role('button',name='Remove case').click();assert page.evaluate("!surplus.some(r=>r.caseNo==='QA-0')")
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
-  page.close();print(f'PASS: {width}px settings, 6 drafts, digest, drawer approval, document prefill, archive and mock removal')
+  page.close();print(f'PASS: {width}px settings, 6 drafts, digest, safe practice simulation, repeatable details, actual mock review/approval, PDF, archive and mock removal')
  browser.close()
