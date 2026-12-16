@@ -31,7 +31,7 @@ jobs:
                   errors=[]
                   page.on('pageerror',lambda e:errors.append(str(e)))
                   page.route('**/county-discovery.json',lambda route:route.fulfill(json=scan))
-                  page.route('**/rpc/v7_founder_availability',lambda route:route.fulfill(json={'remaining':12,'cap':15,'override':False}))
+                  page.route('**/rpc/v7_founder_availability',lambda route:route.fulfill(json={'remaining':12,'cap':15,'paid':3,'held':0,'override':False}))
                   page.goto('http://localhost:8754')
                   wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()

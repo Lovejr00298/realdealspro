@@ -1,0 +1,52 @@
+"""Explicit mock-only, no live provider, Stripe, mail or signature traffic."""
+import functools,http.server,os,threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+from mock_auth import mock_auth,wait_workspace
+root=Path(__file__).resolve().parents[1]
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root)))
+threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}'
+uid='00000000-0000-0000-0000-000000000001'
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox'])
+ for width in (320,390,414):
+  page=browser.new_page(viewport={'width':width,'height':850},service_workers='block')
+  mock_auth(page); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  settings={};rows=[];events=[]
+  def settings_api(route):
+   if route.request.method=='POST': settings.update(route.request.post_data_json);route.fulfill(json={})
+   else:route.fulfill(json=[settings] if settings else [])
+  def queue_api(route):route.fulfill(json=[q for q in rows if q['stage']!='archived'])
+  def run_api(route):
+   data=route.request.post_data_json;action=data['action'];events.append(action)
+   if action=='run':
+    if not rows:
+     for i in range(3):
+      for kind in ('surplus','distressed'):
+       r={'a':f'QA {kind} {i}','c':'Polk','owner':'Synthetic Owner','caseNo':f'QA-{i}','sale':20000,'debt':0,'saleType':'mortgage','claimStage':'Researching','source':'https://example.invalid'}
+       packet={'row':r,'title':'Attorney review draft','kind':kind,'net':{'gross':20000,'net':20000,'liens':{'total':0,'items':[]}},'approach':{'badge':'Fee recovery','title':'Fee recovery'},'worksheet':{'arv':200000,'repairs':20000,'fee':10000,'maxOffer':110000,'basis':'Estimate'},'score':85,'disclosure':'Fla. Stat. § 45.033 / § 197.582','enrichment':'Synthetic provider result','contacts':{'names':['Synthetic Owner'],'people':[{'name':'Synthetic Relative','relation':'relative'}]},'outreach':[{'day':x,'text':'Mock only'} for x in (1,3,7)]}
+       key=f'S|POLK|QA-{i}' if kind=='surplus' else f'P|QA DISTRESSED {i}'
+       rows.append({'id':kind+str(i),'user_id':uid,'kind':kind,'deal_key':key,'day':'2026-12-15','stage':'draft','packet':packet})
+    route.fulfill(json={'added':6})
+   else:
+    q=next(q for q in rows if q['id']==data['id']);q['stage']={'review':'review_requested','approve':'approved','archive':'archived'}[action];route.fulfill(json={'stage':q['stage']})
+  page.route('**/rest/v1/concierge_settings?*',settings_api);page.route('**/rest/v1/concierge_queue?*',queue_api);page.route('**/functions/v1/daily-concierge',run_api)
+  page.route('**/county-discovery.json',lambda r:r.fulfill(json={'counties':{},'foreclosureSales':{}}))
+  page.goto(base);wait_workspace(page);expect(page.locator('#startTop')).to_be_visible()
+  page.locator('#conciergeConfigure').click();expect(page.locator('#conciergeForm [name=surplus_on]')).not_to_be_checked()
+  page.locator('#conciergeForm [name=surplus_on]').check();page.locator('#conciergeForm [name=distressed_on]').check();page.get_by_role('button',name='Save automation settings').click()
+  expect(page.locator('#conciergeSetStatus')).to_contain_text('Saved');assert settings['minimum_net']==10000 and settings['minimum_score']==70
+  page.evaluate("go('start')");page.locator('#conciergeRun').click();expect(page.locator('.concierge-card')).to_have_count(6)
+  expect(page.locator('#startTop')).to_be_visible()
+  first=page.locator('.concierge-card').first;step2=first.get_by_role('button',name='2. Approve & Send to Client / Seller');expect(step2).to_be_disabled()
+  first.get_by_role('button',name='Open Deal Details & Strategy →').click();drawer=page.locator('#v7Drawer');expect(drawer).to_be_visible();expect(drawer.get_by_role('button',name='Generate / e-sign')).to_be_disabled();expect(drawer.get_by_role('button',name='2. Approve & Send to Client / Seller')).to_be_disabled()
+  page.keyboard.press('Escape')
+  # Composer handoff is intercepted by the browser (no actual send); confirm prompts are mock-only.
+  page.once('dialog',lambda d:d.accept('reviewer@example.invalid'));first.get_by_role('button',name='1. Send Draft Packet to Attorney / Title for Review').click();expect(step2).to_be_enabled()
+  page.once('dialog',lambda d:d.accept());step2.click();expect(page.locator('#view-contracts')).to_be_visible();expect(page.locator('#ddDocType')).to_have_value('surplusAgreement')
+  assert events[:3]==['run','review','approve'],events
+  page.evaluate("go('start')");first=page.locator('.concierge-card').first;page.once('dialog',lambda d:d.accept());first.get_by_role('button',name='Archive queue card').click();expect(page.locator('.concierge-card')).to_have_count(5)
+  page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='QA-0'))");page.once('dialog',lambda d:d.accept());page.locator('#v7Drawer').get_by_role('button',name='Remove case').click();assert page.evaluate("!surplus.some(r=>r.caseNo==='QA-0')")
+  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors
+  page.close();print(f'PASS: {width}px settings, 6 drafts, digest, drawer approval, document prefill, archive and mock removal')
+ browser.close()

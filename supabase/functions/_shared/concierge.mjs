@@ -1,0 +1,67 @@
+import {recommendApproach,netSurplus,heirsOf} from './concierge-intel.mjs';
+import {claimSignal,propertyScore,verifiedDeadline} from './v7-rules.ts';
+import {countyState,countyUnlocked} from './addon-access.ts';
+const str=v=>String(v??'').trim(), norm=v=>str(v).toUpperCase().replace(/\s+/g,' ');
+const num=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))||Number(v)<0?null:Number(v);
+export const dayEastern=(d=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+export const dealKey=(r,kind)=>kind==='surplus'?'S|'+norm(r.c)+'|'+norm(r.caseNo):'P|'+norm(r.a);
+export const stateOf=r=>str(r.state).match(/^[A-Z]{2}$/)?r.state:countyState(r.c);
+export const saleTypeOf=r=>r.saleType|| (stateOf(r)==='OH'||r.rolledFrom||/(^|[\s-])CA([\s-]|$)/i.test(str(r.caseNo))?'mortgage':'taxdeed');
+export function isUnworked(r,kind){
+ const stage=str(r.reviewStatus&&r.reviewStatus!=='New'?r.reviewStatus:r.claimStage||r.stage||r.status).toLowerCase();
+ return !r.test&&!/^(test|sample)\b/i.test(str(r.owner||r.caseNo))&&!r.onHold&&!r.vault&&!r.worked&&!r.contacted&&!r.signature&&!r.signedAt&&!r.agreementSent&&!r.claimActivity&&
+  !['disbursed','active_claim','claimed','paid'].includes(str(r.claim_activity).toLowerCase())&&
+  claimSignal(r).claim_status!=='already_claimed_or_active'&&(!stage||['researching','new','unworked','open','unverified','active','hot','warm','cold'].includes(stage));
+}
+export function mao(r){
+ const d=r.deal||{},arv=num(d.arv??r.estimatedARV??r.arv),repairs=num(d.repairs??r.repairs),fee=num(d.fee??r.assignmentFee);
+ return {arv,repairs,fee,maxOffer:arv!==null&&repairs!==null&&fee!==null?Math.max(0,Math.round(arv*.7-repairs-fee)):null,basis:'70% of ARV − repairs − assignment fee; estimates only; verify comps, payoff and repairs.'};
+}
+export function countyRows(discovery){
+ const out=[];
+ for(const [county,b] of Object.entries(discovery?.counties??{})){
+  if(b.status!=='ok'||b.stale)continue;
+  for(const r of b.records??[]){
+   const id=str(r.taxDeedId||r.caseNo);if(!id||num(r.reportedBalance)===null)continue;
+   out.push({...r,c:county,caseNo:id,a:str(r.address||r.propertyAddress?.street||r.parcelId||id),owner:str(r.owner||r.formerOwner),sale:num(r.reportedBalance),debt:0,saleType:r.saleType||'taxdeed',claimStage:'Researching'});
+  }
+ }
+ return out;
+}
+export function pickDeals(workspace,discovery,settings,access,worked=[],now=new Date()){
+ const existing=new Set(worked),saved=new Map((workspace.surplus??[]).map(r=>[dealKey(r,'surplus'),r]));
+ const allSurplus=new Map(countyRows(discovery).map(r=>[dealKey(r,'surplus'),r]));for(const [k,r]of saved){const fresh=allSurplus.get(k);allSurplus.set(k,fresh&&claimSignal(fresh).claim_status==='already_claimed_or_active'?{...r,claim_status:'already_claimed_or_active'}:r);}
+ const same=(r,kind)=>existing.has(dealKey(r,kind))||!countyUnlocked(r.c,access)||!isUnworked(r,kind);
+ const surplus=[];
+ if(settings.surplus_on)for(const r of allSurplus.values()){
+  if(!r.caseNo||!r.c||same(r,'surplus'))continue;
+  const deadline=verifiedDeadline(r),days=deadline?Math.round((Date.parse(deadline)-Date.parse(dayEastern(now)))/86400000):null;
+  if(days!==null&&days<0)continue;
+  const n=netSurplus(r),a=recommendApproach(r,{state:stateOf(r),saleType:saleTypeOf(r),deadlineDays:days});
+  if(n.net===null||n.net<Math.max(10000,settings.minimum_net)||!n.complete||!['fee','buyout'].includes(a.id))continue;
+  surplus.push({kind:'surplus',key:dealKey(r,'surplus'),row:r,net:n,approach:a,score:n.net});
+ }
+ const distressed=[];
+ if(settings.distressed_on)for(const r of workspace.leads??[]){
+  if(!r.a||!r.c||same(r,'distressed')||!(r.fore||r.tax||r.vacant||r.code||r.codeViolation))continue;
+  const score=propertyScore(r);if(score<Math.max(70,settings.minimum_score))continue;
+  distressed.push({kind:'distressed',key:dealKey(r,'distressed'),row:r,score,worksheet:mao(r)});
+ }
+ const rank=(a,b)=>b.score-a.score||a.key.localeCompare(b.key);
+ return [...surplus.sort(rank).slice(0,settings.surplus_cap),...[...new Map(distressed.sort(rank).map(d=>[d.key,d])).values()].slice(0,settings.distressed_cap)];
+}
+export function draftPacket(d){
+ const r=d.row, isSurplus=d.kind==='surplus', name=str(r.owner)||'Property owner';
+ const stages=[1,3,7].map(day=>({day,text:isSurplus?
+  'Hello '+name+', I am contacting you about a public-record surplus funds matter. Please verify the information directly with the clerk. You may pursue a claim yourself. If you would like to discuss options, please reply. If you prefer no further contact, let us know.':
+  'Hello '+name+', I am interested in discussing the property if you are considering selling. There is no obligation. Please reply if interested, or let us know if you prefer no further contact.'}));
+ return {kind:d.kind,row:r,title:isSurplus?'Surplus recovery draft — attorney review required':'Purchase & Sale / Assignment draft — title/attorney review required',net:d.net??null,approach:d.approach??null,worksheet:d.worksheet??null,score:isSurplus?null:d.score,
+  heirReview:heirsOf(r),outreach:stages,disclosure:isSurplus?(stateOf(r)==='FL'?(saleTypeOf(r)==='mortgage'?'Fla. Stat. § 45.033: written financial disclosures, owner may claim without attorney or representative, specify all consideration, verify filing deadline and 12% total assignment compensation limit.':'Fla. Stat. § 197.582: confirm clerk balance, statutory lien priority and claimant entitlement.'):'Confirm state-specific eligibility, statutory disclosures and fee limits with local counsel.'):'Nonbinding draft. Verify title, seller authority, price, repair estimates, assignment disclosures and contract terms. No offer is sent automatically.',
+  contacts:null,enrichment:'Not attempted'};
+}
+export function approvalTransition(stage,action,reviewed=false){
+ if(action==='review'&&stage==='draft')return 'review_requested';
+ if(action==='approve'&&stage==='review_requested'&&reviewed===true)return 'approved';
+ if(action==='archive')return 'archived';
+ throw Error('Complete the preceding review and confirm returned attorney/title approval before proceeding.');
+}

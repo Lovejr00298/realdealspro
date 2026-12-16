@@ -430,12 +430,14 @@ async function orPartnerShown() {
   const out = document.getElementById('partnerStatus'), sign = document.getElementById('partnerSign'), list = document.getElementById('partnerFees');
   document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', '20');
   list.replaceChildren();
+  document.getElementById('partnerPdf').hidden = true;
   document.getElementById('partnerOpen').classList.remove('hidden');
   if (!cloudSession) { out.textContent = 'Create an account or sign in under Storage & Connections below, then come back to sign the partner agreement.'; return; }
   try {
     const data = await orPartnerCall({action: 'status'});
     document.getElementById('partnerText').textContent = OR_PARTNER_TEXT.replace('{SHARE}', data.share);
     const active = data.plan === 'partner' && data.status === 'active';
+    document.getElementById('partnerPdf').hidden = !active || !data.agreement;
     sign.classList.toggle('hidden', active);
     document.getElementById('partnerOpen').classList.toggle('hidden', active);
     out.textContent = active
@@ -452,6 +454,43 @@ async function orPartnerShown() {
       list.append(table);
     }
   } catch (error) { out.textContent = error.message; }
+}
+
+async function orPartnerPdf() {
+  const button = document.getElementById('partnerPdf'), out = document.getElementById('partnerStatus');
+  button.disabled = true;
+  try {
+    if (!cloudSession) throw Error('Sign in to download your signed partner agreement.');
+    const data = await orPartnerCall({action: 'status'}), agreement = data.agreement;
+    if (data.plan !== 'partner' || data.status !== 'active' || !agreement) throw Error('Sign the partner agreement before downloading it.');
+    if (agreement.version !== OR_PARTNER_VERSION) throw Error('This agreement uses an older version. Contact support for that signed version; the current terms will not be substituted.');
+    if (!agreement.full_name || !Number.isFinite(Number(agreement.share_pct)) || Number(agreement.share_pct) < 0 || Number(agreement.share_pct) > 100 || !Number.isFinite(Date.parse(agreement.accepted_at))) throw Error('The stored signing record is incomplete. Contact support for a copy.');
+    if (!window.PDFLib) throw Error('PDF tools could not load. Reload and try again.');
+    const {PDFDocument, StandardFonts} = window.PDFLib;
+    const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica);
+    const text = [OR_PARTNER_TEXT.replace('{SHARE}', String(agreement.share_pct)), '', 'ELECTRONIC SIGNING RECORD',
+      'Signed by: ' + agreement.full_name, 'Email: ' + (agreement.email || ''),
+      'Accepted: ' + new Date(agreement.accepted_at).toISOString(), 'Agreement version: ' + agreement.version,
+      'Partner share: ' + agreement.share_pct + '% of lawful fees collected',
+      'Copy generated from the stored electronic acceptance record. No new agreement was signed by this download.'].join('\n');
+    // Standard PDF fonts need supported characters; normalize punctuation before wrapping.
+    const safe = text.replace(/™/g, '(TM)').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-').replace(/[^\x20-\x7e\xa0-\xff\n]/g, '?');
+    let page = pdf.addPage(), y = 790;
+    const line = value => { if (y < 50) { page = pdf.addPage(); y = 790; } page.drawText(value, {x: 45, y, size: 10, font}); y -= 15; };
+    for (const paragraph of safe.split('\n')) {
+      let row = '';
+      for (const word of paragraph.split(/\s+/)) {
+        if (font.widthOfTextAtSize((row ? row + ' ' : '') + word, 10) > 500) { line(row); row = ''; }
+        row += (row ? ' ' : '') + word;
+      }
+      line(row);
+    }
+    const url = URL.createObjectURL(new Blob([await pdf.save()], {type: 'application/pdf'}));
+    const link = document.createElement('a'); link.href = url; link.download = 'Partner-Fee-Split-Agreement.pdf'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    out.textContent = 'Signed partner agreement PDF downloaded. Your stored acceptance is unchanged.';
+  } catch (error) { out.textContent = error.message; }
+  finally { button.disabled = false; }
 }
 
 function orPartnerModal() {
@@ -541,8 +580,8 @@ async function orAdmin(action, email) {
   } catch (error) { out.textContent = error.message; }
 }
 
-const OR_CONSENT_VERSION = '2026-12-07';
-const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Dialer Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
+const OR_CONSENT_VERSION = '2026-12-15';
+const OR_PLAN_NAMES = {starter: 'Starter Pro', growth: 'Growth / Concierge Pro', agency: 'Agency White-Label', monthly: 'Standard', yearly: 'Standard'};
 
 // Shows checkout messages beside the tapped button too, since #billingStatus sits above the plans and is off-screen on phones.
 function orBillingNote(btn, text) {
@@ -569,7 +608,7 @@ async function orBilling(action, plan, state, btn) {
     if (btn) btn.disabled = true;
     await cloudRefresh();
     const response = await fetch(CLOUD_URL + '/functions/v1/billing', {method: 'POST', headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, 'Content-Type': 'application/json'},
-      body: JSON.stringify(action === 'checkout' ? {action, plan, ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
+      body: JSON.stringify(action === 'checkout' ? {action, plan, ...(/^(starter|growth|agency)_/.test(plan||'')?{rate:window.rdpLaunchRate}:{}), ...(state ? {state} : {}), agree_terms: true, consent_version: OR_CONSENT_VERSION} : {action, plan})});
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) throw Error(data.error || 'Billing is not available right now.');
     location.href = data.url;

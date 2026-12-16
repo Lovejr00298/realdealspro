@@ -765,9 +765,9 @@ function psLeadFrom(p) {
     a: p.address, c: p.county, city: p.city, state: p.state, parcelId: p.parcelId,
     propertyType: p.vacant ? 'Vacant Land' : p.useCode === '001' ? 'House' : '',
     owner: p.owner, mail: p.mail, equity: psEquity(p)?.pct ?? null, vault: 0,
-    absentee: +(p.absentee || p.outOfState), vacant: 0, tax: 0, fore: +(p.lists || []).some(e => /foreclosure/i.test(e.label)),
+    absentee: +(p.absentee || p.outOfState), vacant: +(p.vacant && !/vacant land/i.test(p.use||'')), tax: +(p.lists || []).some(e => /tax delinquen/i.test(e.label)), fore: +(p.lists || []).some(e => /foreclosure/i.test(e.label)),
     estimatedValue: p.value, source: p.source,
-    ...(p.data ? {propertyData: p.data} : {}),
+    ...(p.data ? {propertyData: p.data} : {}), ...(p.deal ? {deal:{arv:p.deal.arv,repairs:p.deal.repairs,fee:p.deal.fee}} : {}),
     notes: ['Property Search', p.use, ...psFlags(p).map(([label]) => label), p.value ? 'Assessed value ' + fmt(p.value) : ''].filter(Boolean).join(' · ')
   };
   lead.score = scoreOf(lead);

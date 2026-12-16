@@ -11,6 +11,8 @@ def mock_auth(page, *, restore=True):
             data={'owner':False}
         elif '/functions/v1/outreach-send' in url:
             data={'email':False,'sms':False,'mail':False}
+        elif '/rpc/v7_founder_availability' in url:
+            data={'cap':15,'remaining':15,'paid':0,'held':0,'override':False}
         elif '/rpc/v7_lookup_usage' in url:
             data={'used':0,'limit':0,'credits':0}
         elif '/rpc/credit_balance' in url:

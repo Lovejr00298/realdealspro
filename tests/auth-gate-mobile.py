@@ -81,7 +81,7 @@ with sync_playwright() as p:
             page.locator('#partnerModal').evaluate('(d)=>d.close()')
         else:
             expect(page.locator('#billingBox')).to_be_visible()
-            expect(page.locator('#tierGrid .tier').filter(has_text='Growth / Dialer Pro').locator('.billing-note')).to_contain_text('Check the agreement box')
+            expect(page.locator('#tierGrid .tier').filter(has_text='Growth / Concierge Pro').locator('.billing-note')).to_contain_text('Check the agreement box')
         for name in ['surplus','prop-search','leads','contracts','review','states','settings']:
             page.evaluate('name=>go(name)',name)
             expect(page.locator('#view-'+name)).to_be_visible()

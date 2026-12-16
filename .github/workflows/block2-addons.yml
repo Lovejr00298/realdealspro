@@ -48,7 +48,7 @@ jobs:
                   mock_auth(page)
                   errors=[];bodies=[];active={'rows':[]}
                   page.on('pageerror',lambda e:errors.append(str(e)))
-                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':12,'cap':15,'override':False}))
+                  page.route('**/rpc/v7_founder_availability',lambda r:r.fulfill(json={'remaining':12,'cap':15,'paid':3,'held':0,'override':False}))
                   page.route('**/rpc/active_expansion_states',lambda r:r.fulfill(json=active['rows']))
                   page.route('**/rpc/state_vote_counts',lambda r:r.fulfill(json=[{'state_code':'OH','votes':12},{'state_code':'TN','votes':5},{'state_code':'FL','votes':40}]))
                   page.route('**/rest/v1/us_states_ref*',lambda r:r.fulfill(json=[{'code':'FL','scraper_status':'ACTIVE'},{'code':'OH','scraper_status':'COMING_SOON'},{'code':'TN','scraper_status':'COMING_SOON'}]))
@@ -69,7 +69,7 @@ jobs:
                   page.wait_for_timeout(500)
                   expect(page.locator('#addonBox')).to_be_hidden()
                   assert page.locator('#addonBox button').count()==0
-                  expect(page.locator('#billingBox')).not_to_contain_text('$39')
+                  expect(page.locator('#billingBox')).not_to_contain_text('$39/mo')
                   # A state outside FL, GA, NC and SC goes ACTIVE: both add-ons appear.
                   active['rows']=[{'code':'OH','name':'Ohio','counties':88},{'code':'FL','name':'Florida','counties':67}]
                   page.evaluate("orAddonsShown()")
@@ -89,12 +89,12 @@ jobs:
                   page.evaluate("""()=>{cloudSession={access_token:'t',user:{id:'u1',email:'a@b.co'},expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};document.getElementById('checkoutAgree').checked=true;}""")
                   box.get_by_role('button',name='Add State Pack').click()
                   page.wait_for_url('**/pricing.html?checkout=test')
-                  assert bodies[-1]=={'action':'checkout','plan':'addon_state_pack','state':'OH','agree_terms':True,'consent_version':'2026-12-07'},bodies
+                  assert bodies[-1]=={'action':'checkout','plan':'addon_state_pack','state':'OH','agree_terms':True,'consent_version':'2026-12-15'},bodies
                   # Plan, credit-pack and add-on buttons: the message shows beside the tapped button, and checkout opens once the box is checked.
                   page.goto('http://localhost:8758/?subscribe=growth_monthly')
                   wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
-                  growth=page.locator('#tierGrid .tier').filter(has_text='Growth / Dialer Pro')
+                  growth=page.locator('#tierGrid .tier').filter(has_text='Growth / Concierge Pro')
                   expect(growth.locator('.billing-note')).to_contain_text('Check the agreement box')
                   assert page.locator('#checkoutAgree').bounding_box()['y']<page.locator('#tierGrid').bounding_box()['y']
                   page.evaluate("""()=>{cloudSession={access_token:'t',user:{id:'u1',email:'a@b.co'},expires_at:Date.now()/1000+3600};cloudRefresh=async()=>{};}""")
@@ -111,7 +111,7 @@ jobs:
                   page.select_option('#topupPack','topup_500')
                   buy.click()
                   page.wait_for_url('**/pricing.html?checkout=test')
-                  assert bodies[-1]=={'action':'checkout','plan':'topup_500','agree_terms':True,'consent_version':'2026-12-07'},bodies
+                  assert bodies[-1]=={'action':'checkout','plan':'topup_500','agree_terms':True,'consent_version':'2026-12-15'},bodies
                   page.goto('http://localhost:8758')
                   wait_workspace(page)
                   if page.get_by_role('link',name='Skip the tour').is_visible():page.get_by_role('link',name='Skip the tour').click()
