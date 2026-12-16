@@ -1,6 +1,8 @@
 """Read Georgia tax commissioner excess-funds lists (DeKalb, Gwinnett, Cobb, Clayton, Chatham) into source-linked review candidates."""
 from datetime import datetime
 from io import BytesIO
+from html.parser import HTMLParser
+from urllib.parse import quote, unquote, urljoin, urlsplit
 import json
 import re
 from urllib.request import Request, urlopen
@@ -54,7 +56,7 @@ def parse_gwinnett(text, source=GWINNETT_PAGE):
 def parse_cobb(text, source=COBB_PAGE):
     dated = re.search(r"Excess Funds\s*\n(\d{1,2}/\d{1,2}/\d{4})", text)
     report = datetime.strptime(dated[1], "%m/%d/%Y").date().isoformat() if dated else None
-    rows = re.findall(r"^(\d{1,2}/\d{1,2}/\d{4}) (.+?)(\d{2}-\d{4}-\d-\d{3}-\d) " + AMOUNT + r" (Yes|No|Y|N)?", text, re.M)
+    rows = re.findall(r"^(\d{1,2}/\d{1,2}/\d{4}) (.+?)(\d{2}-\d{4}-\d-\d{3}-\d) " + AMOUNT + r"\s+(Yes|No|Y|N)(?=\s|$)", text, re.M)
     return [{"county": "Cobb, GA", "taxDeedId": parcel, "parcelId": parcel, "reportedBalance": money(amount),
              "saleDate": datetime.strptime(sale, "%m/%d/%Y").date().isoformat(), "pendingClaim": (pending or "").startswith("Y"),
              "reportDate": report, "source": source} for sale, _, parcel, amount, pending in rows if money(amount) > 0]
@@ -100,12 +102,43 @@ def fetch_chatham():
     return parse_chatham(pdf_text(fetch(chatham_pdf_url())))
 
 
+class CobbLinks(HTMLParser):
+    """Use the current official link, not a previously named monthly file."""
+    def __init__(self):
+        super().__init__()
+        self.links = set()
+        self.href = None
+        self.label = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.href = dict(attrs).get("href")
+            self.label = []
+
+    def handle_data(self, data):
+        if self.href:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag != "a" or not self.href:
+            return
+        label = " ".join(" ".join(self.label).lower().split())
+        raw = self.href
+        self.href = None
+        if "current excess funds list" not in label:
+            return
+        url = urljoin(COBB_PAGE, raw)
+        parts = urlsplit(url)
+        if parts.scheme == "https" and parts.hostname == "www.cobbtax.gov" and unquote(parts.path).lower().endswith(".pdf"):
+            self.links.add(quote(url, safe=":/?&=%+;#-._~"))
+
+
 def cobb_pdf_url():
-    page = fetch(COBB_PAGE).decode("utf-8", errors="replace")
-    names = re.findall(r'href="(Excess Funds[^"]+\.pdf)"', page, re.I)
-    if not names:
-        raise ValueError("No Cobb excess funds list linked on the tax commissioner page")
-    return "https://www.cobbtax.gov/" + names[0].replace(" ", "%20")
+    parser = CobbLinks()
+    parser.feed(fetch(COBB_PAGE).decode("utf-8", errors="replace"))
+    if len(parser.links) != 1:
+        raise ValueError("Expected one current Cobb excess funds report link")
+    return parser.links.pop()
 
 
 def fetch_dekalb():
@@ -117,7 +150,8 @@ def fetch_gwinnett():
 
 
 def fetch_cobb():
-    return parse_cobb(pdf_text(fetch(cobb_pdf_url())))
+    data = fetch(cobb_pdf_url())
+    return parse_cobb(pdf_text(data))
 
 
 def checked(records, county):
@@ -128,3 +162,4 @@ def checked(records, county):
 
 if __name__ == "__main__":
     print(json.dumps({"DeKalb, GA": fetch_dekalb(), "Gwinnett, GA": fetch_gwinnett(), "Cobb, GA": fetch_cobb()}, indent=2))
+

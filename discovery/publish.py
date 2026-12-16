@@ -32,7 +32,7 @@ def osceola_report():
     except Exception as error:
         print(f"Osceola live report: {error}", file=sys.stderr)
         snapshot = Path(__file__).with_name("osceola-2026-11-24.json")
-        return json.loads(snapshot.read_text(encoding="utf-8"))
+        return {**json.loads(snapshot.read_text(encoding="utf-8")), "stale": True}
 
 
 def public_batch(batch, previous=None):
@@ -44,7 +44,8 @@ def public_batch(batch, previous=None):
             print(f"{county}: {result['error']}", file=sys.stderr)
             last = previous.get("counties", {}).get(county, {})
             if last.get("status") == "ok" and last.get("records"):
-                counties[county] = {"status": "ok", "records": last["records"], "stale": True}
+                counties[county] = {"status": "ok", "records": last["records"], "stale": True,
+                                    "lastVerifiedAt": last.get("lastVerifiedAt") or (previous.get("fetchedAt") if not last.get("stale") else None)}
                 continue
             if county != "Hillsborough":
                 counties[county] = {"status": "error"}
@@ -56,7 +57,7 @@ def public_batch(batch, previous=None):
             for record in result["records"]
         ]
         print(f"{county}: {len(records)} records", file=sys.stderr)
-        counties[county] = {"status": "ok", "records": records}
+        counties[county] = {"status": "ok", "records": records, "lastVerifiedAt": None if result.get("stale") else batch["fetchedAt"]}
         if result.get("stale"):
             counties[county]["stale"] = True
     if not any(result["status"] == "ok" and not result.get("stale") for result in counties.values()):
@@ -66,3 +67,4 @@ def public_batch(batch, previous=None):
 
 if __name__ == "__main__":
     print(json.dumps(public_batch(run()), indent=2))
+
