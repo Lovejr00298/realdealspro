@@ -7,7 +7,7 @@
   const select = nav.querySelector('#guideSection');
   for (const [name, views] of NAV) {
     const group = document.createElement('optgroup'); group.label = name;
-    for (const [id, label] of views) group.append(new Option(label, id));
+    for (const [id, label] of views) group.append(new Option("Go to "+label, id));
     select.append(group);
   }
   function jump(view, selector) {
@@ -30,15 +30,15 @@
 
   // Short instructions clarify next actions without adding new service calls.
   const actions = {
-    surplus: [['Find county list','surplus','#discoveryCounty'], ['My saved cases','surplus','#savedCasesHeading']],
-    'prop-search': [['Search properties','prop-search','#psForm'], ['Find properties near me','prop-search','#guideDrivingAnchor'], ['My saved leads','leads','#view-leads']],
-    'county-funds': [['Browse a county','county-funds','#countyFundsBrowse'], ['Search names','county-funds','#countyFundsForm']],
-    foreclosure: [['Upcoming clerk sales','foreclosure','#fcSalesCounty'], ['Review surplus cases','surplus','#savedCasesHeading']],
-    leads: [['Search saved leads','leads','#search'], ['Find more properties','prop-search','#psForm'], ['Ranked deals','review','#ddReviewList']],
-    review: [['Ranked deal list','review','#ddReviewList'], ['Home / saved work','start','#guideTasks']],
-    contracts: [['Prepare a document','contracts','#ddDocForm'], ['Professional partners','partners','#view-partners']],
-    outreach: [['Campaigns','outreach','#orCampaigns'], ['Buyers','investors','#view-investors']],
-    settings: [['Subscription & billing','settings','#billingBox'], ['Automation settings','settings','#conciergeSettings'], ['Cloud workspace','settings','#settingsAccountMount']]
+    surplus: [['Jump to county list','surplus','#discoveryCounty'], ['Jump to saved cases','surplus','#savedCasesHeading']],
+    'prop-search': [['Jump to property filters','prop-search','#psForm'], ['Jump to nearby search','prop-search','#guideDrivingAnchor'], ['Go to saved leads','leads','#view-leads']],
+    'county-funds': [['Jump to county browser','county-funds','#countyFundsBrowse'], ['Jump to name search','county-funds','#countyFundsForm']],
+    foreclosure: [['Jump to clerk sale list','foreclosure','#fcSalesCounty'], ['Go to surplus cases','surplus','#savedCasesHeading']],
+    leads: [['Jump to saved lead filters','leads','#search'], ['Go to property search','prop-search','#psForm'], ['Go to deal rankings','review','#ddReviewList']],
+    review: [['Jump to ranked list','review','#ddReviewList'], ['Home / saved work','start','#guideTasks']],
+    contracts: [['Jump to document form','contracts','#ddDocForm'], ['Go to professional directory','partners','#view-partners']],
+    outreach: [['Jump to campaign list','outreach','#orCampaigns'], ['Go to buyer list','investors','#view-investors']],
+    settings: [['Manage subscription','settings','#billingBox'], ['Configure daily automation','settings','#conciergeSettings'], ['Jump to account & sync','settings','#settingsAccountMount']]
   };
   Object.assign(HELP, {
     surplus:'Choose a county → check the official clerk record → save the case. In My saved cases, verify eligibility and the remaining balance before paid lookups or contacting anyone. Open Deal Details for strategy and documents.',
