@@ -68,7 +68,7 @@ with sync_playwright() as p:
         expect(page.locator('#cloudMsg')).to_contain_text('Account request submitted')
         expect(page.locator('#authConfirmation')).to_be_visible()
         page.locator('#signupCode').fill('123456')
-        page.get_by_role('button',name='Verify code and continue',exact=True).click()
+        page.get_by_role('button',name='Confirm email code',exact=True).click()
         expect(page.locator('#cloudMsg')).to_contain_text('Signed in.')
         page.evaluate('orPartnerModal()')
         modal=page.locator('#partnerModal')
