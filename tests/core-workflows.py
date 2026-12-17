@@ -23,6 +23,9 @@ with sync_playwright() as p:
             if '/auth/v1/signup' in url:
                 assert body['email']=='mock@example.invalid'
                 route.fulfill(json={'user':{'id':uid}});return
+            if '/auth/v1/verify' in url:
+                assert body['email']=='mock@example.invalid' and body['token']=='123456' and body['type']=='signup'
+                route.fulfill(json={'user':{'id':uid,'email':'mock@example.invalid'},'access_token':'MOCK','refresh_token':'MOCK','expires_in':3600,'expires_at':9999999999});return
             if '/auth/v1/token' in url:
                 route.fulfill(json={'user':{'id':uid,'email':'mock@example.invalid'},'access_token':'MOCK','refresh_token':'MOCK','expires_in':3600,'expires_at':9999999999});return
             if '/functions/v1/partner' in url:
@@ -56,15 +59,16 @@ with sync_playwright() as p:
         page.wait_for_function('typeof v7OpenDeal === "function" && typeof orPartnerModal === "function"')
         tour=page.get_by_role('link',name='Skip the tour')
         if tour.is_visible():tour.click()
-        page.evaluate("go('settings');document.getElementById('cloudSignup').classList.remove('hidden');document.getElementById('cloudSignup').closest('details')?.setAttribute('open','')")
+        page.get_by_role('button',name='Start Free as Partner',exact=True).click()
         page.locator('#signupPlan').select_option('partner')
-        page.locator('#signupEmail').fill('mock@example.invalid')
-        page.locator('#signupPassword').fill('MockPassword-123!')
+        page.locator('#cloudEmail').fill('mock@example.invalid')
+        page.locator('#cloudPassword').fill('MockPassword-123!')
         page.locator('#signupAgain').fill('MockPassword-123!')
         page.get_by_role('button',name='Create my app account',exact=True).click()
         expect(page.locator('#cloudMsg')).to_contain_text('Account request submitted')
-        page.locator('#cloudPassword').fill('MockPassword-123!')
-        page.get_by_role('button',name='Sign in to private cloud',exact=True).click()
+        expect(page.locator('#authConfirmation')).to_be_visible()
+        page.locator('#signupCode').fill('123456')
+        page.get_by_role('button',name='Confirm email code',exact=True).click()
         expect(page.locator('#cloudMsg')).to_contain_text('Signed in.')
         page.evaluate('orPartnerModal()')
         modal=page.locator('#partnerModal')

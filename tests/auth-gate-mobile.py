@@ -65,8 +65,8 @@ with sync_playwright() as p:
         # A new signup must choose a plan. Requesting an account doesn't unlock it.
         page.get_by_role('button',name='Create an account',exact=True).click()
         expect(page.locator('#signupPlan')).to_be_visible()
-        page.locator('#signupEmail').fill('qa@example.invalid')
-        page.locator('#signupPassword').fill('fake-password-only')
+        page.locator('#cloudEmail').fill('qa@example.invalid')
+        page.locator('#cloudPassword').fill('fake-password-only')
         page.locator('#signupAgain').fill('fake-password-only')
         page.get_by_role('button',name='Create my app account').click()
         expect(page.locator('#cloudMsg')).to_contain_text('Select a Partner')
@@ -75,6 +75,8 @@ with sync_playwright() as p:
         page.get_by_role('button',name='Create my app account').click()
         expect(page.locator('#cloudMsg')).to_contain_text('Account request submitted')
         locked(page)
+        expect(page.locator('#authConfirmation')).to_be_visible()
+        page.get_by_role('button',name='Back to account access').click()
         login(page)
         if choice=='partner':
             expect(page.locator('#partnerModal')).to_be_visible()
@@ -104,6 +106,79 @@ with sync_playwright() as p:
         assert not errors, errors
         context.close()
         print(f'{width}px: tour, skip, plan choice, login, restore, logout and expired/deep link checks passed')
+    # Immediate Supabase session from signup: no second password or token call.
+    def session():
+        return {'access_token':'new-test-access','refresh_token':'new-test-refresh','expires_in':3600,'user':{'id':'new-qa','email':'qa@example.invalid'}}
+    context=browser.new_context(viewport={'width':390,'height':820},service_workers='block',is_mobile=True,has_touch=True)
+    page=context.new_page();mock_auth(page,restore=False)
+    calls=[]
+    def signup(route):
+        calls.append('signup')
+        assert route.request.post_data_json['email']=='qa@example.invalid'
+        route.fulfill(json=session())
+    page.route('**/auth/v1/signup*',signup)
+    page.route('**/auth/v1/token*',lambda r:(calls.append('token'),r.fulfill(json=session())))
+    page.route('**/functions/v1/partner',lambda r:r.fulfill(json={'share':20,'plan':'none','status':'none','fees':[]}))
+    page.goto(base)
+    page.get_by_role('link',name='Skip the tour').click()
+    page.get_by_role('button',name='Start Free as Partner').click()
+    expect(page.locator('#signupPlan')).to_have_value('partner')
+    page.locator('#cloudEmail').fill('qa@example.invalid')
+    page.locator('#cloudPassword').fill('fake-password-only')
+    page.locator('#signupAgain').fill('fake-password-only')
+    page.evaluate("cloudSignup(); cloudSignup()")
+    wait_workspace(page)
+    assert calls==['signup'],calls
+    expect(page.locator('#partnerModal')).to_be_visible()
+    page.locator('#partnerModal').evaluate('(d)=>d.close()')
+    expect(page.locator('#tabs button')).to_have_count(4)
+    page.get_by_role('button',name='Find Deals',exact=True).click()
+    expect(page.locator('#quickStart')).to_be_visible()
+    expect(page.locator('#quickStartRole')).to_have_value('partner')
+    page.locator('#quickStartRole').select_option('investor')
+    expect(page.locator('#quickStartSteps')).to_contain_text('Driving for Dollars')
+    page.locator('#quickStartDismiss').click()
+    expect(page.locator('#quickStart')).to_be_hidden()
+    page.get_by_role('button',name='My Pipeline',exact=True).click()
+    page.get_by_role('button',name='My Saved Cases',exact=True).click()
+    expect(page.locator('#savedCasesHeading')).to_be_visible()
+    expect(page.get_by_role('button',name='My Pipeline',exact=True)).to_have_attribute('aria-current','page')
+    page.get_by_role('button',name='Documents',exact=True).click()
+    expect(page.locator('#view-contracts')).to_be_visible()
+    page.get_by_role('button',name='Account',exact=True).click()
+    expect(page.locator('#authCredentials')).to_be_hidden()
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    context.close()
+    # Request a mock magic link; validate email callback using server user + refresh exchange.
+    context=browser.new_context(viewport={'width':390,'height':820},service_workers='block')
+    page=context.new_page();mock_auth(page,restore=False)
+    otp=[]
+    def request_otp(route):
+        otp.append(route.request.post_data_json)
+        route.fulfill(json={})
+    page.route('**/auth/v1/otp*',request_otp)
+    page.route('**/auth/v1/user*',lambda r:r.fulfill(json=session()['user']))
+    page.route('**/auth/v1/token*',lambda r:r.fulfill(json=session()))
+    page.goto(base);page.get_by_role('link',name='Skip the tour').click()
+    page.locator('#cloudEmail').fill('qa@example.invalid')
+    page.get_by_role('button',name='Send 1-Tap Magic Login Link').click()
+    expect(page.locator('#authConfirmation')).to_be_visible()
+    assert otp==[{'email':'qa@example.invalid','create_user':False}]
+    locked(page)
+    page.goto(base+'/#access_token=fictional&refresh_token=fictional&expires_in=3600&type=magiclink')
+    wait_workspace(page)
+    assert '#' not in page.url
+    expect(page.locator('#entryShell')).to_be_hidden()
+    context.close()
+    # A rejected token is scrubbed and cannot unlock workspace.
+    context=browser.new_context(viewport={'width':390,'height':820},service_workers='block')
+    page=context.new_page();mock_auth(page,restore=False)
+    page.route('**/auth/v1/user*',lambda r:r.fulfill(status=401,json={'message':'Invalid token'}))
+    page.goto(base+'/#access_token=invalid&refresh_token=invalid')
+    expect(page.locator('#entryTitle')).to_be_visible()
+    locked(page)
+    assert '#' not in page.url
+    context.close()
     context=browser.new_context(viewport={'width':390,'height':820})
     page=context.new_page()
     mock_auth(page,restore=False)
