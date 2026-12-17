@@ -23,3 +23,6 @@
 
 .v7-approach{margin:10px 0;padding:12px;border-radius:12px;border:2px solid #cbd5e1;background:#f8fafc}.v7-approach h3{margin:0 0 6px}.v7-approach-title{margin:4px 0}.v7-approach-reason{margin:6px 0}.v7-approach-fee{border-color:#16a34a;background:#f0fdf4}.v7-approach-buyout{border-color:#2563eb;background:#eff6ff}.v7-approach-diy{border-color:#94a3b8;background:#f1f5f9}.v7-approach-verify{border-color:#f59e0b;background:#fffbeb}.v7-approach-note{font-style:italic}.v7-approach-badge{margin-left:6px;font-weight:700}
 #v7Drawer .v7-drawer-actions .v7-remove-case{grid-column:1/-1;background:#fff;color:#b91c1c;border:2px solid #b91c1c}
+
+/* Verified net-surplus amounts in muted emerald. */
+.v7-net b,.pill.surplus,.concierge-net b{color:var(--emerald,#047857)}.v7-net{background:#ecfdf5;border:1px solid #a7f3d0}
