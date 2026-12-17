@@ -3,7 +3,7 @@
   const start = document.getElementById('view-start'), nav = document.createElement('div');
   nav.id = 'guideNavigation'; nav.className = 'guide-navigation';
   nav.innerHTML = '<button type="button" id="guideHome" class="btn ghost">⌂ Home</button><label for="guideSection" class="guide-select-label">Go to section<select id="guideSection" aria-label="Go to section"></select></label>';
-  document.getElementById('tabs').before(nav);
+  document.getElementById('subtabs').before(nav);
   const select = nav.querySelector('#guideSection');
   for (const [name, views] of NAV) {
     const group = document.createElement('optgroup'); group.label = name;
