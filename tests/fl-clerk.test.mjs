@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {deflateRawSync} from 'node:zlib';
+import * as fl from '../fl-clerk-core.mjs';
+
+const TODAY = '2026-12-20';
+const read = name => fl.parseDelimited(readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8'));
+
+test('67 Florida counties with the nine pinned counties first', () => {
+  assert.equal(new Set(fl.FL_COUNTY_ORDER).size, 67);
+  assert.deepEqual(fl.FL_COUNTY_ORDER.slice(0, 9), ['Polk', 'Leon', 'Hillsborough', 'Orange', 'Osceola', 'Lake', 'Duval', 'Pasco', 'Pinellas']);
+});
+
+test('header aliases map to canonical fields', () => {
+  const cases = {
+    certificate_number: ['Certificate Number', 'Tax Deed Number', 'TD #', 'TD Number', 'File #', 'Case #'],
+    parcel_number: ['Parcel Number', 'Parcel ID', 'PIN', 'Strap', 'Account #'],
+    previous_owner: ['Previous Owner Name', 'Former Owner', 'Titleholder', 'Owner of Record', 'Assessed Name'],
+    legal_address: ['Legal Address', 'Property Address', 'Situs Address', 'Location Address'],
+    mailing_address: ['Mailing Address', 'Owner Mailing Address', 'Notice Address'],
+    legal_description: ['Legal Description', 'Legal', 'Subdivision'],
+    surplus_balance: ['Remaining Surplus Balance', 'Surplus Balance', 'Surplus Amount', 'Overbid', 'Excess Proceeds', 'Balance'],
+    auction_date: ['Auction Date', 'Sale Date', 'Tax Deed Sale Date'],
+    escheat_deadline: ['State Notification Date', 'Escheat Date', 'Deadline', 'Remittance Date'],
+  };
+  for (const [field, headers] of Object.entries(cases)) for (const h of headers) assert.equal(fl.mapHeaders(['x', h.toUpperCase()])[field], 1, `${h} → ${field}`);
+  const both = fl.mapHeaders(['Tax Deed Number', 'Certificate Number', 'Legal Address', 'Legal Description']);
+  assert.equal(both.certificate_number, 1);
+  assert.equal(both.legal_address, 2);
+  assert.equal(both.legal_description, 3);
+});
+
+test('Leon 49-row list: title row skipped, statuses, stated deadlines', () => {
+  const {records, headerRow, skipped} = fl.normalizeRows(read('leon-clerk-surplus-49.csv'), 'Leon', TODAY);
+  assert.equal(headerRow, 2);
+  assert.equal(records.length, 49);
+  assert.equal(skipped.length, 0);
+  const first = records[0];
+  assert.equal(first.certificate_number, '2021-3000');
+  assert.equal(first.surplus_balance, 48210.55);
+  assert.equal(first.escheat_deadline, '2027-07-18');
+  assert.equal(first.escheat_estimated, false);
+  assert.ok(records.some(r => r.escheat_estimated), 'blank State Notification Date falls back to an estimate');
+  const statuses = new Set(records.map(r => fl.triage(r, TODAY).status));
+  assert.deepEqual([...statuses].sort(), ['ACTIVE_COUNTY', 'ESCHEATED_TO_STATE', 'URGENT_COUNTY']);
+});
+
+test('Central Florida alternate headers estimate deadline = sale date + 365 days', () => {
+  const {records, map} = fl.normalizeRows(read('central-fl-alt-headers.csv'), 'Orange', TODAY);
+  assert.ok(!('escheat_deadline' in map));
+  assert.equal(records.length, 5);
+  const r = records.find(x => x.certificate_number === '2025-TD-0414');
+  assert.equal(r.auction_date, '2026-02-03');
+  assert.equal(r.escheat_deadline, '2027-02-03');
+  assert.equal(r.escheat_estimated, true);
+  assert.equal(fl.triage(r, TODAY).status, 'URGENT_COUNTY');
+  assert.equal(fl.triage(records.find(x => x.certificate_number === '2024-TD-0990'), TODAY).status, 'ESCHEATED_TO_STATE');
+  assert.equal(r.entity_type, 'ESTATE');
+  assert.deepEqual(r.probate_cases, ['19-CP-2211']);
+});
+
+test('triage boundaries and default sort', () => {
+  const at = d => ({escheat_deadline: d});
+  assert.equal(fl.triage(at('2026-12-19'), TODAY).status, 'ESCHEATED_TO_STATE');
+  assert.equal(fl.triage(at('2026-12-20'), TODAY).status, 'URGENT_COUNTY');
+  assert.equal(fl.triage(at('2027-03-20'), TODAY).status, 'URGENT_COUNTY');
+  assert.equal(fl.triage(at('2027-03-21'), TODAY).status, 'ACTIVE_COUNTY');
+  const recs = [
+    {county: 'Leon', certificate_number: 'a', surplus_balance: 5000, escheat_deadline: '2027-09-01'},
+    {county: 'Leon', certificate_number: 'b', surplus_balance: 90000, escheat_deadline: '2026-01-01'},
+    {county: 'Leon', certificate_number: 'c', surplus_balance: 20000, escheat_deadline: '2027-01-10'},
+    {county: 'Polk', certificate_number: 'd', surplus_balance: 15000, escheat_deadline: '2027-10-01'},
+  ];
+  assert.deepEqual(fl.sortDeals(recs, {today: TODAY}).map(r => r.certificate_number), ['c', 'd', 'a']);
+  assert.deepEqual(fl.sortDeals(recs, {today: TODAY, showEscheated: true}).map(r => r.certificate_number), ['c', 'd', 'a', 'b']);
+  assert.deepEqual(fl.sortDeals(recs, {today: TODAY, county: 'Polk'}).map(r => r.certificate_number), ['d']);
+});
+
+test('entity, probate, Book/Page and Last-First parsing', () => {
+  assert.equal(fl.entityType('CARRIEMAE G MARQUESS'), 'INDIVIDUAL');
+  assert.equal(fl.entityType('GAINES FAMILY REVOCABLE TRUST'), 'TRUST');
+  assert.equal(fl.entityType('ESTATE OF LUCILLE B HARRELL'), 'ESTATE');
+  assert.equal(fl.entityType('BLUE HERON HOLDINGS LLC'), 'LLC_CORP');
+  assert.equal(fl.entityType('HEIRS OF ROOSEVELT T GAINES'), 'MULTI_HEIR');
+  assert.equal(fl.entityType('JOHN & MARY ADEYEMI'), 'MULTI_HEIR');
+  assert.deepEqual(fl.probateCases('LOT 7 #10-CP-113; 96-269PR; #00-464PR; 2024-CP-0918'), ['10-CP-113', '2024-CP-0918', '96-269PR', '00-464PR']);
+  assert.deepEqual(fl.bookPages('OR 1081/440 DB 157/361 O.R. BOOK 2210 PAGE 1855').map(b => b.label), ['OR 1081/440', 'DB 157/361', 'OR 2210/1855']);
+  assert.equal(fl.lastFirstName('CARRIEMAE G MARQUESS'), 'MARQUESS CARRIEMAE');
+  assert.equal(fl.lastFirstName('ESTATE OF LUCILLE B HARRELL'), 'HARRELL LUCILLE');
+  assert.equal(fl.lastFirstName('MARQUESS, CARRIEMAE G'), 'MARQUESS CARRIEMAE');
+  assert.equal(fl.lastFirstName('JAMES R WALKER JR'), 'WALKER JAMES');
+});
+
+test('credit-safe routing: offsite mailing vs locked property address', () => {
+  const offsite = fl.skipTraceRoute({previous_owner: 'CARRIEMAE G MARQUESS', legal_address: '204 YOUNG ST', mailing_address: '111-A YOUNG ST, TALLAHASSEE, FL 32301'});
+  assert.deepEqual([offsite.locked, offsite.via, offsite.target], [false, 'offsite_mailing', '111-A YOUNG ST, TALLAHASSEE, FL 32301']);
+  const same = {previous_owner: 'LINDA K OKAFOR', legal_address: '930 KALEY AVE', mailing_address: '930 KALEY AVENUE, ORLANDO, FL 32806'};
+  const locked = fl.skipTraceRoute(same, {currentOwner: 'SUNSHINE HOMES LLC'});
+  assert.equal(locked.locked, true);
+  assert.equal(locked.strictNameAllowed, true);
+  assert.equal(fl.skipTraceRoute(same).locked, true, 'unknown buyer stays locked');
+  assert.equal(fl.skipTraceRoute(same, {currentOwner: 'OKAFOR LINDA K'}).locked, false, 'former owner still on title');
+  assert.equal(fl.skipTraceRoute({...same, previous_owner: 'MARCUS TOLLIVER'}).strictNameAllowed, false);
+  const rep = fl.skipTraceRoute({...same, alt_route: {via: 'probate_rep', address: '1 MAIN ST, ORLANDO, FL 32801', name: 'ANNE OKAFOR'}});
+  assert.deepEqual([rep.locked, rep.via, rep.name], [false, 'probate_rep', 'ANNE OKAFOR']);
+  assert.equal(fl.enrich(same).has_offsite_mailing, false);
+});
+
+test('re-import upserts on (FL, county, certificate) and keeps skip-trace state', () => {
+  const {records} = fl.normalizeRows(read('leon-clerk-surplus-49.csv'), 'Leon', TODAY);
+  const first = fl.mergeRecords([], records);
+  assert.equal(first.added, 49);
+  first.records[0].skip_traced = true;
+  first.records[0].contacts = {phones: [{number: '8505550100'}]};
+  const updatedList = records.map(r => ({...r, surplus_balance: r.surplus_balance - 100}));
+  const second = fl.mergeRecords(first.records, updatedList);
+  assert.deepEqual([second.added, second.updated, second.records.length], [0, 49, 49]);
+  const again = second.records.find(r => r.certificate_number === records[0].certificate_number);
+  assert.equal(again.surplus_balance, 48110.55);
+  assert.equal(again.skip_traced, true);
+  assert.equal(again.contacts.phones[0].number, '8505550100');
+  assert.equal(fl.mergeRecords(first.records, [{...records[0], county: 'Polk'}]).added, 1, 'different county is a different record');
+});
+
+test('Sheets payload: only new $10,000+ active/urgent deals, not yet sent', () => {
+  const {records} = fl.normalizeRows(read('leon-clerk-surplus-49.csv'), 'Leon', TODAY);
+  const payload = fl.sheetsPayload(records, TODAY);
+  assert.ok(payload.length > 0);
+  assert.ok(payload.every(d => d.surplus_balance >= 10000 && ['ACTIVE_COUNTY', 'URGENT_COUNTY'].includes(d.status)));
+  assert.ok(!payload.some(d => d.certificate_number === '2022-3044'), 'escheated BLUE HERON excluded');
+  assert.equal(fl.sheetsPayload(records.map(r => ({...r, sheets_sent_at: 'x'})), TODAY).length, 0);
+});
+
+test('money and date parsing', () => {
+  assert.equal(fl.parseMoney('$1,234.50'), 1234.5);
+  assert.equal(fl.parseMoney('(200.00)'), -200);
+  assert.ok(Number.isNaN(fl.parseMoney('')));
+  assert.equal(fl.parseDate('3/14/2026'), '2026-03-14');
+  assert.equal(fl.parseDate('2026-03-14'), '2026-03-14');
+  assert.equal(fl.parseDate('03-14-26'), '2026-03-14');
+  assert.equal(fl.parseDate('46095'), '2026-03-14');
+  assert.equal(fl.parseDate('2/30/2026'), '');
+});
+
+function zip(files) {
+  const parts = [], central = []; let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = deflateRawSync(Buffer.from(text)), n = Buffer.from(name);
+    const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(text.length, 22); local.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(text.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(offset, 42);
+    parts.push(local, n, data); central.push(c, n); offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+
+test('.xlsx workbook with shared strings, inline strings and date serials', async () => {
+  const buf = zip({
+    'xl/workbook.xml': '<workbook><sheets><sheet name="Surplus" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/sharedStrings.xml': '<sst><si><t>TD Number</t></si><si><t>Owner of Record</t></si><si><t>Excess Proceeds</t></si><si><t>Tax Deed Sale Date</t></si><si><t>Property Address</t></si><si><r><t>SMITH </t></r><r><t>&amp; JONES LLC</t></r></si></sst>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>2025-77</t></is></c><c r="B2" t="s"><v>5</v></c><c r="C2"><v>15250.5</v></c><c r="D2"><v>46095</v></c><c r="F2" t="inlineStr"><is><t>ignored</t></is></c></row></sheetData></worksheet>',
+  });
+  const rows = await fl.parseXlsx(buf);
+  const {records} = fl.normalizeRows(rows, 'Polk', TODAY);
+  assert.equal(records.length, 1);
+  assert.deepEqual([records[0].certificate_number, records[0].previous_owner, records[0].surplus_balance, records[0].auction_date, records[0].escheat_deadline, records[0].entity_type], ['2025-77', 'SMITH & JONES LLC', 15250.5, '2026-03-14', '2027-03-14', 'LLC_CORP']);
+});
