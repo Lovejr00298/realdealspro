@@ -1,12 +1,14 @@
 // Relatives/heirs with probate routing, itemized open liens with Net Estimated Surplus, and inspection status on deal cards and the deal drawer.
-import {heirsOf, netSurplus, recommendApproach} from './deal-intel.mjs?v=55';
+import {heirsOf, netSurplus, recommendApproach, APPROACH_NOTE} from './deal-intel.mjs?v=55';
 const esc = escapeHtml;
 const money = v => v === null || v === undefined ? 'Unknown' : fmt(v);
 const INSPECTION = {queued: 'Queued', sent: 'Sent', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed'};
 const rowOf = (kind, index) => (kind === 'surplus' ? surplus : leads)[Number(index)];
-const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm'};
+const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm', direct: 'surplus', trust_probate: 'warm', expedited: 'hot', state: 'cold', encumbered: 'cold', claimed: 'cold', small: 'cold'};
 
 export function approachFor(row) {
+  const fl = window.flClerk?.approachForCase?.(row);
+  if (fl) return {...fl, note: 'From the Florida clerk-list audit. ' + APPROACH_NOTE};
   const state = typeof ddCaseState === 'function' ? ddCaseState(row) : 'FL';
   const saleType = typeof ddSaleType === 'function' ? ddSaleType(row) : (row.saleType || 'taxdeed');
   const date = typeof deadlineOf === 'function' ? deadlineOf(row) : null;
@@ -21,7 +23,7 @@ export function approachHtml(a) {
     + '<p class="v7-approach-reason">' + esc(a.reason) + '</p>'
     + (a.cap ? '<p class="small"><b>' + esc(a.cap) + '</b></p>' : '')
     + (a.disclosure ? '<p class="small v7-approach-disclosure">' + esc(a.disclosure) + '</p>' : '')
-    + (a.id === 'diy' ? '<p class="small">Don’t spend skip-trace credits or filing fees on this case.</p>' : '')
+    + (['diy', 'encumbered', 'claimed'].includes(a.id) ? '<p class="small">Don’t spend skip-trace credits or filing fees on this case.</p>' : '')
     + '<p class="small v7-approach-note">' + esc(a.note) + '</p></section>';
 }
 
