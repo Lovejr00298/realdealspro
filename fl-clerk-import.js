@@ -1,19 +1,38 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
-import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload} from './fl-clerk-core.mjs?v=1';
+import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES} from './fl-clerk-core.mjs?v=2';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
-const DB_COLUMNS = ['state', 'county', 'certificate_number', 'parcel_number', 'previous_owner', 'legal_address', 'mailing_address', 'legal_description', 'surplus_balance', 'auction_date', 'escheat_deadline', 'escheat_estimated', 'entity_type', 'probate_cases', 'book_pages', 'has_offsite_mailing', 'skip_trace_lock', 'source_file'];
+const DB_COLUMNS = ['state', 'county', 'certificate_number', 'parcel_number', 'previous_owner', 'legal_address', 'mailing_address', 'legal_description', 'surplus_balance', 'auction_date', 'escheat_deadline', 'escheat_estimated', 'entity_type', 'probate_cases', 'book_pages', 'has_offsite_mailing', 'skip_trace_lock', 'source_file', 'open_liens_reported', 'claim_status_reported'];
 const $ = id => document.getElementById(id);
 const esc = v => escapeHtml(String(v ?? ''));
-const money = v => Number.isFinite(v) ? '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'Amount not listed';
+const money = v => Number.isFinite(v) ? (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'Amount not listed';
 const day = iso => iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'}) : '';
 const today = () => (typeof todayEastern === 'function' ? todayEastern() : new Date().toISOString().slice(0, 10));
 
 let records = [];
 try { records = JSON.parse(localStorage.getItem(STORE) || '[]'); if (!Array.isArray(records)) records = []; } catch { records = []; }
 let pending = null, countyFilter = '', showEscheated = false, cloudLoadedFor = null;
-const open = new Set();
+const open = new Set(), auditOpen = new Set();
+const norm = v => String(v ?? '').trim().toUpperCase();
+
+// Automatic pre-check: docket activity from the published county feed (where this county is automated) plus any lien/claim columns on the clerk list.
+function feedClaim(r) {
+  const recs = (typeof countyDiscovery !== 'undefined' && countyDiscovery?.counties?.[r.county]?.records) || [];
+  const hit = recs.find(x => norm(x.taxDeedId || x.caseNo) === norm(r.certificate_number));
+  return hit?.claim_status ? {claim_status: hit.claim_status, claim_activity: hit.claim_activity || 'unverified'} : null;
+}
+function precheck(list) {
+  const at = new Date().toISOString(); let encumbered = 0, claimed = 0, audited = 0;
+  for (const r of list) {
+    const feed = feedClaim(r); if (feed) r.feed_claim = feed;
+    const f = dealFlags(r);
+    if (f.audit.source && !r.audited_at) r.audited_at = at;
+    if (f.audit.audited) audited++; if (f.encumbered) encumbered++; if (f.claimed) claimed++;
+  }
+  return {encumbered, claimed, audited, unaudited: list.length - audited};
+}
+const precheckText = c => `Lien & docket pre-check: ${c.encumbered} encumbered, ${c.claimed} already claimed, ${c.unaudited} need a lien audit.`;
 
 function persist() { try { localStorage.setItem(STORE, JSON.stringify(records)); } catch {} }
 const find = key => records.find(r => recordKey(r) === key);
@@ -42,9 +61,9 @@ async function preview() {
     pending = {...parsed, county, file: file.name};
     const counts = {};
     for (const r of parsed.records) { const s = triage(r, today()).status; counts[s] = (counts[s] || 0) + 1; }
-    const est = parsed.records.filter(r => r.escheat_estimated).length;
+    const est = parsed.records.filter(r => r.escheat_estimated).length, pc = precheck(parsed.records);
     $('flMapping').innerHTML = `<table class="fl-map"><caption>Columns found (header row ${parsed.headerRow})</caption><tbody>${FIELDS.map(f => `<tr><th scope="row">${f}</th><td>${f in parsed.map ? esc(parsed.headers[parsed.map[f]]) : f === 'escheat_deadline' ? '<i>Not in file · auction date + 365 days (Est.)</i>' : '<i>Not in file</i>'}</td></tr>`).join('')}</tbody></table>`;
-    status.textContent = `${parsed.records.length} rows ready for ${county}: ${counts.ACTIVE_COUNTY || 0} active, ${counts.URGENT_COUNTY || 0} urgent, ${counts.ESCHEATED_TO_STATE || 0} past the county window${counts.NEEDS_DATE ? ', ' + counts.NEEDS_DATE + ' without a sale date' : ''}.${est ? ' ' + est + ' deadlines estimated from the auction date.' : ''}${parsed.skipped.length ? ' ' + parsed.skipped.length + ' rows skipped (no certificate number).' : ''}`;
+    status.textContent = `${parsed.records.length} rows ready for ${county}: ${counts.ACTIVE_COUNTY || 0} active, ${counts.URGENT_COUNTY || 0} urgent, ${counts.ESCHEATED_TO_STATE || 0} past the county window${counts.NEEDS_DATE ? ', ' + counts.NEEDS_DATE + ' without a sale date' : ''}.${est ? ' ' + est + ' deadlines estimated from the auction date.' : ''}${parsed.skipped.length ? ' ' + parsed.skipped.length + ' rows skipped (no certificate number).' : ''} ${precheckText(pc)}`;
     $('flImportRun').disabled = !parsed.records.length;
   } catch (e) { status.textContent = e.message; }
 }
@@ -73,7 +92,8 @@ async function cloudLoad() {
     const local = new Map(records.map(r => [recordKey(r), r]));
     for (const row of rows) {
       const k = recordKey(row), mine = local.get(k) || {};
-      const merged = {...mine, ...row, surplus_balance: row.surplus_balance == null ? null : Number(row.surplus_balance), skip_traced: !!(row.skip_traced || mine.skip_traced), contacts: row.contacts || mine.contacts || null};
+      const merged = {...mine, ...row, surplus_balance: row.surplus_balance == null ? null : Number(row.surplus_balance), open_liens_reported: row.open_liens_reported == null ? mine.open_liens_reported ?? null : Number(row.open_liens_reported), skip_traced: !!(row.skip_traced || mine.skip_traced), contacts: row.contacts || mine.contacts || null,
+        liens: row.liens?.length ? row.liens : mine.liens || [], docket: row.docket?.length ? row.docket : mine.docket || []};
       delete merged.id; delete merged.owner_id;
       local.set(k, merged);
     }
@@ -95,7 +115,8 @@ async function runImport() {
   button.disabled = true;
   const stamped = pending.records.map(r => ({...r, source_file: pending.file}));
   const result = mergeRecords(records, stamped);
-  records = result.records; persist();
+  records = result.records; const pc = precheck(records.filter(r => r.county === pending.county)); persist();
+  for (const r of records) if (r.county === pending.county) syncCases(r);
   countyFilter = pending.county;
   let where = 'on this device';
   try { if (await cloudUpsert(stamped) === 'cloud') where = 'to your account'; }
@@ -111,7 +132,7 @@ async function runImport() {
       persist(); sheets = ` Sent ${sent.sent} active deal${sent.sent > 1 ? 's' : ''} of ${money(WEBHOOK_MIN)}+ to Google Sheets.`;
     } else if (sent.off && payload.length) sheets = ` Google Sheets sync is off, so ${payload.length} active deal${payload.length > 1 ? 's' : ''} of ${money(WEBHOOK_MIN)}+ were not sent. Turn it on in Settings.`;
   } catch (e) { sheets = ' Google Sheets sync failed: ' + e.message; }
-  status.textContent = `Imported ${stamped.length} rows from ${pending.file} into ${pending.county}: ${result.added} new, ${result.updated} updated, saved ${where}.${sheets}`;
+  status.textContent = `Imported ${stamped.length} rows from ${pending.file} into ${pending.county}: ${result.added} new, ${result.updated} updated, saved ${where}.${sheets} ${precheckText(pc)}`;
   pending = null; $('flFile').value = ''; $('flMapping').innerHTML = '';
   renderDeals();
   $('flDeals')?.scrollIntoView({block: 'start'});
@@ -128,9 +149,12 @@ function revealBlock(r) {
   const key = esc(recordKey(r));
   if (r.skip_traced) return `<button type="button" class="btn green" data-fl-act="contacts" data-key="${key}" aria-expanded="${open.has(recordKey(r))}">Owner Unlocked — View Contacts</button>${open.has(recordKey(r)) ? contactsHtml(r.contacts) : ''}`;
   const route = skipTraceRoute(r, {currentOwner: r.current_owner});
+  if (route.kind === 'claimed') return `<div class="fl-lock fl-lock-claimed" role="group" aria-label="Skip trace blocked"><p><b>⛔ ALREADY CLAIMED / COMPETING CLAIM — paid skip trace blocked, no credits used.</b> ${esc(route.reason)}</p></div>`;
+  if (route.kind === 'encumbered') return `<div class="fl-lock fl-lock-enc" role="group" aria-label="Skip trace locked"><p><b>🔒 ENCUMBERED — paid skip trace locked, no credits used.</b> ${esc(route.reason)} Recorded lienholders are paid from the surplus before the former owner (Fla. Stat. § 197.582(2)).</p><button type="button" class="btn ghost" data-fl-act="override" data-key="${key}">Override lock — I verified the lien is satisfied or subordinate</button></div>`;
+  const overridden = r.override_encumbered && dealFlags(r).encumbered ? `<p class="small fl-override">Encumbered lock overridden ${r.override_at ? 'on ' + esc(day(r.override_at.slice(0, 10))) : ''}. <button type="button" class="btn ghost fl-inline" data-fl-act="relock" data-key="${key}">Restore lock</button></p>` : '';
   if (!route.locked) {
     const via = {offsite_mailing: 'Offsite mailing address from the clerk list', probate_rep: 'Probate personal representative', strict_name: 'Strict full-name match', manual_mailing: 'Mailing address you entered', owner_of_record: 'Owner still listed on the property record'}[route.via] || 'Mailing address';
-    return `<p class="small fl-route">Lookup target · ${esc(via)}: <b>${esc(route.target)}</b>${route.via === 'probate_rep' ? ' · name: ' + esc(route.name) : ''}</p><button type="button" class="btn orange" data-fl-act="reveal" data-key="${key}">Reveal Owner &amp; Phone (1 Credit)</button>`;
+    return `${overridden}<p class="small fl-route">Lookup target · ${esc(via)}: <b>${esc(route.target)}</b>${route.via === 'probate_rep' ? ' · name: ' + esc(route.name) : ''}</p><button type="button" class="btn orange" data-fl-act="reveal" data-key="${key}">Reveal Owner &amp; Phone (1 Credit)</button>`;
   }
   return `<div class="fl-lock" role="group" aria-label="Skip trace locked"><p><b>🔒 Property-address skip trace locked — no credits used.</b> ${esc(route.reason)} A lookup there would return the new owner, not ${esc(r.previous_owner || 'the former owner')}. </p><details class="fl-unlock"><summary>Unlock without wasting a credit</summary>
    <label>Offsite mailing address <input data-fl-in="mail" placeholder="Street, City, FL ZIP"></label><button type="button" class="btn ghost" data-fl-act="use-mail" data-key="${key}">Use this mailing address</button>
@@ -139,13 +163,38 @@ function revealBlock(r) {
    </details><div class="small fl-lock-out" aria-live="polite"></div></div>`;
 }
 
+function auditPanel(r) {
+  const key = esc(recordKey(r)), f = dealFlags(r), a = f.audit, d = f.docket;
+  const rows = a.items.map(c => ({c, i: (r.liens || []).findIndex(x => x.text === c.text && x.doc === c.doc)}));
+  const sats = (r.liens || []).map((x, i) => ({x, i})).filter(o => o.x.doc === 'SAT');
+  const status = c => c.after_sale ? 'Recorded after the sale — not counted' : c.satisfied_by ? 'Satisfied (' + c.satisfied_by + ')' : 'Open';
+  const line = (doc, recorded, amount, ref, party, st, i) => `<tr><td>${doc}</td><td>${esc(recorded ? day(recorded) : '—')}</td><td>${amount == null ? 'Unknown' : money(amount)}</td><td>${esc(ref || '—')}</td><td>${esc(party || '—')}</td><td>${esc(st)}</td><td><button type="button" class="fl-x" data-fl-act="lien-del" data-i="${i}" data-key="${key}" aria-label="Remove ${doc} ${esc(ref || '')}">×</button></td></tr>`;
+  return `<div class="fl-audit" role="region" aria-label="Lien and docket audit">
+   <p class="small"><b>Automatic pre-check:</b> ${a.source === 'clerk_list' ? 'open liens ' + money(r.open_liens_reported) + ' from the clerk list' : a.source === 'official_records' ? (r.liens || []).length + ' Official Records entries' : a.audited ? 'no open liens recorded' : 'no lien data on the clerk list'} · docket: ${d.claimed ? esc(d.source) + ' shows claim activity' : d.checked ? 'no claim activity found' : 'not checked yet'}.</p>
+   ${rows.length || sats.length ? `<div class="fl-scroll"><table class="fl-liens"><thead><tr><th>Doc</th><th>Recorded</th><th>Amount</th><th>Ref</th><th>Party</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(({c, i}) => line(c.doc, c.recorded, c.amount, c.ref, c.party, status(c), i)).join('')}${sats.map(({x, i}) => line('SAT', x.recorded, x.amount, x.ref, x.party, a.unmatched_satisfactions.some(u => u.text === x.text) ? 'No matching mortgage — check the referenced Book/Page' : 'Releases ' + ((x.satisfies || []).join(', ') || 'a matching mortgage'), i)).join('')}</tbody></table></div>` : ''}
+   <p class="small">Unsatisfied senior liens: <b>${a.audited ? money(a.total_unsatisfied_senior_liens) : 'not audited'}</b>${a.unknown_amounts ? ' · ' + a.unknown_amounts + ' open item(s) without an amount, so the real net may be lower' : ''}</p>
+   <label>Paste Official Records index rows (MTG, SAT, LN) recorded for this owner or parcel<textarea data-fl-in="or" rows="4" placeholder="MTG 03/14/2019 OR 4410/1123 $267,750.00 WELLS FARGO BANK NA&#10;SAT 08/15/2016 OR 3320/88 SAT OF OR 2001/455"></textarea></label>
+   <div class="fl-row"><button type="button" class="btn" data-fl-act="or-add" data-key="${key}">Add records &amp; re-run audit</button><button type="button" class="btn ghost" data-fl-act="no-liens" data-key="${key}">No open liens found</button></div>
+   <label>Clerk docket result for ${esc(r.certificate_number)}<select data-fl-in="docket-kind">${Object.entries(DOCKET_KINDS).map(([k, v]) => `<option value="${k}"${(r.docket || [])[0]?.kind === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+   <label>Docket entries (optional — pasted text is checked for claims, disbursement orders and interpleader)<textarea data-fl-in="docket-text" rows="2"></textarea></label>
+   <button type="button" class="btn ghost" data-fl-act="docket" data-key="${key}">Save docket check</button>
+   <p class="small fl-audit-out" aria-live="polite"></p></div>`;
+}
+
+function approachBox(r) {
+  const a = recommendedApproach(r, today());
+  return `<div class="fl-approach fl-ap-${a.id}"><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>Recommended Approach: ${esc(a.title)}</b></p><p class="small">${esc(a.reason)}</p>
+   <details class="small"><summary>Claim packet checklist (${a.checklist.length})</summary><ul>${a.checklist.map(i => `<li>${esc(i.label)}</li>`).join('')}</ul></details></div>`;
+}
+
 function card(r) {
-  const meta = STATUS[r.status], key = esc(recordKey(r));
+  const meta = STATUS[r.status], key = esc(recordKey(r)), flags = dealFlags(r), au = flags.audit;
   const lf = r.entity_type === 'LLC_CORP' ? '' : lastFirstName(r.previous_owner);
   const inCases = surplus.some(s => s.c === r.county && String(s.caseNo).trim().toUpperCase() === String(r.certificate_number).trim().toUpperCase());
   const dayText = r.status === 'ESCHEATED_TO_STATE' ? `ended ${-r.days} days ago` : r.days != null ? `${r.days} days left` : '';
-  return `<article class="lead fl-deal" data-fl-key="${key}" data-status="${r.status}">
-  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}</div>
+  return `<article class="lead fl-deal" data-fl-key="${key}" data-status="${r.status}" data-flag="${flags.claimed ? 'claimed' : flags.encumbered ? 'encumbered' : 'clean'}">
+  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}${flags.encumbered ? ' <span class="pill fl-encumbered">ENCUMBERED — SENIOR LIEN EXCEEDS SURPLUS</span>' : ''}${flags.claimed ? ' <span class="pill fl-claimed">ALREADY CLAIMED / COMPETING CLAIM</span>' : ''}</div>
+  <div class="small fl-net">${au.audited ? `Est. net surplus <b>${money(au.estimated_net_surplus)}</b> = ${money(r.surplus_balance)} − ${money(au.total_unsatisfied_senior_liens)} unsatisfied liens` : 'Liens not audited yet — net surplus unknown'}</div>
   <div class="small">${esc(r.county)} County · Certificate <b>${esc(r.certificate_number)}</b>${r.parcel_number ? ' · Parcel ' + esc(r.parcel_number) : ''}</div>
   <div class="small">${r.auction_date ? 'Auction ' + day(r.auction_date) + ' · ' : ''}${r.escheat_deadline ? 'County window ends <b>' + day(r.escheat_deadline) + '</b>' + (r.escheat_estimated ? ' <span class="pill fl-est" title="Auction date + 365 days under Fla. Stat. § 197.582">(Est.)</span>' : '') + (dayText ? ' · ' + dayText : '') : 'No sale date on the list'}</div>
   <div class="fl-owner">Former owner: <b>${esc(r.previous_owner || 'Not listed')}</b> <span class="pill fl-entity" data-entity="${r.entity_type}">${r.entity_type} · ${esc(ENTITY_LABELS[r.entity_type])}</span></div>
@@ -153,6 +202,9 @@ function card(r) {
   <div class="small">Property: ${esc(r.legal_address || 'Not listed')}<br>Mailing: ${esc(r.mailing_address || 'Not listed')}${r.has_offsite_mailing ? ' <span class="pill fl-offsite">Offsite mailing</span>' : ''}</div>
   ${r.probate_cases?.length || r.book_pages?.length ? `<div class="fl-chips">${(r.probate_cases || []).map(c => `<button type="button" class="fl-chip" data-copy="${esc(c)}" aria-label="Copy probate case ${esc(c)}">Probate ${esc(c)}</button>`).join('')}${(r.book_pages || []).map(b => `<button type="button" class="fl-chip" data-copy="${esc(b.label)}" aria-label="Copy book and page ${esc(b.label)}">${esc(b.label)}</button>`).join('')}</div>` : ''}
   ${r.legal_description ? `<details class="small"><summary>Legal description</summary>${esc(r.legal_description)}</details>` : ''}
+  ${approachBox(r)}
+  <button type="button" class="btn ghost fl-audit-btn" data-fl-act="audit" data-key="${key}" aria-expanded="${auditOpen.has(recordKey(r))}">Run Lien &amp; Docket Audit</button>
+  ${auditOpen.has(recordKey(r)) ? auditPanel(r) : ''}
   <div class="fl-actions"><button type="button" class="btn" data-fl-act="add" data-key="${key}"${inCases ? ' disabled' : ''}>${inCases ? 'In my cases' : 'Add to my cases'}</button>${revealBlock(r)}<div class="skipResult small" aria-live="polite"></div></div>
  </article>`;
 }
@@ -171,7 +223,8 @@ function renderDeals() {
   const shown = sortDeals(records, {county: countyFilter, showEscheated, today: t});
   const active = inCounty.filter(r => r.status === 'ACTIVE_COUNTY'), urgent = inCounty.filter(r => r.status === 'URGENT_COUNTY');
   const total = [...active, ...urgent].reduce((s, r) => s + (r.surplus_balance || 0), 0);
-  $('flSummary').textContent = all.length ? `${active.length} active · ${urgent.length} urgent (90 days or less) · ${escheated} past the county window${showEscheated ? '' : ' (hidden)'} · ${money(total)} in active county surplus. Sorted: active and urgent first, largest balance first.` : '';
+  const enc = shown.filter(r => r.rank === 2).length, claimed = shown.filter(r => r.rank === 3).length;
+  $('flSummary').textContent = all.length ? `${enc || claimed ? enc + ' encumbered and ' + claimed + ' already claimed are sorted below clean deals. ' : ''}${active.length} active · ${urgent.length} urgent (90 days or less) · ${escheated} past the county window${showEscheated ? '' : ' (hidden)'} · ${money(total)} in active county surplus. Sorted: active and urgent first, largest balance first.` : '';
   list.innerHTML = shown.slice(0, 300).map(card).join('') + (shown.length > 300 ? `<p class="small">Showing the top 300 of ${shown.length}. Pick a county to narrow the list.</p>` : '') || (all.length ? '<p class="small">No leads match this filter.</p>' : '');
 }
 
@@ -216,11 +269,36 @@ async function onClick(event) {
   const val = n => box.querySelector(`[data-fl-in="${n}"]`)?.value.trim() || '';
   const fullAddress = a => typeof splitMailing === 'function' && splitMailing(a).length >= 4;
   switch (b.dataset.flAct) {
+    case 'audit': {
+      const k = recordKey(r);
+      if (auditOpen.has(k)) auditOpen.delete(k); else { auditOpen.add(k); precheck([r]); persist(); syncCases(r); }
+      renderDeals(); break;
+    }
+    case 'or-add': {
+      const items = parseRecordsIndex(val('or'));
+      const outA = box.querySelector('.fl-audit-out');
+      if (!items.length) { outA.textContent = 'No MTG, SAT or LN rows were recognized. Paste one recorded document per line with its type, date, amount and Book/Page.'; return; }
+      r.liens = [...(r.liens || []), ...items.filter(i => !(r.liens || []).some(x => x.text === i.text))];
+      auditChanged(r, `Added ${items.length} record${items.length > 1 ? 's' : ''}.`); break;
+    }
+    case 'no-liens': r.audited_at = new Date().toISOString(); auditChanged(r, 'Recorded: no open liens found.'); break;
+    case 'lien-del': r.liens = (r.liens || []).filter((_, i) => i !== Number(b.dataset.i)); auditChanged(r, 'Removed.'); break;
+    case 'docket': {
+      let kind = val('docket-kind') || 'clear'; const text = val('docket-text');
+      const c = classifyDocket(text); if (kind === 'clear' && c.claimed) kind = c.activity;
+      r.docket = [{kind, text: text.slice(0, 500), filed: today(), source: 'docket review'}];
+      auditChanged(r, kind === 'clear' ? 'Docket check saved: no competing claim.' : 'Docket check saved: ' + DOCKET_KINDS[kind] + '. Paid skip tracing is blocked.'); break;
+    }
+    case 'override': {
+      if (!confirm('Override the ENCUMBERED lock? Only do this after confirming the lien was satisfied or is junior to the owner. Paid lookups will be allowed again.')) return;
+      r.override_encumbered = true; r.override_at = new Date().toISOString(); auditChanged(r, ''); break;
+    }
+    case 'relock': r.override_encumbered = false; r.override_at = null; auditChanged(r, ''); break;
     case 'contacts': open.has(recordKey(r)) ? open.delete(recordKey(r)) : open.add(recordKey(r)); renderDeals(); break;
     case 'use-mail': {
       const a = val('mail');
       if (!fullAddress(a)) { out.textContent = 'Enter street, city, state and ZIP, for example 123 Main St, Ocala, FL 34470.'; return; }
-      if (r.legal_address && (await import('./fl-clerk-core.mjs?v=1')).sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
+      if (r.legal_address && (await import('./fl-clerk-core.mjs?v=2')).sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
       setRoute(r, {via: 'manual_mailing', address: a, name: r.previous_owner}, out); break;
     }
     case 'use-rep': {
@@ -255,6 +333,7 @@ async function onClick(event) {
       b.dataset.expect = route.name || r.previous_owner || '';
       b.dataset.mail = route.target;
       b.dataset.county = r.county; b.dataset.deed = r.certificate_number;
+      if (lockFor(r.county, r.certificate_number)) { renderDeals(); return; }
       const data = await skipTraceOwner(b);
       if (data && !data.alreadyUnlocked) { noteSkipTrace(r, data); open.add(recordKey(r)); renderDeals(); render(); }
       break;
@@ -262,12 +341,78 @@ async function onClick(event) {
     case 'add': {
       if (!requireWorkspace()) return;
       const route = skipTraceRoute(r, {currentOwner: r.current_owner});
-      surplus = [{a: r.legal_address || r.parcel_number || r.certificate_number, c: r.county, caseNo: r.certificate_number, owner: r.previous_owner || 'Unknown', sale: Number(r.surplus_balance) || 0, debt: 0, source: 'Florida clerk list · ' + (r.source_file || 'import'), claim_status: 'unverified', rule: r.escheat_deadline ? 'manual' : 'review', manual: r.escheat_deadline || '', auction: r.auction_date || '', trigger: '', confirmed: false, claimStage: 'Researching', parcel: r.parcel_number, mail: route.locked ? '' : route.target, skip_traced: !!r.skip_traced, contactDetails: r.skip_traced ? r.contacts : undefined, flKey: recordKey(r)}, ...surplus];
+      surplus = [{a: r.legal_address || r.parcel_number || r.certificate_number, c: r.county, caseNo: r.certificate_number, owner: r.previous_owner || 'Unknown', sale: Number(r.surplus_balance) || 0, debt: 0, source: 'Florida clerk list · ' + (r.source_file || 'import'), claim_status: dealFlags(r).claimed ? 'already_claimed_or_active' : 'unverified', flClaimed: dealFlags(r).claimed, rule: r.escheat_deadline ? 'manual' : 'review', manual: r.escheat_deadline || '', auction: r.auction_date || '', trigger: '', confirmed: false, claimStage: 'Researching', parcel: r.parcel_number, mail: route.locked ? '' : route.target, skip_traced: !!r.skip_traced, contactDetails: r.skip_traced ? r.contacts : undefined, flKey: recordKey(r)}, ...surplus];
+      syncCases(r);
       save(); render(); renderDeals();
       break;
     }
   }
 }
+
+function auditChanged(r, note) {
+  const at = new Date().toISOString();
+  if ((r.liens || []).length && !r.audited_at) r.audited_at = at;
+  r.skip_trace_lock = skipTraceRoute(r, {currentOwner: r.current_owner}).locked;
+  persist(); cloudPatch(r, {liens: r.liens || [], docket: r.docket || [], override_encumbered: !!r.override_encumbered, audited_at: r.audited_at || null, skip_trace_lock: r.skip_trace_lock});
+  syncCases(r); renderDeals(); if (typeof render === 'function') render();
+  const out = document.querySelector(`.fl-deal[data-fl-key="${CSS.escape(recordKey(r))}"] .fl-audit-out`); if (out && note) out.textContent = note;
+}
+const casesOf = r => surplus.filter(s => s.flKey === recordKey(r) || (s.c === r.county && norm(s.caseNo) === norm(r.certificate_number)));
+// Mirror the audit onto linked pipeline cases: docket lock for the existing claim guard and an itemized lien review for Net Estimated Surplus.
+function syncCases(r) {
+  const list = casesOf(r); if (!list.length) return;
+  const f = dealFlags(r);
+  for (const s of list) {
+    if (f.claimed) { s.claim_status = 'already_claimed_or_active'; s.flClaimed = true; }
+    else if (s.flClaimed) { s.claim_status = 'unverified'; s.flClaimed = false; }
+    if (f.audit.audited && (!s.lienAudit || s.lienAuditFl)) {
+      const items = f.audit.source === 'clerk_list' ? (r.open_liens_reported ? [{creditor: 'Open liens reported on the clerk list', type: 'Lien', recorded: '', amount: String(r.open_liens_reported), source: 'Clerk list', priority: 'unreviewed', verified: false, origin: 'Florida clerk list'}] : [])
+        : f.audit.open.map(c => ({creditor: c.party || LIEN_DOCS[c.doc], type: LIEN_DOCS[c.doc], recorded: c.recorded || '', amount: c.amount == null ? '' : String(c.amount), source: c.ref || '', priority: 'unreviewed', verified: false, origin: 'Official Records audit'}));
+      s.lienAudit = JSON.stringify({basis: 'reported', gross: String(r.surplus_balance ?? ''), judgment: '', source: 'Florida Official Records audit', reviewComplete: false, reviewSource: '', items});
+      s.lienAuditFl = true;
+    }
+  }
+  save();
+}
+function linked(row) { return row ? records.find(x => (row.flKey && recordKey(x) === row.flKey) || (x.county === row.c && norm(x.certificate_number) === norm(row.caseNo))) : null; }
+function lockFor(county, caseNo) {
+  const r = records.find(x => x.county === county && norm(x.certificate_number) === norm(caseNo));
+  if (!r || r.skip_traced) return null;
+  const route = skipTraceRoute(r, {currentOwner: r.current_owner});
+  return route.kind === 'claimed' ? 'ALREADY CLAIMED / COMPETING CLAIM — paid skip trace blocked, no credit used. ' + route.reason
+    : route.kind === 'encumbered' ? 'ENCUMBERED — senior lien exceeds surplus; paid skip trace locked, no credit used. Override it on the Florida deal card after verifying the lien.' : null;
+}
+const caseLock = row => { const r = linked(row); return r ? lockFor(r.county, r.certificate_number) : null; };
+const approachForCase = row => { const r = linked(row); return r ? recommendedApproach(r, today()) : null; };
+
+function packetSection(index) {
+  const row = surplus[index], r = linked(row), host = document.querySelector('#v7Drawer #v7DrawerMessage');
+  document.querySelector('#v7Drawer .fl-packet')?.remove();
+  if (!row || !r || !host) return;
+  const a = recommendedApproach(r, today()), done = row.flChecklist || {}, ready = a.checklist.filter(i => done[i.id]).length;
+  const stage = row.claimStage || 'Researching', at = stage === 'Not pursuing' ? -1 : CLAIM_STAGES.indexOf(stage);
+  const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Claim packet checklist');
+  box.innerHTML = `<h3>Claim Packet Checklist</h3><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>${esc(a.title)}</b></p>
+   <p class="small fl-packet-count">${ready} of ${a.checklist.length} documents ready</p>
+   <ul class="fl-checklist">${a.checklist.map(i => `<li><label><input type="checkbox" data-fl-check="${i.id}"${done[i.id] ? ' checked' : ''}> ${esc(i.label)}</label></li>`).join('')}</ul>
+   <h4>Milestones</h4><ol class="fl-miles">${MILESTONES.map(m => { const hit = at >= CLAIM_STAGES.indexOf(m); return `<li><button type="button" class="fl-mile${hit ? ' done' : ''}" data-fl-mile="${esc(m)}" aria-pressed="${hit}">${hit ? '✓ ' : ''}${esc(m)}</button></li>`; }).join('')}</ol>
+   <p class="small">Current stage: <b class="fl-stage">${esc(stage)}</b>. Checking every document moves the case to Packet compiled; record Claim filed and Paid only after they happen.</p><p class="small fl-packet-out" role="status"></p>`;
+  host.before(box);
+  box.addEventListener('change', e => {
+    const id = e.target.dataset.flCheck; if (!id) return;
+    surplus[index].flChecklist = {...(surplus[index].flChecklist || {}), [id]: e.target.checked}; save();
+    const all = a.checklist.every(i => surplus[index].flChecklist[i.id]);
+    const moved = all && CLAIM_STAGES.indexOf(surplus[index].claimStage || 'Researching') < CLAIM_STAGES.indexOf('Packet compiled') && surplus[index].claimStage !== 'Not pursuing';
+    if (moved) setClaimStage(index, 'Packet compiled');
+    packetSection(index);
+    if (moved) document.querySelector('#v7Drawer .fl-packet-out').textContent = 'All documents ready — moved to Packet compiled.';
+  });
+  box.addEventListener('click', e => {
+    const m = e.target.closest('[data-fl-mile]'); if (!m) return;
+    setClaimStage(index, m.dataset.flMile); packetSection(index);
+  });
+}
+document.addEventListener('rdp:deal-open', e => { if (e.detail.kind === 'surplus') packetSection(Number(e.detail.index)); });
 
 function settingsBox() {
   const host = $('view-settings'); if (!host || $('flSheetsBox')) return;
@@ -323,5 +468,6 @@ function init() {
   setInterval(() => { if (cloudSession?.user?.id && cloudLoadedFor !== cloudSession.user.id) cloudLoad(); }, 4000);
 }
 
-window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad};
+window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase};
 init();
+if (typeof render === 'function' && surplus.some(s => s.flKey)) render();

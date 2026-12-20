@@ -16,6 +16,12 @@ export const FIELD_ALIASES = {
   escheat_deadline: ['State Notification Date', 'Escheat Date', 'Deadline', 'Remittance Date', 'Claim Deadline'],
 };
 export const FIELDS = Object.keys(FIELD_ALIASES);
+// Optional audit columns some clerks and title vendors add; used by the automatic lien and docket pre-check.
+export const AUDIT_ALIASES = {
+  open_liens_reported: ['Open Liens', 'Open Lien Balance', 'Open Lien Total', 'Unsatisfied Liens', 'Senior Liens', 'Outstanding Liens', 'Mortgage Balance', 'Lien Amount', 'Liens'],
+  claim_status_reported: ['Claim Status', 'Surplus Claim Status', 'Claims Filed', 'Claim Filed', 'Disbursement Status', 'Docket Status', 'Claims', 'Disbursed'],
+};
+const ALL_ALIASES = {...FIELD_ALIASES, ...AUDIT_ALIASES};
 export const ESCHEAT_DAYS = 365;
 export const URGENT_DAYS = 90;
 export const WEBHOOK_MIN = 10000;
@@ -25,9 +31,9 @@ const normHeader = h => String(h ?? '').toLowerCase().replace(/#/g, ' number ').
 export function mapHeaders(headers) {
   const norm = headers.map(normHeader), used = new Set(), map = {};
   for (const fuzzy of [false, true]) {
-    for (const field of FIELDS) {
+    for (const field of Object.keys(ALL_ALIASES)) {
       if (field in map) continue;
-      for (const alias of FIELD_ALIASES[field]) {
+      for (const alias of ALL_ALIASES[field]) {
         const a = normHeader(alias);
         if (fuzzy && !a.includes(' ')) continue;
         const i = norm.findIndex((h, j) => !used.has(j) && h && (fuzzy ? (' ' + h + ' ').includes(' ' + a + ' ') : h === a));
@@ -148,11 +154,19 @@ export function triage(record, today) {
   const days = daysBetween(today, record.escheat_deadline);
   return {status: days < 0 ? 'ESCHEATED_TO_STATE' : days <= URGENT_DAYS ? 'URGENT_COUNTY' : 'ACTIVE_COUNTY', days};
 }
+// Clean active/urgent → needs date → encumbered → already claimed → escheated (hidden unless toggled).
+export function sortRank(r) {
+  if (r.status === 'ESCHEATED_TO_STATE') return 4;
+  const f = dealFlags(r);
+  return f.claimed ? 3 : f.encumbered ? 2 : STATUS[r.status].rank;
+}
 export function sortDeals(records, {county = '', showEscheated = false, today}) {
+  const net = r => dealFlags(r).audit.estimated_net_surplus ?? r.surplus_balance ?? 0;
   return records
     .map(r => ({...r, ...triage(r, today)}))
     .filter(r => (!county || r.county === county) && (showEscheated || r.status !== 'ESCHEATED_TO_STATE'))
-    .sort((a, b) => STATUS[a.status].rank - STATUS[b.status].rank || (b.surplus_balance || 0) - (a.surplus_balance || 0) || String(a.certificate_number).localeCompare(String(b.certificate_number)));
+    .map(r => ({...r, rank: sortRank(r), net: net(r)}))
+    .sort((a, b) => a.rank - b.rank || b.net - a.net || String(a.certificate_number).localeCompare(String(b.certificate_number)));
 }
 
 export const ENTITY_LABELS = {INDIVIDUAL: 'Individual', TRUST: 'Trust', ESTATE: 'Estate', LLC_CORP: 'LLC / Corp', MULTI_HEIR: 'Multiple owners / heirs'};
@@ -228,6 +242,10 @@ export function sameOwner(a, b) {
  * (usually the tax-deed buyer), so they are locked unless a safe route exists.
  */
 export function skipTraceRoute(record, {currentOwner = null} = {}) {
+  const flags = dealFlags(record);
+  if (flags.claimed) return {locked: true, kind: 'claimed', target: null, via: null, reason: flags.docket.reason};
+  if (flags.encumbered && !record.override_encumbered) return {locked: true, kind: 'encumbered', overridable: true, target: null, via: null,
+    reason: `Unsatisfied liens of record (${usd(flags.audit.total_unsatisfied_senior_liens)}) meet or exceed the reported surplus (${usd(record.surplus_balance)}).`};
   if (record.alt_route?.address) return {locked: false, target: record.alt_route.address, name: record.alt_route.name || record.previous_owner, via: record.alt_route.via};
   const offsite = !!record.mailing_address && !sameStreet(record.legal_address, record.mailing_address);
   if (offsite) return {locked: false, target: record.mailing_address, name: record.previous_owner, via: 'offsite_mailing'};
@@ -269,6 +287,8 @@ export function normalizeRows(rows, county, today) {
       escheat_deadline: statedDeadline || (auction ? addDays(auction, ESCHEAT_DAYS) : null),
       escheat_estimated: !statedDeadline && !!auction,
     };
+    if ('open_liens_reported' in map) { const l = parseMoney(get('open_liens_reported')); r.open_liens_reported = Number.isFinite(l) ? Math.round(l * 100) / 100 : null; }
+    if ('claim_status_reported' in map) r.claim_status_reported = get('claim_status_reported');
     records.push(enrich(r));
   }
   return {records, skipped, map, headers, headerRow: headerAt + 1};
@@ -293,7 +313,8 @@ export function mergeRecords(existing, incoming) {
     const k = recordKey(r), prior = byKey.get(k);
     if (prior) {
       updated++;
-      byKey.set(k, {...prior, ...r, skip_traced: prior.skip_traced || false, contacts: prior.contacts || null, alt_route: prior.alt_route || null, sheets_sent_at: prior.sheets_sent_at || null});
+      byKey.set(k, {...prior, ...r, skip_traced: prior.skip_traced || false, contacts: prior.contacts || null, alt_route: prior.alt_route || null, sheets_sent_at: prior.sheets_sent_at || null,
+        liens: prior.liens || [], docket: prior.docket || [], override_encumbered: !!prior.override_encumbered, audited_at: prior.audited_at || null});
     } else { added++; fresh.push(k); byKey.set(k, {...r, skip_traced: false, contacts: null}); }
   }
   return {records: [...byKey.values()], added, updated, fresh};
@@ -301,12 +322,131 @@ export function mergeRecords(existing, incoming) {
 
 export function sheetsPayload(records, today) {
   return records
-    .filter(r => r.surplus_balance >= WEBHOOK_MIN && ['ACTIVE_COUNTY', 'URGENT_COUNTY'].includes(triage(r, today).status) && !r.sheets_sent_at)
+    .filter(r => r.surplus_balance >= WEBHOOK_MIN && ['ACTIVE_COUNTY', 'URGENT_COUNTY'].includes(triage(r, today).status) && !r.sheets_sent_at && !dealFlags(r).claimed && !dealFlags(r).encumbered)
     .map(r => ({
       state: 'FL', county: r.county, certificate_number: r.certificate_number, parcel_number: r.parcel_number,
       previous_owner: r.previous_owner, entity_type: r.entity_type, legal_address: r.legal_address, mailing_address: r.mailing_address,
       surplus_balance: r.surplus_balance, auction_date: r.auction_date, escheat_deadline: r.escheat_deadline,
       escheat_estimated: r.escheat_estimated, status: triage(r, today).status,
       probate_cases: r.probate_cases.join(' · '), book_pages: r.book_pages.map(b => b.label).join(' · '),
+      estimated_net_surplus: dealFlags(r).audit.estimated_net_surplus, recommended_approach: recommendedApproach(r, today).title,
     }));
+}
+
+// ---- Open-lien net-surplus audit, already-claimed docket check and Recommended Approach ----
+const usd = v => Number.isFinite(v) ? '$' + v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'unknown';
+export const LIEN_DOCS = {MTG: 'Mortgage', SAT: 'Satisfaction / release', LN: 'Lien / judgment'};
+const DATE_RE = /\b(\d{1,2}\/\d{1,2}\/(?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2})\b/;
+const MONEY_RE = /\$\s?\d[\d,]*(?:\.\d{2})?|\b\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b/;
+const INSTR_RE = /\b(?:INSTR(?:UMENT)?|DOC(?:UMENT)?|CFN|INST)\s*(?:NO|NUMBER)?\s*[#:.]?\s*(\d{6,})/g;
+export function docType(text) {
+  const u = ' ' + String(text || '').toUpperCase().replace(/[^A-Z]+/g, ' ') + ' ';
+  if (/ (SAT|SATIS|SATISFACTION|REL|RELEASE|RLS|RELS|DISCHARGE|CANCELLATION) /.test(u)) return 'SAT';
+  if (/ (ASGN|ASSIGNMENT|ASG|AMTG|LIS PENDENS|LP|NOTICE OF COMMENCEMENT|NOC) /.test(u)) return null;
+  if (/ (MTG|MORT|MORTGAGE|HELOC|MTGE|MODIFICATION) /.test(u)) return 'MTG';
+  if (/ (LN|LIEN|LIENS|JUD|JUDG|JUDGMENT|JUDGEMENT|FJ|CLAIM OF LIEN|CODE ENFORCEMENT|FTL|IRS|CL) /.test(u)) return 'LN';
+  return null;
+}
+const refsOf = line => [...bookPages(line).map(b => b.label), ...[...String(line).toUpperCase().matchAll(INSTR_RE)].map(m => 'INSTR ' + m[1])];
+export function parseRecordsIndex(text) {
+  const out = [];
+  for (const line of String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+    const doc = docType(line); if (!doc) continue;
+    const refs = refsOf(line), money = line.match(MONEY_RE), date = line.match(DATE_RE);
+    const ofRef = /\b(?:OF|RE|FOR|RELEASING|SATISFYING)\s+(?:O\s*R|OR|BK|BOOK|INSTR|DOC|CFN)/i.test(line);
+    const own = doc === 'SAT' && refs.length === 1 && ofRef ? '' : refs[0] || '';
+    const satisfies = doc === 'SAT' ? (own ? refs.slice(1) : refs) : [];
+    const party = line.toUpperCase().replace(DATE_RE, ' ').replace(MONEY_RE, ' ').replace(/\b(?:O\s*R|OR|DB|PB|BK|BOOK|INSTR(?:UMENT)?|DOC|CFN|INST)\b\.?\s*[#:]?\s*[\d/ ,]*(?:PG|PAGE)?\s*\d*/g, ' ')
+      .replace(/\b(SAT|SATIS|SATISFACTION|REL|RELEASE|MTG|MORTGAGE|MORT|LN|LIEN|JUD|JUDGMENT|OF|RE|FOR)\b/g, ' ').replace(/[^A-Z0-9&' ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const amount = money ? parseMoney(money[0]) : NaN;
+    out.push({doc, recorded: date ? parseDate(date[1]) : '', amount: Number.isFinite(amount) ? amount : null, ref: own, satisfies, party, text: line.slice(0, 200)});
+  }
+  return out;
+}
+const PARTY_NOISE = new Set(['BANK', 'MORTGAGE', 'MTG', 'NA', 'INC', 'LLC', 'CORP', 'THE', 'FSB', 'COMPANY', 'LENDING', 'LOAN', 'LOANS', 'HOME', 'FINANCIAL', 'SERVICES', 'TRUST', 'NATIONAL', 'ASSOCIATION', 'FEDERAL', 'SAVINGS', 'CREDIT', 'UNION', 'AND', 'COUNTY', 'CITY', 'FLORIDA', 'STATE']);
+const partyWords = p => String(p || '').toUpperCase().split(/[^A-Z0-9]+/).filter(w => w.length >= 3 && !PARTY_NOISE.has(w) && !/^\d+$/.test(w));
+const sameParty = (a, b) => { const x = new Set(partyWords(a)); return partyWords(b).some(w => x.has(w)); };
+
+// Mortgages and liens recorded on or before the tax-deed sale, minus recorded satisfactions. Unknown amounts are counted, never assumed $0.
+export function lienAudit(record) {
+  const surplus = Number.isFinite(record.surplus_balance) ? record.surplus_balance : null;
+  const items = Array.isArray(record.liens) ? record.liens : [];
+  const sale = record.auction_date || '';
+  const charges = items.filter(i => i.doc === 'MTG' || i.doc === 'LN').map(i => ({...i, after_sale: !!(sale && i.recorded && i.recorded > sale), satisfied_by: null}));
+  const sats = items.filter(i => i.doc === 'SAT'), unmatched = [];
+  for (const sat of sats) {
+    const open = charges.filter(c => !c.satisfied_by && !c.after_sale);
+    const hit = open.find(c => c.ref && (sat.satisfies || []).includes(c.ref))
+      || (!(sat.satisfies || []).length && open.find(c => c.amount != null && sat.amount != null && c.amount === sat.amount && (!c.party || !sat.party || sameParty(c.party, sat.party))))
+      || (!(sat.satisfies || []).length && open.filter(c => sameParty(c.party, sat.party)).sort((a, b) => String(a.recorded).localeCompare(String(b.recorded)))[0]);
+    if (hit) hit.satisfied_by = sat.ref || sat.recorded || 'recorded satisfaction'; else unmatched.push(sat);
+  }
+  const open = charges.filter(c => !c.satisfied_by && !c.after_sale);
+  const known = open.filter(c => c.amount != null);
+  let total = known.reduce((s, c) => s + c.amount, 0), source = items.length ? 'official_records' : null;
+  if (!items.length && Number.isFinite(record.open_liens_reported)) { total = record.open_liens_reported; source = 'clerk_list'; }
+  total = Math.round(total * 100) / 100;
+  const audited = !!source || !!record.audited_at;
+  const net = surplus == null ? null : Math.round((surplus - (audited ? total : 0)) * 100) / 100;
+  return {audited, source, items: charges, open, unmatched_satisfactions: unmatched, unknown_amounts: open.length - known.length,
+    total_unsatisfied_senior_liens: audited ? total : null, estimated_net_surplus: net, encumbered: audited && surplus != null && surplus > 0 && total >= surplus};
+}
+
+// Competing claim / disbursement / interpleader activity on the clerk docket (ported from discovery/claim_status.py, plus interpleader).
+export function classifyDocket(text) {
+  let t = String(text || '');
+  t = t.replace(/\b(?:no|not|never|none)\s+(?:surplus\s+)?(?:funds?\s+)?(?:have\s+been\s+|been\s+)?(?:competing\s+)?(?:claims?\s+(?:filed|received|pending)|claimed|disbursed|paid|interpleader)\b/gi, '');
+  if (/\binterplea(?:d|der|ding)\b/i.test(t)) return {claimed: true, activity: 'interpleader', label: 'Interpleader notice'};
+  if (/\bsurplus\s+disbursed\b|\bfunds?\s+(?:have\s+been\s+|were\s+)?disbursed\b|\bclaim\s+paid\b|\border\s+(?:of|for|on|disbursing|to\s+disburse)\s*(?:surplus|disbursement|funds)?\b|\bdisbursement\s+order\b|\bcertificate\s+of\s+disbursements?\b|\bpaid\s+to\b/i.test(t)) return {claimed: true, activity: 'disbursement', label: 'Disbursement order or payment'};
+  if (/\b(?:competing\s+)?claims?\s+(?:filed|received|pending)\b|\bnotice\s+of\s+claim\b|\bmotion\s+(?:for|to\s+disburse)\s+surplus\b|\bpending\s+claim\b|\bcompeting\s+claim\b|\bclaimed\b/i.test(t)) return {claimed: true, activity: 'claim', label: 'Competing surplus claim filed'};
+  return {claimed: false, activity: null, label: ''};
+}
+export const DOCKET_KINDS = {clear: 'No claim, disbursement or interpleader found', claim: 'Competing surplus claim filed', disbursement: 'Disbursement order entered', interpleader: 'Interpleader notice'};
+export function docketStatus(record) {
+  const entries = Array.isArray(record.docket) ? record.docket : [];
+  const hit = entries.find(e => e.kind && e.kind !== 'clear');
+  if (hit) return {checked: true, claimed: true, activity: hit.kind, source: hit.source || 'docket review', reason: `${DOCKET_KINDS[hit.kind] || 'Claim activity'} on the clerk docket${hit.filed ? ' (' + hit.filed + ')' : ''}. Paid skip tracing is blocked so no credits go to a closed surplus.`};
+  for (const [src, text] of [['clerk list', record.claim_status_reported], ['county feed', record.feed_claim?.claim_activity && record.feed_claim.claim_activity !== 'unverified' ? (record.feed_claim.claim_activity === 'disbursed' ? 'funds disbursed' : 'claim filed') : '']]) {
+    const c = classifyDocket(text);
+    if (c.claimed) return {checked: true, claimed: true, activity: c.activity, source: src, reason: `${c.label} per the ${src}${text && src === 'clerk list' ? ' (“' + String(text).slice(0, 80) + '”)' : ''}. Paid skip tracing is blocked so no credits go to a closed surplus.`};
+  }
+  return {checked: entries.length > 0 || !!String(record.claim_status_reported || '').trim() || !!record.feed_claim, claimed: false, activity: null, source: null, reason: ''};
+}
+export function dealFlags(record) {
+  const audit = lienAudit(record), docket = docketStatus(record);
+  return {audit, docket, claimed: docket.claimed, encumbered: audit.encumbered};
+}
+
+export const MILESTONES = ['Owner contacted', 'Agreement signed', 'Packet compiled', 'Claim filed', 'Paid'];
+const item = (id, label) => ({id, label});
+export const CHECKLISTS = {
+  INDIVIDUAL: [item('agreement', 'Contingent Recovery Agreement (signed by the former owner)'), item('ron', 'RON notarization of the agreement and affidavit'), item('id', '2 forms of owner ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('proof', 'Proof of prior ownership (prior deed or tax-deed notice)')],
+  LLC_CORP: [item('agreement', 'Contingent Recovery Agreement (signed by an authorized officer or member)'), item('ron', 'RON notarization of the agreement and affidavit'), item('authority', 'Sunbiz record or company resolution showing the signer’s authority'), item('id', '2 forms of signer ID'), item('w9', 'IRS Form W-9 with the company EIN'), item('affidavit', 'Clerk Surplus Affidavit / claim form')],
+  TRUST: [item('agreement', 'Contingency Agreement (signed by the trustee)'), item('cert_trust', 'Certification of Trust (Fla. Stat. § 736.1017)'), item('death_cert', 'Settlor Death Certificate (if applicable)'), item('id', '2 forms of trustee ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of the trust claim')],
+  ESTATE: [item('agreement', 'Contingency Agreement (signed by the Personal Representative)'), item('letters', 'Letters of Administration naming the Personal Representative'), item('death_cert', 'Death Certificate'), item('id', '2 forms of Personal Representative ID'), item('w9', 'IRS Form W-9 (estate EIN)'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of the probate route')],
+  MULTI_HEIR: [item('agreement', 'Contingency Agreement signed by each heir or co-owner'), item('death_cert', 'Death Certificate (for each deceased owner)'), item('heirship', 'Probate order, summary administration or heirship evidence'), item('id', '2 forms of ID for each signer'), item('w9', 'IRS Form W-9 for each payee'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of heir shares')],
+};
+export const NET_MIN = 10000;
+
+export function recommendedApproach(record, today) {
+  const t = triage(record, today), f = dealFlags(record), net = f.audit.estimated_net_surplus, et = record.entity_type || entityType(record.previous_owner);
+  const liensNote = f.audit.audited ? '' : ' Liens are not audited yet; run the Lien & Docket Audit before spending credits.';
+  if (f.claimed) return {id: 'claimed', badge: 'ALREADY CLAIMED', title: 'Walk Away — Competing Claim on the Docket', reason: f.docket.reason,
+    checklist: [item('docket', 'Pull the clerk docket and confirm the claim or disbursement order'), item('nospend', 'Do not spend skip-trace credits or filing fees'), item('close', 'Mark the case Not pursuing')]};
+  if (t.status === 'ESCHEATED_TO_STATE') return {id: 'state', badge: 'STATE CLAIM', title: 'FLTreasureHunt.gov State Claim (Ch. 717 Fee Rules)',
+    reason: `The county window ended ${-t.days} days ago, so unclaimed surplus goes to the Florida Division of Unclaimed Property under Ch. 717. File through FLTreasureHunt.gov; any representative agreement must follow Fla. Stat. § 717.135.`,
+    checklist: [item('search', 'Find the property on FLTreasureHunt.gov'), item('claim_form', 'Division of Unclaimed Property claim form'), item('id', 'Claimant photo ID'), item('proof', 'Proof of entitlement (prior deed, tax-deed notice, probate papers if deceased)'), item('agreement', 'Ch. 717 recovery or purchase agreement that complies with § 717.135 (fee limits and disclosures)'), item('w9', 'IRS Form W-9')]};
+  if (f.encumbered) return {id: 'encumbered', badge: 'ENCUMBERED', title: 'Lienholders Paid First — Verify Payoff Before Any Spend',
+    reason: `Unsatisfied liens of record (${usd(f.audit.total_unsatisfied_senior_liens)}) meet or exceed the reported surplus (${usd(record.surplus_balance)}). Under Fla. Stat. § 197.582(2) the clerk pays recorded lienholders before the former owner, so little or nothing is likely to remain.`,
+    checklist: [item('or', 'Confirm each open MTG/LN against Official Records satisfactions (SAT)'), item('payoff', 'Get the lienholder’s payoff or proof the lien was satisfied'), item('override', 'Override the skip-trace lock only after the lien is shown satisfied or subordinate')]};
+  const list = CHECKLISTS[et] || CHECKLISTS.INDIVIDUAL, amount = net ?? record.surplus_balance;
+  if (t.status === 'URGENT_COUNTY') return {id: 'expedited', badge: 'EXPEDITED', title: 'Expedited Filing Priority',
+    reason: `The county window closes in ${t.days} days (${record.escheat_deadline}). File with the clerk now, before the surplus is remitted to the state under Ch. 717.${['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et) ? ' This owner needs ' + (et === 'TRUST' ? 'a Certification of Trust (§ 736.1017)' : 'a probate Personal Representative or heirship order') + ' and attorney review.' : ''}${liensNote}`,
+    checklist: [item('file_by', `File the clerk surplus claim by ${record.escheat_deadline}`), ...list], attorney: ['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et)};
+  if (amount != null && amount < NET_MIN) return {id: 'small', badge: 'LOW NET', title: 'Low Net — Owner May Claim Directly',
+    reason: `The estimated net surplus is ${usd(amount)}, under ${usd(NET_MIN)}. Credits and fees would take most of any recovery; the owner can file with the clerk directly.${liensNote}`, checklist: list};
+  if (['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et)) return {id: 'trust_probate', badge: 'ATTORNEY-ASSISTED', title: 'Attorney-Assisted Trust/Probate Claim', attorney: true,
+    reason: `${usd(amount)} net. ${et === 'TRUST' ? 'The trustee claims for the trust and needs a Certification of Trust (Fla. Stat. § 736.1017).' : et === 'ESTATE' ? 'The estate claims through its probate Personal Representative.' : 'Several heirs or co-owners share this surplus; each signs, or a probate Personal Representative claims for them.'} Have an attorney review the claim before filing.${liensNote}`, checklist: list};
+  return {id: 'direct', badge: 'DIRECT CLAIM', title: 'Direct County Surplus Claim (Fla. Stat. § 197.582)',
+    reason: `${amount == null ? 'Amount not listed' : usd(amount) + ' net'}${t.days != null ? ', ' + t.days + ' days left' : ', confirm the county deadline'}. Use a standard contingent recovery agreement with RON notarization and file with the clerk.${liensNote}`, checklist: list};
 }
