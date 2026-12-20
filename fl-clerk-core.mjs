@@ -1,0 +1,312 @@
+// Florida clerk surplus-list parsing, triage and credit-safe routing (Fla. Stat. § 197.582, Ch. 717).
+export const FL_PINNED = ['Polk', 'Leon', 'Hillsborough', 'Orange', 'Osceola', 'Lake', 'Duval', 'Pasco', 'Pinellas'];
+export const FL_COUNTIES = ['Alachua', 'Baker', 'Bay', 'Bradford', 'Brevard', 'Broward', 'Calhoun', 'Charlotte', 'Citrus', 'Clay', 'Collier', 'Columbia', 'DeSoto', 'Dixie', 'Duval', 'Escambia', 'Flagler', 'Franklin', 'Gadsden', 'Gilchrist', 'Glades', 'Gulf', 'Hamilton', 'Hardee', 'Hendry', 'Hernando', 'Highlands', 'Hillsborough', 'Holmes', 'Indian River', 'Jackson', 'Jefferson', 'Lafayette', 'Lake', 'Lee', 'Leon', 'Levy', 'Liberty', 'Madison', 'Manatee', 'Marion', 'Martin', 'Miami-Dade', 'Monroe', 'Nassau', 'Okaloosa', 'Okeechobee', 'Orange', 'Osceola', 'Palm Beach', 'Pasco', 'Pinellas', 'Polk', 'Putnam', 'Santa Rosa', 'Sarasota', 'Seminole', 'St. Johns', 'St. Lucie', 'Sumter', 'Suwannee', 'Taylor', 'Union', 'Volusia', 'Wakulla', 'Walton', 'Washington'];
+export const FL_COUNTY_ORDER = [...FL_PINNED, ...FL_COUNTIES.filter(c => !FL_PINNED.includes(c))];
+
+// Aliases in priority order; the first alias that matches a header wins.
+export const FIELD_ALIASES = {
+  certificate_number: ['Certificate Number', 'Certificate #', 'Cert Number', 'Cert #', 'Tax Deed Number', 'Tax Deed #', 'TD #', 'TD Number', 'TD No', 'File #', 'File Number', 'Case #', 'Case Number'],
+  parcel_number: ['Parcel Number', 'Parcel ID', 'Parcel #', 'Parcel', 'PIN', 'Strap', 'Strap Number', 'Account #', 'Account Number'],
+  previous_owner: ['Previous Owner Name', 'Previous Owner', 'Former Owner Name', 'Former Owner', 'Titleholder', 'Title Holder', 'Owner of Record', 'Assessed Name', 'Owner Name'],
+  legal_address: ['Legal Address', 'Property Address', 'Situs Address', 'Location Address', 'Site Address', 'Physical Address'],
+  mailing_address: ['Mailing Address', 'Owner Mailing Address', 'Notice Address', 'Mail Address'],
+  legal_description: ['Legal Description', 'Legal Desc', 'Legal', 'Subdivision'],
+  surplus_balance: ['Remaining Surplus Balance', 'Surplus Balance', 'Surplus Amount', 'Overbid', 'Overbid Amount', 'Excess Proceeds', 'Excess Funds', 'Balance', 'Remaining Balance'],
+  auction_date: ['Auction Date', 'Sale Date', 'Tax Deed Sale Date', 'Date of Sale'],
+  escheat_deadline: ['State Notification Date', 'Escheat Date', 'Deadline', 'Remittance Date', 'Claim Deadline'],
+};
+export const FIELDS = Object.keys(FIELD_ALIASES);
+export const ESCHEAT_DAYS = 365;
+export const URGENT_DAYS = 90;
+export const WEBHOOK_MIN = 10000;
+
+const normHeader = h => String(h ?? '').toLowerCase().replace(/#/g, ' number ').replace(/\bno\b\.?/g, ' number ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function mapHeaders(headers) {
+  const norm = headers.map(normHeader), used = new Set(), map = {};
+  for (const fuzzy of [false, true]) {
+    for (const field of FIELDS) {
+      if (field in map) continue;
+      for (const alias of FIELD_ALIASES[field]) {
+        const a = normHeader(alias);
+        if (fuzzy && !a.includes(' ')) continue;
+        const i = norm.findIndex((h, j) => !used.has(j) && h && (fuzzy ? (' ' + h + ' ').includes(' ' + a + ' ') : h === a));
+        if (i >= 0) { map[field] = i; used.add(i); break; }
+      }
+    }
+  }
+  return map;
+}
+
+export function parseDelimited(text) {
+  text = String(text).replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/).find(l => l.trim()) || '';
+  const delim = [',', '\t', ';', '|'].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += ch;
+    } else if (ch === '"' && !cell.trim()) { quoted = true; cell = ''; }
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.map(r => r.map(c => String(c).trim())).filter(r => r.some(Boolean));
+}
+
+// Minimal .xlsx reader (first worksheet) using the browser/Node DecompressionStream.
+export async function parseXlsx(buffer) {
+  const bytes = new Uint8Array(buffer), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw Error('This file is not a valid .xlsx workbook. Save it as .xlsx or CSV and try again.');
+  const count = view.getUint16(eocd + 10, true); let p = view.getUint32(eocd + 16, true);
+  const files = {}, dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    const method = view.getUint16(p + 10, true), size = view.getUint32(p + 20, true);
+    const nameLen = view.getUint16(p + 28, true), extra = view.getUint16(p + 30, true), comment = view.getUint16(p + 32, true);
+    const local = view.getUint32(p + 42, true), name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    files[name] = {method, size, local};
+    p += 46 + nameLen + extra + comment;
+  }
+  const read = async name => {
+    const f = files[name]; if (!f) return null;
+    const start = f.local + 30 + view.getUint16(f.local + 26, true) + view.getUint16(f.local + 28, true);
+    const data = bytes.subarray(start, start + f.size);
+    if (f.method === 0) return dec.decode(data);
+    if (f.method !== 8) throw Error('Unsupported .xlsx compression.');
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return dec.decode(await new Response(stream).arrayBuffer());
+  };
+  const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCharCode(d)).replace(/&amp;/g, '&');
+  const textOf = xml => unxml([...xml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m => m[1]).join(''));
+  const shared = [...((await read('xl/sharedStrings.xml')) || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => textOf(m[1]));
+  let sheet = 'xl/worksheets/sheet1.xml';
+  const wb = await read('xl/workbook.xml'), rels = await read('xl/_rels/workbook.xml.rels');
+  const rid = wb && (wb.match(/<sheet\b[^>]*r:id="([^"]+)"/) || [])[1];
+  const target = rid && rels && (rels.match(new RegExp('<Relationship\\b[^>]*Id="' + rid + '"[^>]*Target="([^"]+)"')) || rels.match(new RegExp('<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="' + rid + '"')) || [])[1];
+  if (target) sheet = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  const xml = await read(sheet);
+  if (!xml) throw Error('The workbook has no readable worksheet.');
+  const col = ref => { let n = 0; for (const c of ref.replace(/\d+/g, '')) n = n * 26 + c.charCodeAt(0) - 64; return n - 1; };
+  const rows = [];
+  for (const r of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    const row = [];
+    for (const c of r[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const attrs = c[1], body = c[2] || '', ref = (attrs.match(/\br="([A-Z]+\d+)"/) || [])[1];
+      const type = (attrs.match(/\bt="([^"]+)"/) || [])[1];
+      const v = (body.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+      let value = type === 's' ? shared[Number(v)] ?? '' : type === 'inlineStr' ? textOf(body) : unxml(v ?? '');
+      row[ref ? col(ref) : row.length] = String(value).trim();
+    }
+    rows.push(Array.from(row, x => x ?? ''));
+  }
+  return rows.filter(r => r.some(Boolean));
+}
+
+export function parseMoney(value) {
+  const s = String(value ?? '').trim();
+  if (!s) return NaN;
+  const neg = /^\(.*\)$/.test(s) || /^-/.test(s);
+  const n = Number(s.replace(/[()$,\s-]/g, ''));
+  return Number.isFinite(n) ? (neg ? -n : n) : NaN;
+}
+
+const iso = (y, m, d) => {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : '';
+};
+export function parseDate(value) {
+  const s = String(value ?? '').trim();
+  if (!s) return '';
+  if (/^\d{5}(\.\d+)?$/.test(s)) { const n = Number(s); if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000).toISOString().slice(0, 10); }
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return iso(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})\b/);
+  if (m) { let y = +m[3]; if (m[3].length === 2) y += y < 70 ? 2000 : 1900; return iso(y, +m[1], +m[2]); }
+  const t = new Date(s);
+  return Number.isNaN(t.getTime()) ? '' : iso(t.getFullYear(), t.getMonth() + 1, t.getDate());
+}
+export function addDays(isoDate, days) {
+  const t = new Date(isoDate + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + days); return t.toISOString().slice(0, 10);
+}
+const daysBetween = (from, to) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000);
+
+export const STATUS = {
+  ACTIVE_COUNTY: {rank: 0, cls: 'fl-active', label: 'ACTIVE_COUNTY · Fla. Stat. § 197.582 active county claim'},
+  URGENT_COUNTY: {rank: 0, cls: 'fl-urgent', label: 'URGENT_COUNTY · county window closes soon'},
+  NEEDS_DATE: {rank: 1, cls: 'fl-unknown', label: 'Needs sale date · confirm the county window with the clerk'},
+  ESCHEATED_TO_STATE: {rank: 2, cls: 'fl-escheated', label: 'Past County Window — Verify on FLTreasureHunt.gov + Ch. 717 Fee Rules'},
+};
+export function triage(record, today) {
+  if (!record.escheat_deadline) return {status: 'NEEDS_DATE', days: null};
+  const days = daysBetween(today, record.escheat_deadline);
+  return {status: days < 0 ? 'ESCHEATED_TO_STATE' : days <= URGENT_DAYS ? 'URGENT_COUNTY' : 'ACTIVE_COUNTY', days};
+}
+export function sortDeals(records, {county = '', showEscheated = false, today}) {
+  return records
+    .map(r => ({...r, ...triage(r, today)}))
+    .filter(r => (!county || r.county === county) && (showEscheated || r.status !== 'ESCHEATED_TO_STATE'))
+    .sort((a, b) => STATUS[a.status].rank - STATUS[b.status].rank || (b.surplus_balance || 0) - (a.surplus_balance || 0) || String(a.certificate_number).localeCompare(String(b.certificate_number)));
+}
+
+export const ENTITY_LABELS = {INDIVIDUAL: 'Individual', TRUST: 'Trust', ESTATE: 'Estate', LLC_CORP: 'LLC / Corp', MULTI_HEIR: 'Multiple owners / heirs'};
+export function entityType(name) {
+  const u = ' ' + String(name || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (/ (UNKNOWN )?HEIRS? | ET ?AL | DEVISEES | BENEFICIARIES /.test(u)) return 'MULTI_HEIR';
+  if (/ ESTATE | EST OF | DECEASED | DEC'?D | DECD | PERSONAL REP| PERS REP | P ?R OF /.test(u)) return 'ESTATE';
+  if (/ TRUST | TRUSTEES? | TR | TRS | REVOCABLE | REV TR | LIVING TR/.test(u)) return 'TRUST';
+  if (/ (L ?L ?C|INC|CORP|CORPORATION|COMPANY|LTD|LP|LLP|PLLC|P ?A|BANK|ASSOCIATION|ASSN|HOLDINGS?|PROPERTIES|INVESTMENTS?|ENTERPRISES|CHURCH|MINISTRIES|PARTNERSHIP|FOUNDATION|GROUP|REALTY|VENTURES|CO) /.test(u)) return 'LLC_CORP';
+  if (/ & | AND |;|\//.test(u)) return 'MULTI_HEIR';
+  return 'INDIVIDUAL';
+}
+
+export function probateCases(text) {
+  const s = String(text || '').toUpperCase(), out = [];
+  const add = v => { if (!out.includes(v)) out.push(v); };
+  for (const m of s.matchAll(/#?\b(\d{2}|\d{4})\s*-?\s*CP\s*-?\s*(\d{1,7})\b/g)) add(`${m[1]}-CP-${m[2]}`);
+  for (const m of s.matchAll(/#?\b(\d{2}|\d{4})\s*-\s*(\d{1,7})\s*-?\s*PR\b/g)) add(`${m[1]}-${m[2]}PR`);
+  for (const m of s.matchAll(/\bPR\s*-?\s*(\d{2}|\d{4})\s*-\s*(\d{1,7})\b/g)) add(`${m[1]}-${m[2]}PR`);
+  return out;
+}
+
+export function bookPages(text) {
+  const s = String(text || '').toUpperCase(), out = [];
+  const re = /\b(O\s*R\s*B|O\s*\.?\s*R\.?|D\s*\.?\s*B\.?|P\s*\.?\s*B\.?|DEED\s+BOOK|PLAT\s+BOOK|OFFICIAL\s+RECORDS?(?:\s+BOOK)?|BOOK|BK)\s*\.?\s*(?:BOOK|BK)?\s*\.?\s*(\d{1,5})\s*(?:\/|,\s*(?:PAGES?|PGS?)?\.?|\s*(?:PAGES?|PGS?|P)\.?)\s*(\d{1,5})\b/g;
+  for (const m of s.matchAll(re)) {
+    const k = m[1].replace(/[\s.]/g, '');
+    const type = /^(DB|DEEDBOOK)$/.test(k) ? 'DB' : /^(PB|PLATBOOK)$/.test(k) ? 'PB' : 'OR';
+    const label = `${type} ${Number(m[2])}/${Number(m[3])}`;
+    if (!out.some(x => x.label === label)) out.push({type, book: String(Number(m[2])), page: String(Number(m[3])), label});
+  }
+  return out;
+}
+
+const SUFFIX = /^(JR|SR|II|III|IV|V|ESQ|MD)$/;
+const FILLER = /^(ESTATE|EST|OF|THE|HEIRS?|UNKNOWN|DECEASED|DEC|DECD|ETAL|ET|AL|LIFE|TRUSTEE|TRUSTEES|TR|TRS|REVOCABLE|REV|LIVING|TRUST|AS|AKA|MR|MRS|MS|DR|DTD|U\/A|UA|PERSONAL|REPRESENTATIVE|PR)$/;
+export function lastFirstName(name) {
+  const raw = String(name || '').toUpperCase().split(/\s+(?:AND|&)\s+|;|\//)[0].trim();
+  if (['LLC_CORP'].includes(entityType(raw))) return raw.replace(/\s+/g, ' ');
+  const clean = w => w.replace(/[^A-Z'-]/g, '');
+  if (raw.includes(',')) {
+    const [last, rest] = raw.split(',', 2);
+    const first = rest.split(/\s+/).map(clean).filter(w => w.length > 1 && !SUFFIX.test(w) && !FILLER.test(w))[0];
+    const l = last.split(/\s+/).map(clean).filter(w => w && !FILLER.test(w) && !SUFFIX.test(w)).join(' ');
+    return [l, first].filter(Boolean).join(' ');
+  }
+  const words = raw.replace(/\bU\/A\b.*$|\bDTD\b.*$|\bDATED\b.*$/, '').split(/\s+/).map(clean).filter(w => w && !SUFFIX.test(w) && !FILLER.test(w));
+  if (words.length < 2) return words.join(' ');
+  return `${words.at(-1)} ${words[0]}`;
+}
+export function hasMiddle(name) {
+  const words = String(name || '').toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z'-]+/).filter(w => w && !SUFFIX.test(w) && !FILLER.test(w));
+  return words.length >= 3;
+}
+
+const ADDR = {STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', BOULEVARD: 'BLVD', CIRCLE: 'CIR', PLACE: 'PL', TERRACE: 'TER', HIGHWAY: 'HWY', PARKWAY: 'PKWY', TRAIL: 'TRL', WAY: 'WAY', NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', APARTMENT: 'APT', SUITE: 'STE', UNIT: 'UNIT'};
+export function normalizeStreet(address) {
+  return String(address || '').toUpperCase().split(',')[0].replace(/[.#]/g, ' ').split(/\s+/).filter(Boolean).map(w => ADDR[w] || w).join(' ');
+}
+export function sameStreet(a, b) {
+  const x = normalizeStreet(a), y = normalizeStreet(b);
+  if (!x || !y) return false;
+  return x === y || y.startsWith(x + ' ') || x.startsWith(y + ' ');
+}
+const ownerWords = n => String(n || '').toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z']+/).filter(w => w.length > 1 && !SUFFIX.test(w) && !FILLER.test(w));
+export function sameOwner(a, b) {
+  const x = ownerWords(a), y = new Set(ownerWords(b));
+  return x.length > 0 && x.every(w => y.has(w));
+}
+
+/**
+ * Decide where a paid skip trace may run. Property-address lookups return whoever owns the parcel now
+ * (usually the tax-deed buyer), so they are locked unless a safe route exists.
+ */
+export function skipTraceRoute(record, {currentOwner = null} = {}) {
+  if (record.alt_route?.address) return {locked: false, target: record.alt_route.address, name: record.alt_route.name || record.previous_owner, via: record.alt_route.via};
+  const offsite = !!record.mailing_address && !sameStreet(record.legal_address, record.mailing_address);
+  if (offsite) return {locked: false, target: record.mailing_address, name: record.previous_owner, via: 'offsite_mailing'};
+  const stillOwner = currentOwner && sameOwner(record.previous_owner, currentOwner);
+  if (stillOwner && record.mailing_address) return {locked: false, target: record.mailing_address, name: record.previous_owner, via: 'owner_of_record'};
+  return {
+    locked: true, target: null, via: null, strictNameAllowed: hasMiddle(record.previous_owner),
+    reason: !record.mailing_address ? 'The clerk list has no mailing address for the former owner.'
+      : currentOwner ? `The mailing address is the sold property and the parcel now belongs to ${currentOwner}.`
+      : 'The mailing address is the sold property, which now belongs to the tax-deed buyer.',
+  };
+}
+
+export function recordKey(r) { return ['FL', r.county, String(r.certificate_number || '').trim().toUpperCase()].join('|'); }
+
+export function normalizeRows(rows, county, today) {
+  let headerAt = -1, map = {};
+  for (let i = 0; i < Math.min(rows.length, 25); i++) {
+    const m = mapHeaders(rows[i]);
+    if (Object.keys(m).length >= 3 && ('certificate_number' in m || 'parcel_number' in m)) { headerAt = i; map = m; break; }
+  }
+  if (headerAt < 0) throw Error('Could not find the column headers. The file needs a header row with a certificate or tax-deed number, an owner and a surplus amount.');
+  if (!('certificate_number' in map)) throw Error('No certificate or tax-deed number column was found, so rows can’t be matched on re-import.');
+  const headers = rows[headerAt], records = [], skipped = [];
+  for (const [n, row] of rows.slice(headerAt + 1).entries()) {
+    const get = f => (f in map ? String(row[map[f]] ?? '').trim() : '');
+    const cert = get('certificate_number');
+    if (!cert || /^(total|grand total)/i.test(cert)) { if (row.some(Boolean)) skipped.push({row: headerAt + n + 2, reason: 'No certificate number'}); continue; }
+    const balance = parseMoney(get('surplus_balance'));
+    const auction = parseDate(get('auction_date'));
+    const statedDeadline = parseDate(get('escheat_deadline'));
+    const r = {
+      state: 'FL', county, certificate_number: cert,
+      parcel_number: get('parcel_number'), previous_owner: get('previous_owner').replace(/\s+/g, ' '),
+      legal_address: get('legal_address').replace(/\s+/g, ' '), mailing_address: get('mailing_address').replace(/\s+/g, ' '),
+      legal_description: get('legal_description'),
+      surplus_balance: Number.isFinite(balance) ? Math.round(balance * 100) / 100 : null,
+      auction_date: auction || null,
+      escheat_deadline: statedDeadline || (auction ? addDays(auction, ESCHEAT_DAYS) : null),
+      escheat_estimated: !statedDeadline && !!auction,
+    };
+    records.push(enrich(r));
+  }
+  return {records, skipped, map, headers, headerRow: headerAt + 1};
+}
+
+export function enrich(r) {
+  const route = skipTraceRoute(r);
+  return {
+    ...r,
+    entity_type: entityType(r.previous_owner),
+    probate_cases: probateCases(r.legal_description),
+    book_pages: bookPages(r.legal_description),
+    has_offsite_mailing: !!r.mailing_address && !sameStreet(r.legal_address, r.mailing_address),
+    skip_trace_lock: route.locked,
+  };
+}
+
+export function mergeRecords(existing, incoming) {
+  const byKey = new Map(existing.map(r => [recordKey(r), r]));
+  let added = 0, updated = 0; const fresh = [];
+  for (const r of incoming) {
+    const k = recordKey(r), prior = byKey.get(k);
+    if (prior) {
+      updated++;
+      byKey.set(k, {...prior, ...r, skip_traced: prior.skip_traced || false, contacts: prior.contacts || null, alt_route: prior.alt_route || null, sheets_sent_at: prior.sheets_sent_at || null});
+    } else { added++; fresh.push(k); byKey.set(k, {...r, skip_traced: false, contacts: null}); }
+  }
+  return {records: [...byKey.values()], added, updated, fresh};
+}
+
+export function sheetsPayload(records, today) {
+  return records
+    .filter(r => r.surplus_balance >= WEBHOOK_MIN && ['ACTIVE_COUNTY', 'URGENT_COUNTY'].includes(triage(r, today).status) && !r.sheets_sent_at)
+    .map(r => ({
+      state: 'FL', county: r.county, certificate_number: r.certificate_number, parcel_number: r.parcel_number,
+      previous_owner: r.previous_owner, entity_type: r.entity_type, legal_address: r.legal_address, mailing_address: r.mailing_address,
+      surplus_balance: r.surplus_balance, auction_date: r.auction_date, escheat_deadline: r.escheat_deadline,
+      escheat_estimated: r.escheat_estimated, status: triage(r, today).status,
+      probate_cases: r.probate_cases.join(' · '), book_pages: r.book_pages.map(b => b.label).join(' · '),
+    }));
+}
