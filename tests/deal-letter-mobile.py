@@ -15,7 +15,7 @@ surplus.push({a:'7 Elm Rd',c:'Polk',caseNo:'2025-0555',owner:'OTTO V LAND',sale:
 surplus.push({a:'9 Pine Ave',c:'Polk',caseNo:'2025-0999',owner:'ROSA K LIND',sale:40000,debt:5000,mail:'9 Pine Ave, Bartow, FL 33830'});save();}"""
 PRIMARY = ['Owner unlocked — view contacts', 'Generate / e-sign', 'Send letter']
 OUTREACH = ['Call', 'SMS', 'Approve / share']
-TOOLS = ['Compile claim packet', 'Recorded liens & recovery', 'Claimant updates', 'Inspection request', 'Professional directory', 'Case history']
+TOOLS = ['Compile claim packet', 'Recorded liens & recovery', 'Scan screenshot / PDF', 'Claimant updates', 'Inspection request', 'Professional directory', 'Case history']
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
