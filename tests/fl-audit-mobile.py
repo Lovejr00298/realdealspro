@@ -38,11 +38,11 @@ with sync_playwright() as p:
         expect(page.locator('#flImportStatus')).to_contain_text('5 new')
         card = lambda name: page.locator('.fl-deal', has_text=name)
 
-        # Clean trust deal: $74,535.18, $0 open liens -> Attorney-Assisted Trust/Probate Claim
+        # Clean trust deal: $74,535.18, $0 open liens -> Direct: you + independent notary (Certification of Trust packet)
         trust = card('MARGARET A DELANEY REVOCABLE TRUST')
         expect(trust).to_have_attribute('data-flag', 'clean')
         expect(trust.locator('.fl-net')).to_contain_text('Est. net surplus $74,535.18 = $74,535.18 − $0.00 unsatisfied liens')
-        expect(trust.locator('.fl-approach')).to_contain_text('Recommended Approach: Attorney-Assisted Trust/Probate Claim')
+        expect(trust.locator('.fl-approach')).to_contain_text('DIRECT · YOU + INDEPENDENT NOTARY')
         expect(trust.locator('.fl-approach')).to_contain_text('Certification of Trust (Fla. Stat. § 736.1017)')
         trust.locator('.fl-approach summary').click()
         expect(trust.locator('.fl-approach li')).to_have_count(7)
@@ -91,10 +91,10 @@ with sync_playwright() as p:
         hcase.scroll_into_view_if_needed(); page.screenshot(path=str(shots / f'{width}-a3-pipeline-locked.png'))
         page.fill('#surplusSearch', '2025-0711'); page.evaluate('render()')
         tcase = page.locator('#surplusList .lead').first
-        expect(tcase.locator('.v7-approach-badge')).to_contain_text('Strategy: ATTORNEY-ASSISTED')
+        expect(tcase.locator('.v7-approach-badge')).to_contain_text('Strategy: DIRECT · YOU + INDEPENDENT NOTARY')
         tcase.get_by_role('button', name='Open Deal Details & Strategy →').click()
         drawer = page.locator('#v7Drawer')
-        expect(drawer.locator('.v7-approach')).to_contain_text('Attorney-Assisted Trust/Probate Claim')
+        expect(drawer.locator('.v7-approach')).to_contain_text('Who runs it: You (SQPR coordinator)')
         packet = drawer.locator('.fl-packet')
         expect(packet.locator('.fl-checklist li')).to_have_count(7)
         expect(packet).to_contain_text('Certification of Trust (Fla. Stat. § 736.1017)')

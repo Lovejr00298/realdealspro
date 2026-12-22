@@ -185,10 +185,12 @@ jobs:
                   expect(approach).to_contain_text('Contingency Fee Representation')
                   expect(approach).to_contain_text('Fee cap: 12% under Fla. Stat. § 45.033(3)(d)')
                   expect(approach).to_contain_text('local attorney')
+                  expect(approach.locator('.v7-route')).to_contain_text('DIRECT · YOU + INDEPENDENT NOTARY')
+                  expect(approach.locator('.v7-handler')).to_contain_text('Who runs it: You (SQPR coordinator) are the lead handler')
                   assert page.locator('#v7Drawer').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
                   page.get_by_role('button',name='Close',exact=True).first.click()
                   card=page.locator('#surplusList [data-v7-kind=surplus][data-v7-index="0"]')
-                  expect(card.locator('.v7-approach-badge')).to_have_text('Strategy: Fee recovery')
+                  expect(card.locator('.v7-approach-badge')).to_have_text('Strategy: DIRECT · YOU + INDEPENDENT NOTARY')
                   opener=card.get_by_role('button',name='Open Deal Details & Strategy →',exact=True)
                   assert opener.evaluate('(b)=>getComputedStyle(b).textDecorationLine')=='none'
                   opener.click()

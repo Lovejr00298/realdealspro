@@ -1,4 +1,5 @@
 // Florida clerk surplus-list parsing, triage and credit-safe routing (Fla. Stat. § 197.582, Ch. 717).
+import {ownerEntity, collectionRoute} from './deal-intel.mjs?v=56';
 export const FL_PINNED = ['Polk', 'Leon', 'Hillsborough', 'Orange', 'Osceola', 'Lake', 'Duval', 'Pasco', 'Pinellas'];
 export const FL_COUNTIES = ['Alachua', 'Baker', 'Bay', 'Bradford', 'Brevard', 'Broward', 'Calhoun', 'Charlotte', 'Citrus', 'Clay', 'Collier', 'Columbia', 'DeSoto', 'Dixie', 'Duval', 'Escambia', 'Flagler', 'Franklin', 'Gadsden', 'Gilchrist', 'Glades', 'Gulf', 'Hamilton', 'Hardee', 'Hendry', 'Hernando', 'Highlands', 'Hillsborough', 'Holmes', 'Indian River', 'Jackson', 'Jefferson', 'Lafayette', 'Lake', 'Lee', 'Leon', 'Levy', 'Liberty', 'Madison', 'Manatee', 'Marion', 'Martin', 'Miami-Dade', 'Monroe', 'Nassau', 'Okaloosa', 'Okeechobee', 'Orange', 'Osceola', 'Palm Beach', 'Pasco', 'Pinellas', 'Polk', 'Putnam', 'Santa Rosa', 'Sarasota', 'Seminole', 'St. Johns', 'St. Lucie', 'Sumter', 'Suwannee', 'Taylor', 'Union', 'Volusia', 'Wakulla', 'Walton', 'Washington'];
 export const FL_COUNTY_ORDER = [...FL_PINNED, ...FL_COUNTIES.filter(c => !FL_PINNED.includes(c))];
@@ -169,16 +170,8 @@ export function sortDeals(records, {county = '', showEscheated = false, today}) 
     .sort((a, b) => a.rank - b.rank || b.net - a.net || String(a.certificate_number).localeCompare(String(b.certificate_number)));
 }
 
-export const ENTITY_LABELS = {INDIVIDUAL: 'Individual', TRUST: 'Trust', ESTATE: 'Estate', LLC_CORP: 'LLC / Corp', MULTI_HEIR: 'Multiple owners / heirs'};
-export function entityType(name) {
-  const u = ' ' + String(name || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ') + ' ';
-  if (/ (UNKNOWN )?HEIRS? | ET ?AL | DEVISEES | BENEFICIARIES /.test(u)) return 'MULTI_HEIR';
-  if (/ ESTATE | EST OF | DECEASED | DEC'?D | DECD | PERSONAL REP| PERS REP | P ?R OF /.test(u)) return 'ESTATE';
-  if (/ TRUST | TRUSTEES? | TR | TRS | REVOCABLE | REV TR | LIVING TR/.test(u)) return 'TRUST';
-  if (/ (L ?L ?C|INC|CORP|CORPORATION|COMPANY|LTD|LP|LLP|PLLC|P ?A|BANK|ASSOCIATION|ASSN|HOLDINGS?|PROPERTIES|INVESTMENTS?|ENTERPRISES|CHURCH|MINISTRIES|PARTNERSHIP|FOUNDATION|GROUP|REALTY|VENTURES|CO) /.test(u)) return 'LLC_CORP';
-  if (/ & | AND |;|\//.test(u)) return 'MULTI_HEIR';
-  return 'INDIVIDUAL';
-}
+export const ENTITY_LABELS = {INDIVIDUAL: 'Individual', TRUST: 'Trust', LIFE_ESTATE: 'Life estate', ESTATE: 'Estate', LLC_CORP: 'LLC / Corp', MULTI_HEIR: 'Multiple owners / heirs'};
+export const entityType = ownerEntity;
 
 export function probateCases(text) {
   const s = String(text || '').toUpperCase(), out = [];
@@ -420,33 +413,47 @@ export function dealFlags(record) {
 export const MILESTONES = ['Owner contacted', 'Agreement signed', 'Packet compiled', 'Claim filed', 'Paid'];
 const item = (id, label) => ({id, label});
 export const CHECKLISTS = {
-  INDIVIDUAL: [item('agreement', 'Contingent Recovery Agreement (signed by the former owner)'), item('ron', 'RON notarization of the agreement and affidavit'), item('id', '2 forms of owner ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('proof', 'Proof of prior ownership (prior deed or tax-deed notice)')],
-  LLC_CORP: [item('agreement', 'Contingent Recovery Agreement (signed by an authorized officer or member)'), item('ron', 'RON notarization of the agreement and affidavit'), item('authority', 'Sunbiz record or company resolution showing the signer’s authority'), item('id', '2 forms of signer ID'), item('w9', 'IRS Form W-9 with the company EIN'), item('affidavit', 'Clerk Surplus Affidavit / claim form')],
-  TRUST: [item('agreement', 'Contingency Agreement (signed by the trustee)'), item('cert_trust', 'Certification of Trust (Fla. Stat. § 736.1017)'), item('death_cert', 'Settlor Death Certificate (if applicable)'), item('id', '2 forms of trustee ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of the trust claim')],
+  INDIVIDUAL: [item('agreement', 'Contingent Recovery Agreement (signed by the former owner)'), item('notary', 'Independent, financially disinterested notary (in person or commissioned RON, Fla. Stat. § 117.107(12)) for the agreement and affidavit'), item('id', '2 forms of owner ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('proof', 'Proof of prior ownership (prior deed or tax-deed notice)')],
+  LLC_CORP: [item('agreement', 'Contingent Recovery Agreement (signed by an authorized officer or member)'), item('notary', 'Independent, financially disinterested notary (in person or commissioned RON, Fla. Stat. § 117.107(12)) for the agreement and affidavit'), item('authority', 'Sunbiz record or company resolution showing the signer’s authority'), item('id', '2 forms of signer ID'), item('w9', 'IRS Form W-9 with the company EIN'), item('affidavit', 'Clerk Surplus Affidavit / claim form')],
+  TRUST: [item('agreement', 'Contingency Agreement (signed by the trustee)'), item('cert_trust', 'Certification of Trust (Fla. Stat. § 736.1017)'), item('death_cert', 'Settlor Death Certificate (if applicable)'), item('id', '2 forms of trustee ID'), item('w9', 'IRS Form W-9'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('notary', 'Independent, financially disinterested notary (in person or commissioned RON, Fla. Stat. § 117.107(12)) for the agreement and affidavit')],
+  LIFE_ESTATE: [item('agreement', 'Contingent Recovery Agreement (signed by each remainderman)'), item('death_cert', 'Certified death certificate of the life tenant'), item('deed', 'Deed creating the life estate and remainder (Official Records book/page)'), item('id', '2 forms of ID for each remainderman'), item('w9', 'IRS Form W-9 for each remainderman'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('notary', 'Independent, financially disinterested notary (in person or commissioned RON, Fla. Stat. § 117.107(12)) for the agreement and affidavit')],
   ESTATE: [item('agreement', 'Contingency Agreement (signed by the Personal Representative)'), item('letters', 'Letters of Administration naming the Personal Representative'), item('death_cert', 'Death Certificate'), item('id', '2 forms of Personal Representative ID'), item('w9', 'IRS Form W-9 (estate EIN)'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of the probate route')],
   MULTI_HEIR: [item('agreement', 'Contingency Agreement signed by each heir or co-owner'), item('death_cert', 'Death Certificate (for each deceased owner)'), item('heirship', 'Probate order, summary administration or heirship evidence'), item('id', '2 forms of ID for each signer'), item('w9', 'IRS Form W-9 for each payee'), item('affidavit', 'Clerk Surplus Affidavit / claim form'), item('attorney', 'Attorney review of heir shares')],
 };
 export const NET_MIN = 10000;
 
 export function recommendedApproach(record, today) {
-  const t = triage(record, today), f = dealFlags(record), net = f.audit.estimated_net_surplus, et = record.entity_type || entityType(record.previous_owner);
+  const t = triage(record, today), f = dealFlags(record), net = f.audit.estimated_net_surplus;
+  const et = record.previous_owner ? entityType(record.previous_owner) : record.entity_type || 'INDIVIDUAL';
+  const interpleader = f.docket.activity === 'interpleader';
+  const route = collectionRoute({state: 'FL', saleType: 'taxdeed', owner: record.previous_owner || '', entity: et, deceased: record.deceased === true,
+    openLiens: f.audit.audited && !f.encumbered ? f.audit.total_unsatisfied_senior_liens || 0 : 0, interpleader});
   const liensNote = f.audit.audited ? '' : ' Liens are not audited yet; run the Lien & Docket Audit before spending credits.';
-  if (f.claimed) return {id: 'claimed', badge: 'ALREADY CLAIMED', title: 'Walk Away — Competing Claim on the Docket', reason: f.docket.reason,
+  const withRoute = a => ({...a, route, handler: a.handler || route.handler, attorney: route.route === 'attorney'});
+  if (f.claimed && !interpleader) return {id: 'claimed', badge: 'ALREADY CLAIMED', title: 'Walk Away — Competing Claim on the Docket', reason: f.docket.reason, route: null, attorney: false,
+    handler: 'No one: do not spend credits or filing fees on a closed surplus.',
     checklist: [item('docket', 'Pull the clerk docket and confirm the claim or disbursement order'), item('nospend', 'Do not spend skip-trace credits or filing fees'), item('close', 'Mark the case Not pursuing')]};
-  if (t.status === 'ESCHEATED_TO_STATE') return {id: 'state', badge: 'STATE CLAIM', title: 'FLTreasureHunt.gov State Claim (Ch. 717 Fee Rules)',
+  if (t.status === 'ESCHEATED_TO_STATE') return {id: 'state', badge: 'STATE CLAIM', title: 'FLTreasureHunt.gov State Claim (Ch. 717 Fee Rules)', route: null, attorney: false,
+    handler: 'The owner files with the Florida Division of Unclaimed Property; you can assist only as a claimant’s representative registered under Ch. 717.',
     reason: `The county window ended ${-t.days} days ago, so unclaimed surplus goes to the Florida Division of Unclaimed Property under Ch. 717. File through FLTreasureHunt.gov; any representative agreement must follow Fla. Stat. § 717.135.`,
     checklist: [item('search', 'Find the property on FLTreasureHunt.gov'), item('claim_form', 'Division of Unclaimed Property claim form'), item('id', 'Claimant photo ID'), item('proof', 'Proof of entitlement (prior deed, tax-deed notice, probate papers if deceased)'), item('agreement', 'Ch. 717 recovery or purchase agreement that complies with § 717.135 (fee limits and disclosures)'), item('w9', 'IRS Form W-9')]};
-  if (f.encumbered) return {id: 'encumbered', badge: 'ENCUMBERED', title: 'Lienholders Paid First — Verify Payoff Before Any Spend',
+  if (f.encumbered) return {id: 'encumbered', badge: 'ENCUMBERED', title: 'Lienholders Paid First — Verify Payoff Before Any Spend', route: null, attorney: false,
+    handler: 'You verify payoffs first; no one files or spends credits until the lien is shown satisfied or subordinate.',
     reason: `Unsatisfied liens of record (${usd(f.audit.total_unsatisfied_senior_liens)}) meet or exceed the reported surplus (${usd(record.surplus_balance)}). Under Fla. Stat. § 197.582(2) the clerk pays recorded lienholders before the former owner, so little or nothing is likely to remain.`,
     checklist: [item('or', 'Confirm each open MTG/LN against Official Records satisfactions (SAT)'), item('payoff', 'Get the lienholder’s payoff or proof the lien was satisfied'), item('override', 'Override the skip-trace lock only after the lien is shown satisfied or subordinate')]};
-  const list = CHECKLISTS[et] || CHECKLISTS.INDIVIDUAL, amount = net ?? record.surplus_balance;
-  if (t.status === 'URGENT_COUNTY') return {id: 'expedited', badge: 'EXPEDITED', title: 'Expedited Filing Priority',
-    reason: `The county window closes in ${t.days} days (${record.escheat_deadline}). File with the clerk now, before the surplus is remitted to the state under Ch. 717.${['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et) ? ' This owner needs ' + (et === 'TRUST' ? 'a Certification of Trust (§ 736.1017)' : 'a probate Personal Representative or heirship order') + ' and attorney review.' : ''}${liensNote}`,
-    checklist: [item('file_by', `File the clerk surplus claim by ${record.escheat_deadline}`), ...list], attorney: ['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et)};
-  if (amount != null && amount < NET_MIN) return {id: 'small', badge: 'LOW NET', title: 'Low Net — Owner May Claim Directly',
-    reason: `The estimated net surplus is ${usd(amount)}, under ${usd(NET_MIN)}. Credits and fees would take most of any recovery; the owner can file with the clerk directly.${liensNote}`, checklist: list};
-  if (['TRUST', 'ESTATE', 'MULTI_HEIR'].includes(et)) return {id: 'trust_probate', badge: 'ATTORNEY-ASSISTED', title: 'Attorney-Assisted Trust/Probate Claim', attorney: true,
-    reason: `${usd(amount)} net. ${et === 'TRUST' ? 'The trustee claims for the trust and needs a Certification of Trust (Fla. Stat. § 736.1017).' : et === 'ESTATE' ? 'The estate claims through its probate Personal Representative.' : 'Several heirs or co-owners share this surplus; each signs, or a probate Personal Representative claims for them.'} Have an attorney review the claim before filing.${liensNote}`, checklist: list};
-  return {id: 'direct', badge: 'DIRECT CLAIM', title: 'Direct County Surplus Claim (Fla. Stat. § 197.582)',
-    reason: `${amount == null ? 'Amount not listed' : usd(amount) + ' net'}${t.days != null ? ', ' + t.days + ' days left' : ', confirm the county deadline'}. Use a standard contingent recovery agreement with RON notarization and file with the clerk.${liensNote}`, checklist: list};
+  const attorneyRoute = route.route === 'attorney';
+  const list = attorneyRoute && !['ESTATE', 'MULTI_HEIR'].includes(et) ? [...(CHECKLISTS[et] || CHECKLISTS.INDIVIDUAL).filter(i => i.id !== 'notary'), item('attorney', 'Licensed Florida attorney engaged; attorney review before external delivery')]
+    : attorneyRoute ? CHECKLISTS[et === 'MULTI_HEIR' ? 'MULTI_HEIR' : 'ESTATE'] : CHECKLISTS[et] || CHECKLISTS.INDIVIDUAL;
+  const amount = net ?? record.surplus_balance;
+  if (interpleader) return withRoute({id: 'attorney', badge: route.badge, title: route.title, reason: `${route.reason} Paid skip tracing stays locked until counsel confirms the funds are still unclaimed.`,
+    checklist: [item('docket', 'Copy of the interpleader filing and court registry deposit'), ...list]});
+  if (t.status === 'URGENT_COUNTY') return withRoute({id: 'expedited', badge: route.badge, title: 'Expedited Filing Priority',
+    reason: `The county window closes in ${t.days} days (${record.escheat_deadline}). File with the clerk now, before the surplus is remitted to the state under Ch. 717. ${attorneyRoute ? route.reason : (route.packet || '') + ', no probate or attorney needed.'}${liensNote}`,
+    checklist: [item('file_by', `File the clerk surplus claim by ${record.escheat_deadline}`), ...list]});
+  if (amount != null && amount < NET_MIN) return withRoute({id: 'small', badge: 'LOW NET', title: 'Low Net — Owner May Claim Directly',
+    handler: 'The owner files with the clerk directly; you point them to the claim form and spend no credits.',
+    reason: `The estimated net surplus is ${usd(amount)}, under ${usd(NET_MIN)}. Credits and fees would take most of any recovery; the owner can file with the clerk directly.${liensNote}`, checklist: list});
+  if (attorneyRoute) return withRoute({id: 'attorney', badge: route.badge, title: route.title, reason: `${usd(amount)} net. ${route.reason}${liensNote}`, checklist: list});
+  return withRoute({id: 'direct', badge: route.badge, title: 'Direct County Surplus Claim (Fla. Stat. § 197.582)',
+    reason: `${route.packet}, no probate or attorney needed. ${amount == null ? 'Amount not listed' : usd(amount) + ' net'}${t.days != null ? ', ' + t.days + ' days left' : ', confirm the county deadline'}.${liensNote}`, checklist: list});
 }

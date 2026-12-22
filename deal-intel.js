@@ -1,10 +1,11 @@
 // Relatives/heirs with probate routing, itemized open liens with Net Estimated Surplus, and inspection status on deal cards and the deal drawer.
-import {heirsOf, netSurplus, recommendApproach, APPROACH_NOTE} from './deal-intel.mjs?v=55';
+import {heirsOf, netSurplus, recommendApproach, APPROACH_NOTE} from './deal-intel.mjs?v=56';
 const esc = escapeHtml;
 const money = v => v === null || v === undefined ? 'Unknown' : fmt(v);
 const INSPECTION = {queued: 'Queued', sent: 'Sent', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed'};
 const rowOf = (kind, index) => (kind === 'surplus' ? surplus : leads)[Number(index)];
-const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm', direct: 'surplus', trust_probate: 'warm', expedited: 'hot', state: 'cold', encumbered: 'cold', claimed: 'cold', small: 'cold'};
+const ROUTE_TONE = {direct: 'surplus', owner: 'cold', attorney: 'warm'};
+const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm', direct: 'surplus', trust_probate: 'warm', attorney: 'warm', expedited: 'hot', state: 'cold', encumbered: 'cold', claimed: 'cold', small: 'cold'};
 
 export function approachFor(row) {
   const fl = window.flClerk?.approachForCase?.(row);
@@ -20,8 +21,10 @@ export function approachFor(row) {
 export function approachHtml(a) {
   return '<section class="v7-approach v7-approach-' + a.id + '" aria-label="Recommended Approach"><h3>Recommended Approach</h3>'
     + '<p class="v7-approach-title"><span class="pill ' + APPROACH_TONE[a.id] + '">' + esc(a.badge) + '</span> <b>' + esc(a.title) + '</b></p>'
-    + '<p class="v7-approach-reason">' + esc(a.reason) + '</p>'
-    + (a.cap ? '<p class="small"><b>' + esc(a.cap) + '</b></p>' : '')
+    + (a.cardBadge ? '<p class="v7-route"><span class="pill ' + ROUTE_TONE[a.route.route] + '">' + esc(a.route.badge) + '</span> <b>' + esc(a.route.title) + '</b></p>' : '')
+    + (a.handler || (a.route && a.id !== 'diy') ? '<p class="v7-handler"><b>Who runs it:</b> ' + esc(a.handler || a.route.handler) + '</p>' : '')
+    + '<p class="v7-approach-reason">' + esc(a.reason) + (a.route && !a.handler && a.id !== 'diy' ? ' ' + esc(a.route.reason) : '') + '</p>'
+    + (a.cap || a.route?.cap ? '<p class="small"><b>' + esc(a.cap || a.route.cap) + '</b></p>' : '')
     + (a.disclosure ? '<p class="small v7-approach-disclosure">' + esc(a.disclosure) + '</p>' : '')
     + (['diy', 'encumbered', 'claimed'].includes(a.id) ? '<p class="small">Don’t spend skip-trace credits or filing fees on this case.</p>' : '')
     + '<p class="small v7-approach-note">' + esc(a.note) + '</p></section>';
@@ -77,9 +80,9 @@ function decorate(list) {
     if (!row) continue;
     if (card.dataset.v7Kind === 'surplus') {
       const a = approachFor(row), badge = document.createElement('span');
-      badge.className = 'pill v7-approach-badge ' + APPROACH_TONE[a.id];
-      badge.title = a.reason;
-      badge.textContent = 'Strategy: ' + a.badge;
+      badge.className = 'pill v7-approach-badge ' + (a.cardBadge ? ROUTE_TONE[a.route.route] : APPROACH_TONE[a.id]);
+      badge.title = (a.handler || a.route?.handler || '') + ' ' + a.reason;
+      badge.textContent = 'Strategy: ' + (a.cardBadge || a.badge);
       (card.querySelector(':scope > b') || card.firstChild)?.after(badge);
     }
     const items = pills(row, card.dataset.v7Kind);

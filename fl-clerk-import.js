@@ -1,5 +1,5 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
-import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES} from './fl-clerk-core.mjs?v=2';
+import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES} from './fl-clerk-core.mjs?v=3';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -183,13 +183,13 @@ function auditPanel(r) {
 
 function approachBox(r) {
   const a = recommendedApproach(r, today());
-  return `<div class="fl-approach fl-ap-${a.id}"><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>Recommended Approach: ${esc(a.title)}</b></p><p class="small">${esc(a.reason)}</p>
+  return `<div class="fl-approach fl-ap-${a.id}"><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>Recommended Approach: ${esc(a.title)}</b></p><p class="fl-handler"><b>Who runs it:</b> ${esc(a.handler)}</p><p class="small">${esc(a.reason)}</p>
    <details class="small"><summary>Claim packet checklist (${a.checklist.length})</summary><ul>${a.checklist.map(i => `<li>${esc(i.label)}</li>`).join('')}</ul></details></div>`;
 }
 
 function card(r) {
   const meta = STATUS[r.status], key = esc(recordKey(r)), flags = dealFlags(r), au = flags.audit;
-  const lf = r.entity_type === 'LLC_CORP' ? '' : lastFirstName(r.previous_owner);
+  const et = r.previous_owner ? entityType(r.previous_owner) : r.entity_type, lf = et === 'LLC_CORP' ? '' : lastFirstName(r.previous_owner);
   const inCases = surplus.some(s => s.c === r.county && String(s.caseNo).trim().toUpperCase() === String(r.certificate_number).trim().toUpperCase());
   const dayText = r.status === 'ESCHEATED_TO_STATE' ? `ended ${-r.days} days ago` : r.days != null ? `${r.days} days left` : '';
   return `<article class="lead fl-deal" data-fl-key="${key}" data-status="${r.status}" data-flag="${flags.claimed ? 'claimed' : flags.encumbered ? 'encumbered' : 'clean'}">
@@ -197,7 +197,7 @@ function card(r) {
   <div class="small fl-net">${au.audited ? `Est. net surplus <b>${money(au.estimated_net_surplus)}</b> = ${money(r.surplus_balance)} − ${money(au.total_unsatisfied_senior_liens)} unsatisfied liens` : 'Liens not audited yet — net surplus unknown'}</div>
   <div class="small">${esc(r.county)} County · Certificate <b>${esc(r.certificate_number)}</b>${r.parcel_number ? ' · Parcel ' + esc(r.parcel_number) : ''}</div>
   <div class="small">${r.auction_date ? 'Auction ' + day(r.auction_date) + ' · ' : ''}${r.escheat_deadline ? 'County window ends <b>' + day(r.escheat_deadline) + '</b>' + (r.escheat_estimated ? ' <span class="pill fl-est" title="Auction date + 365 days under Fla. Stat. § 197.582">(Est.)</span>' : '') + (dayText ? ' · ' + dayText : '') : 'No sale date on the list'}</div>
-  <div class="fl-owner">Former owner: <b>${esc(r.previous_owner || 'Not listed')}</b> <span class="pill fl-entity" data-entity="${r.entity_type}">${r.entity_type} · ${esc(ENTITY_LABELS[r.entity_type])}</span></div>
+  <div class="fl-owner">Former owner: <b>${esc(r.previous_owner || 'Not listed')}</b> <span class="pill fl-entity" data-entity="${et}">${et} · ${esc(ENTITY_LABELS[et])}</span></div>
   ${lf ? `<div class="fl-lf"><button type="button" class="btn ghost fl-copy" data-copy="${esc(lf)}">Copy Last-First Search Name</button><span class="small">Official Records search: <b>${esc(lf)}</b></span></div>` : ''}
   <div class="small">Property: ${esc(r.legal_address || 'Not listed')}<br>Mailing: ${esc(r.mailing_address || 'Not listed')}${r.has_offsite_mailing ? ' <span class="pill fl-offsite">Offsite mailing</span>' : ''}</div>
   ${r.probate_cases?.length || r.book_pages?.length ? `<div class="fl-chips">${(r.probate_cases || []).map(c => `<button type="button" class="fl-chip" data-copy="${esc(c)}" aria-label="Copy probate case ${esc(c)}">Probate ${esc(c)}</button>`).join('')}${(r.book_pages || []).map(b => `<button type="button" class="fl-chip" data-copy="${esc(b.label)}" aria-label="Copy book and page ${esc(b.label)}">${esc(b.label)}</button>`).join('')}</div>` : ''}
@@ -298,7 +298,7 @@ async function onClick(event) {
     case 'use-mail': {
       const a = val('mail');
       if (!fullAddress(a)) { out.textContent = 'Enter street, city, state and ZIP, for example 123 Main St, Ocala, FL 34470.'; return; }
-      if (r.legal_address && (await import('./fl-clerk-core.mjs?v=2')).sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
+      if (r.legal_address && (await import('./fl-clerk-core.mjs?v=3')).sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
       setRoute(r, {via: 'manual_mailing', address: a, name: r.previous_owner}, out); break;
     }
     case 'use-rep': {
@@ -392,7 +392,7 @@ function packetSection(index) {
   const a = recommendedApproach(r, today()), done = row.flChecklist || {}, ready = a.checklist.filter(i => done[i.id]).length;
   const stage = row.claimStage || 'Researching', at = stage === 'Not pursuing' ? -1 : CLAIM_STAGES.indexOf(stage);
   const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Claim packet checklist');
-  box.innerHTML = `<h3>Claim Packet Checklist</h3><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>${esc(a.title)}</b></p>
+  box.innerHTML = `<h3>Claim Packet Checklist</h3><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>${esc(a.title)}</b></p><p class="fl-handler"><b>Who runs it:</b> ${esc(a.handler)}</p>
    <p class="small fl-packet-count">${ready} of ${a.checklist.length} documents ready</p>
    <ul class="fl-checklist">${a.checklist.map(i => `<li><label><input type="checkbox" data-fl-check="${i.id}"${done[i.id] ? ' checked' : ''}> ${esc(i.label)}</label></li>`).join('')}</ul>
    <h4>Milestones</h4><ol class="fl-miles">${MILESTONES.map(m => { const hit = at >= CLAIM_STAGES.indexOf(m); return `<li><button type="button" class="fl-mile${hit ? ' done' : ''}" data-fl-mile="${esc(m)}" aria-pressed="${hit}">${hit ? '✓ ' : ''}${esc(m)}</button></li>`; }).join('')}</ol>
