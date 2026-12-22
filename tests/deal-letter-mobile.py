@@ -10,7 +10,8 @@ server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(htt
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{server.server_port}'
 BRAND = {'company': 'SQPR Field Solutions', 'agent': 'E. Love', 'phone': '(813) 555-0100', 'email': 'team@example.com', 'address': '1 Main St, Tampa, FL 33602'}
-SEED = """b=>{localStorage.setItem('rdp_brand_v1',JSON.stringify(b));surplus.push({a:'204 Young St',c:'Polk',caseNo:'2025-0712',owner:'LEONA M PRATT',sale:90000,debt:10000,claimStage:'Owner contacted',mail:'111-A Young St, Bartow, FL 33830',skip_traced:true,contactDetails:{phones:['8635550101'],emails:[],names:['LEONA M PRATT'],people:[],at:'2026-12-20T15:00:00Z'}});
+SEED = """b=>{localStorage.setItem('rdp_brand_v1',JSON.stringify(b));surplus.push({a:'204 Young St',c:'Polk',caseNo:'2025-0712',owner:'LEONA M PRATT',sale:90000,debt:10000,claimStage:'Owner contacted',mail:'111-A Young St, Bartow, FL 33830',skip_traced:true,contactDetails:{phones:[{number:'8135550101',type:'Mobile',dnc:true},{number:'8635550188',type:'Land Line',dnc:false},{number:'8635550199',type:'Wireless',dnc:false}],emails:['leona.pratt@example.com'],names:['LEONA M PRATT'],people:[],at:'2026-12-20T15:00:00Z'}});
+surplus.push({a:'7 Elm Rd',c:'Polk',caseNo:'2025-0555',owner:'OTTO V LAND',sale:30000,debt:1000,skip_traced:true,contactDetails:{phones:[{number:'8135550111',type:'Mobile',dnc:true},{number:'8635550122',type:'Land Line',dnc:false}],emails:[],names:[],people:[],at:'2026-12-20T15:00:00Z'}});
 surplus.push({a:'9 Pine Ave',c:'Polk',caseNo:'2025-0999',owner:'ROSA K LIND',sale:40000,debt:5000,mail:'9 Pine Ave, Bartow, FL 33830'});save();}"""
 PRIMARY = ['Owner unlocked — view contacts', 'Generate / e-sign', 'Send letter']
 OUTREACH = ['Call', 'SMS', 'Approve / share']
@@ -18,7 +19,7 @@ TOOLS = ['Compile claim packet', 'Recorded liens & recovery', 'Claimant updates'
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
-    for width in (375, 1280):
+    for width in (320, 375, 1280):
         context = browser.new_context(viewport={'width': width, 'height': 760}, service_workers='block')
         page = context.new_page()
         page.clock.set_fixed_time('2026-12-22T15:00:00Z')
@@ -48,6 +49,17 @@ with sync_playwright() as p:
         assert order('tools') == TOOLS, order('tools')
         assert order('remove') == ['Remove case']
         assert drawer.locator('.v7-tier-outreach [data-icon]').count() == 3
+        # Unlocked contacts: first non-DNC number for Call, non-DNC mobile for SMS, never the DNC mobile
+        expect(drawer.locator('.v7-drawer-body')).to_contain_text('(863) 555-0188')
+        expect(drawer.locator('.v7-nondnc')).to_have_text('Non-DNC')
+        expect(drawer.locator('.v7-drawer-body')).to_contain_text('leona.pratt@example.com')
+        expect(drawer.locator('.v7-drawer-body')).not_to_contain_text('No phone supplied')
+        expect(drawer.locator('.v7-drawer-body')).not_to_contain_text('555-0101')
+        call, sms = drawer.get_by_role('button', name='Call', exact=True), drawer.get_by_role('button', name='SMS', exact=True)
+        assert call.get_attribute('data-phone') == '(863) 555-0188' and call.is_enabled()
+        assert sms.get_attribute('data-phone') == '(863) 555-0199'
+        heights = drawer.locator('.v7-tier-outreach > button').evaluate_all('b=>b.map(x=>[x.getBoundingClientRect().height,x.scrollWidth<=x.clientWidth])')
+        assert len({round(h) for h, _ in heights}) == 1 and all(fit for _, fit in heights), heights
         approach = drawer.locator('.v7-approach').first.bounding_box()
         top = actions.bounding_box()
         assert approach['y'] + approach['height'] <= top['y'], (approach, top)
@@ -65,6 +77,15 @@ with sync_playwright() as p:
         drawer.locator('.v7-drawer-body').evaluate('e=>e.scrollTop=0'); page.screenshot(path=str(shots / f'{width}-letter-0-top.png'))
 
         # Send letter: prefilled from the unlocked owner, property street/case omitted until verified
+        drawer.get_by_role('button', name='Generate / e-sign', exact=True).click()
+        expect(page.locator('#ddDocFields [name=claimantPhone]')).to_have_value('(863) 555-0188')
+        expect(page.locator('#ddDocFields [name=claimantEmail]')).to_have_value('leona.pratt@example.com')
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0555'))")
+        sms = drawer.get_by_role('button', name='SMS', exact=True)
+        expect(sms).to_be_disabled(); expect(sms).to_have_attribute('title', 'Landline only')
+        assert drawer.get_by_role('button', name='Call', exact=True).get_attribute('data-phone') == '(863) 555-0122'
+        page.screenshot(path=str(shots / f'{width}-contacts-landline.png'))
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0712'))")
         drawer.get_by_role('button', name='Send letter', exact=True).click()
         dlg = page.locator('#v7SendLetter')
         expect(dlg).to_be_visible()

@@ -620,10 +620,11 @@ function ddUseCase(value) {
   const county = String(record.c || '').replace(/, [A-Z]{2}$/, '');
   const amount = Math.max(0, Number(record.sale) - Number(record.debt || 0));
   const parcel = record.parcelId || (/^[\d-]{8,}$/.test(String(record.a || '')) ? record.a : '');
+  const owner = window.v7OwnerContact?.(record) || {};
   const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : state === 'IN' ? 10 : 100);
   const values = {client: record.owner, caseNo: record.caseNo, parcelId: parcel, county, property: record.a, saleDate: /^\d{4}-\d{2}-\d{2}$/.test(record.auction || '') ? record.auction : '',
     salePrice: record.sale, surplus: amount, assessed: record.assessed ?? '', debt: record.debt ?? 0, feePct: fee, saleType,
-    claimantAddress: record.mail || '', claimantPhone: record.phone || '', claimantEmail: record.email || record.emailPreference?.email || ''};
+    claimantAddress: record.mail || '', claimantPhone: record.phone || owner.phone || '', claimantEmail: record.email || record.emailPreference?.email || owner.email || ''};
   for (const [name, val] of Object.entries(values)) {
     const field = document.querySelector(`#ddDocFields [name="${name}"]`);
     if (field && val !== undefined && val !== null && val !== '') field.value = val;
