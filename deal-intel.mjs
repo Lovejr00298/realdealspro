@@ -1,9 +1,21 @@
 // Relatives/heirs, open-lien itemization and net-surplus math for saved leads and surplus cases. Reads saved fields only.
 const num = v => v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v);
 const text = v => String(v ?? '').trim();
-const DECEASED = /\b(ESTATE OF|ESTATE|EST|DECEASED|DEC'D|HEIRS?|DECEDENT)\b/i;
 const CLOSED = ['released', 'foreclosing', 'excluded'];
 const parse = v => { if (typeof v !== 'string') return v ?? null; try { return JSON.parse(v); } catch { return null; } };
+
+// Owner entity, checked in this order: LLC/Corp, trust, life estate, probate estate (ignoring REAL ESTATE / LIFE ESTATE), heirs or co-owners, individual.
+const ownerKey = name => ' ' + String(name || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ') + ' ';
+export function ownerEntity(name) {
+  const u = ownerKey(name);
+  if (/ (L ?L ?C|INC|CORP|CORPORATION|COMPANY|LTD|LP|LLP|PLLC|PA|BANK|ASSOCIATION|ASSN|HOLDINGS?|PROPERTIES|INVESTMENTS?|ENTERPRISES|CHURCH|MINISTRIES|PARTNERSHIP|FOUNDATION|GROUP|REALTY|VENTURES|CO) /.test(u)) return 'LLC_CORP';
+  if (/ (TRUST|TRUSTEES?|TR|TRS|REVOCABLE|REV TR|LIVING TR\w*) /.test(u)) return 'TRUST';
+  if (/ LIFE EST(ATE)? /.test(u)) return 'LIFE_ESTATE';
+  if (/ (ESTATE|EST OF|EST|DECEASED|DEC'?D|DECD|DECEDENT|PERSONAL REP\w*|PERS REP|P ?R OF) /.test(u.replace(/ REAL ESTATE /g, ' ').replace(/ LIFE EST(ATE)? /g, ' '))) return 'ESTATE';
+  if (heirsNamed(name) || / ET ?AL | & | AND |;|\//.test(u)) return 'MULTI_HEIR';
+  return 'INDIVIDUAL';
+}
+export const heirsNamed = name => / (UNKNOWN )?HEIRS? | DEVISEES | BENEFICIARIES /.test(ownerKey(name));
 
 export function heirsOf(row = {}) {
   const people = [], seen = new Set();
@@ -25,7 +37,7 @@ export function heirsOf(row = {}) {
   const reasons = [];
   if (row.deceased === true || row.died) reasons.push(row.died ? 'Owner died ' + text(row.died) : 'Owner recorded as deceased');
   if (providerDeceased) reasons.push('BatchData reports the owner as deceased');
-  if (DECEASED.test(text(row.owner))) reasons.push('Owner name lists an estate or heirs');
+  if (ownerEntity(row.owner) === 'ESTATE' || heirsNamed(row.owner)) reasons.push('Owner name lists an estate or heirs');
   const probate = text(row.probateCase) || text(row.probateFiling);
   if (probate) reasons.push('Probate case ' + probate);
   return {people, deceased: reasons.length > 0, reasons, probateRouting: reasons.length > 0};
@@ -84,21 +96,49 @@ const ASSIGNMENT_RULES = {
   'FL:mortgage': {cite: 'Fla. Stat. § 45.033', disclosure: 'written assignment with a financial disclosure, a statement that the owner does not need an attorney or other representative, all consideration listed, filed with the court within 60 days after the certificate of disbursements; total compensation, including any buyout discount, may not exceed 12%'},
   'SC:taxdeed': {cite: 'S.C. Code § 12-51-130', disclosure: 'overage may be "claimed or assigned according to law"; put the price paid versus the overage in writing and have a South Carolina attorney review the assignment'}
 };
+// Single best collection path for a case and who runs it.
+const NOTARY = 'an independent, financially disinterested notary (in person or a commissioned remote online notary), never you, anyone with a financial interest in the claim or a close relative';
+const NOTARY_FL = 'an independent, financially disinterested notary (in person or a commissioned remote online notary) under Fla. Stat. § 117.107(12), never you, anyone with a financial interest in the claim or a close relative';
+const OWNER_DIRECT = {GA: 'O.C.G.A. § 48-4-5', AL: 'Ala. Code § 40-10-28', SC: 'S.C. Code § 12-51-130'};
+const NC_CITE = {mortgage: 'N.C.G.S. § 45-21.32', taxdeed: 'N.C.G.S. § 105-374'};
+const STATE_NAMES = {FL: 'Florida', NC: 'North Carolina', SC: 'South Carolina', GA: 'Georgia', AL: 'Alabama', OH: 'Ohio', TN: 'Tennessee', IN: 'Indiana'};
+export const ROUTE_PACKET = {INDIVIDUAL: 'Owner packet', LLC_CORP: 'LLC authority + Sunbiz packet', TRUST: 'Certification of Trust packet', LIFE_ESTATE: 'Life estate remainderman + certified death certificate packet', MULTI_HEIR: 'Co-owner packet (each owner signs)'};
+const ROUTE_BACKUP = {INDIVIDUAL: 'proof of prior ownership', LLC_CORP: 'LLC authority (Sunbiz active-status record or member resolution)', TRUST: 'the Certification of Trust (Fla. Stat. § 736.1017) and the settlor’s death certificate if applicable', LIFE_ESTATE: 'the life tenant’s certified death certificate and the deed creating the remainder', MULTI_HEIR: 'each co-owner’s signature, ID and W-9'};
+export const ATTORNEY_ROLE = 'Licensed in-state counsel files and appears; you handle research, heir location, packet assembly and IOLTA disbursement coordination with the attorney, and nothing goes out before attorney review.';
+
+export function collectionRoute({state = 'FL', saleType = 'taxdeed', owner = '', entity = null, deceased = false, openLiens = 0, interpleader = false} = {}) {
+  const st = String(state || 'FL').toUpperCase(), et = entity || ownerEntity(owner), place = STATE_NAMES[st] || st;
+  const attorney = (title, reason) => ({route: 'attorney', badge: 'ATTORNEY-ASSISTED', entity: et, title, reason, handler: ATTORNEY_ROLE.replace('in-state', place)});
+  if (interpleader) return attorney('Attorney-Assisted Claim — Interpleader', 'The surplus was interpleaded into the court registry, so the claim is decided in court and needs licensed counsel.');
+  if (openLiens > 0) return attorney('Attorney-Assisted Claim — Contested Liens', 'Open liens of record compete for the same surplus, so counsel resolves lien priority before anything is disbursed.');
+  if (st === 'NC') return attorney('Attorney-Assisted NC Special Proceeding', `North Carolina surplus is paid through a Superior Court special proceeding (${NC_CITE[saleType] || NC_CITE.taxdeed}), so a licensed North Carolina attorney files the claim.`);
+  if (et === 'ESTATE' || (et === 'MULTI_HEIR' && heirsNamed(owner)) || (deceased && ['INDIVIDUAL', 'MULTI_HEIR'].includes(et))) return attorney('Attorney-Assisted Probate Claim', `The owner is deceased with no trust, so the surplus belongs to the estate and a court must appoint a Personal Representative (Letters of Administration through Formal Administration, or a Summary Administration order), which licensed ${place} probate counsel obtains.`);
+  if (st === 'SC' && et === 'LLC_CORP') return attorney('Attorney-Assisted SC Company Claim', 'A South Carolina company must appear through a licensed South Carolina attorney to claim the overage.');
+  if (OWNER_DIRECT[st]) return {route: 'owner', badge: 'DIRECT · OWNER SIGNS + YOU COORDINATE', entity: et, title: 'Owner-Direct County Claim',
+    reason: `The county pays only the record owner (${OWNER_DIRECT[st]}), so the owner signs and submits the claim directly.`,
+    handler: `You assemble the full packet and schedule ${NOTARY}; the record owner signs and submits the county claim.`};
+  return {route: 'direct', badge: 'DIRECT · YOU + INDEPENDENT NOTARY', entity: et, title: 'Direct County Surplus Claim', packet: ROUTE_PACKET[et] || ROUTE_PACKET.INDIVIDUAL,
+    reason: `${ROUTE_PACKET[et] || ROUTE_PACKET.INDIVIDUAL}, no probate or attorney needed.`,
+    handler: `You (SQPR coordinator) are the lead handler: assemble the county affidavit, 2 forms of ID, W-9 and ${ROUTE_BACKUP[et] || ROUTE_BACKUP.INDIVIDUAL}. Signing requires ${st === 'FL' ? NOTARY_FL : NOTARY}.`,
+    cap: st === 'FL' && saleType === 'mortgage' ? 'Fee cap: 12% under Fla. Stat. § 45.033(3)(d).' : ''};
+}
+
 export const APPROACH_NOTE = 'Verify eligibility, fee limits and assignment rules with a local attorney before acting.';
 const fmtUsd = v => '$' + Math.round(v).toLocaleString('en-US');
 
 export function recommendApproach(row = {}, {state = 'FL', saleType = 'taxdeed', deadlineDays = null} = {}) {
   const n = netSurplus(row, 'surplus'), h = heirsOf(row), key = String(state).toUpperCase() + ':' + saleType;
   const fee = FEE_RULES[key] || null, assignment = ASSIGNMENT_RULES[key] || null;
-  const base = {state, saleType, net: n.net, fee, assignment, note: APPROACH_NOTE};
+  const route = collectionRoute({state, saleType, owner: row.owner, deceased: h.deceased, openLiens: n.liens.items.length, interpleader: row.claim_activity === 'interpleader'});
+  const base = {state, saleType, net: n.net, fee, assignment, note: APPROACH_NOTE, route, cardBadge: route.badge};
   const claimed = row.claim_status === 'already_claimed_or_active';
-  if (claimed) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+  if (claimed) return {...base, cardBadge: null, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
     reason: 'The clerk docket shows claim or disbursement activity, so skip-trace credits and filing fees are unlikely to pay off.'};
-  if (n.gross !== null && n.liens.total > n.gross) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+  if (n.gross !== null && n.liens.total > n.gross) return {...base, cardBadge: null, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
     reason: 'Open liens (' + fmtUsd(n.liens.total) + ') exceed the gross surplus (' + fmtUsd(n.gross) + '), so little or nothing may reach the owner.'};
   if (n.net === null) return {...base, id: 'verify', badge: 'Verify first', title: 'Verify the numbers first',
     reason: 'The sale amount or judgment is missing, so the net surplus can’t be estimated yet.'};
-  if (n.net < 2500) return {...base, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
+  if (n.net < 2500) return {...base, cardBadge: null, id: 'diy', badge: 'Let owner claim', title: 'DIY / Low-Margin Walk-Away ("Let Owner Claim Directly")',
     reason: 'The net estimated surplus is ' + fmtUsd(n.net) + ', under $2,500, so skip-trace credits and filing fees would eat most of any fee; point the owner to the clerk’s claim process.'};
   const owner = String(row.owner || '').trim();
   const verifiedHeirs = h.people.some(p => p.verified);

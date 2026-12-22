@@ -38,3 +38,24 @@ test('every recommendation has a one-sentence reason and the attorney note',()=>
   const a=r(row,ctx);assert.equal(a.note,APPROACH_NOTE);assert.match(a.note,/local attorney/);assert.equal(a.reason.replace(/\b(Fla|Stat|Ind|Code|Ann|Tenn|Ala|Rev|S\.C)\. /g,'').split(/\. (?=[A-Z])/).length,1,a.reason);assert.match(a.reason,/\.$/);assert.ok(a.badge&&a.title);
  }
 });
+
+import{collectionRoute as route,ownerEntity,heirsOf}from'../deal-intel.mjs';
+test('collection path names who runs it on saved cases in every state',()=>{
+ const leon=o=>r({sale:46522.21,debt:0,owner:o},{state:'FL',saleType:'taxdeed'});
+ for(const o of ['BFI REAL ESTATE 1 LLC','CARRIEMAE G. MARQUESS LIVING TRUST','PAMELA GAYLE DANIELS LIFE ESTATE'])assert.equal(leon(o).cardBadge,'DIRECT · YOU + INDEPENDENT NOTARY',o);
+ assert.equal(leon('JOHANNA M SANCHO ESTATE').cardBadge,'ATTORNEY-ASSISTED');
+ assert.equal(heirsOf({owner:'BFI REAL ESTATE 1 LLC'}).probateRouting,false);
+ assert.equal(heirsOf({owner:'PAMELA GAYLE DANIELS LIFE ESTATE'}).probateRouting,false);
+ assert.equal(heirsOf({owner:'JOHANNA M SANCHO ESTATE'}).probateRouting,true);
+ assert.equal(ownerEntity('SMITH REAL ESTATE TRUST'),'TRUST');
+ assert.match(route({state:'NC',saleType:'mortgage',owner:'Jane Doe'}).reason,/N\.C\.G\.S\. § 45-21\.32/);
+ assert.match(route({state:'NC',saleType:'taxdeed',owner:'Jane Doe'}).reason,/§ 105-374/);
+ assert.equal(route({state:'SC',owner:'ACME LLC'}).badge,'ATTORNEY-ASSISTED');
+ for(const [st,cite] of [['GA','O.C.G.A. § 48-4-5'],['AL','Ala. Code § 40-10-28'],['SC','S.C. Code § 12-51-130']]){const x=route({state:st,owner:'Jane Doe'});assert.equal(x.badge,'DIRECT · OWNER SIGNS + YOU COORDINATE');assert.ok(x.reason.includes(cite));assert.match(x.handler,/record owner signs and submits/);}
+ assert.equal(route({state:'GA',owner:'ESTATE OF JANE DOE'}).badge,'ATTORNEY-ASSISTED');
+ assert.equal(route({state:'FL',owner:'Jane Doe',interpleader:true}).badge,'ATTORNEY-ASSISTED');
+ assert.equal(route({state:'FL',owner:'Jane Doe',openLiens:1}).badge,'ATTORNEY-ASSISTED');
+ assert.equal(route({state:'FL',saleType:'mortgage',owner:'Jane Doe'}).cap,'Fee cap: 12% under Fla. Stat. § 45.033(3)(d).');
+ assert.match(route({state:'OH',owner:'Jane Doe'}).handler,/disinterested notary/);assert.doesNotMatch(route({state:'OH',owner:'Jane Doe'}).handler,/117\.107/);
+ assert.equal(r({sale:90000,debt:10000,owner:'A',claim_status:'already_claimed_or_active'},{state:'FL'}).cardBadge,null);
+});

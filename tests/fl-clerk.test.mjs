@@ -178,7 +178,9 @@ test('lien & docket audit, encumbered and claimed locks, recommended approach', 
   const trust = by('DELANEY'), hal = by('HALVORSEN'), wren = by('WREN'), llc = by('SUNCOAST'), pratt = by('PRATT');
   assert.equal(fl.lienAudit(trust).estimated_net_surplus, 74535.18);
   assert.equal(fl.lienAudit(trust).audited, true);
-  assert.equal(fl.recommendedApproach(trust, T).title, 'Attorney-Assisted Trust/Probate Claim');
+  assert.equal(fl.recommendedApproach(trust, T).badge, 'DIRECT · YOU + INDEPENDENT NOTARY');
+  assert.match(fl.recommendedApproach(trust, T).reason, /^Certification of Trust packet, no probate/);
+  assert.match(fl.recommendedApproach(trust, T).handler, /You \(SQPR coordinator\) are the lead handler.*§ 117\.107\(12\)/);
   assert.deepEqual(fl.recommendedApproach(trust, T).checklist.map(i => i.label).slice(0, 6), ['Contingency Agreement (signed by the trustee)', 'Certification of Trust (Fla. Stat. § 736.1017)', 'Settlor Death Certificate (if applicable)', '2 forms of trustee ID', 'IRS Form W-9', 'Clerk Surplus Affidavit / claim form']);
   assert.equal(fl.lienAudit(hal).audited, false);
   assert.equal(fl.skipTraceRoute(hal).locked, false);
@@ -210,4 +212,28 @@ test('lien & docket audit, encumbered and claimed locks, recommended approach', 
   assert.equal(fl.docketStatus({docket: [{kind: 'clear'}]}).claimed, false);
   const merged = fl.mergeRecords([{...hal, override_encumbered: true, audited_at: 'x'}], [{...hal, liens: undefined, surplus_balance: 150000}]).records[0];
   assert.equal(merged.liens.length, 4); assert.equal(merged.override_encumbered, true); assert.equal(merged.surplus_balance, 150000);
+});
+
+test('entity order and collection path: LLC, living trust and life estate go direct; probate estate stays attorney-assisted', () => {
+  const T = '2026-12-21', base = {county: 'Leon', surplus_balance: 46522.21, auction_date: '2026-06-01', escheat_deadline: '2027-06-01', open_liens_reported: '$0.00'};
+  const cases = [['2332 of 2024', 'BFI REAL ESTATE 1 LLC', 'LLC_CORP', 'DIRECT · YOU + INDEPENDENT NOTARY', /^LLC authority \+ Sunbiz packet, no probate/],
+    ['4369 of 2024', 'CARRIEMAE G. MARQUESS LIVING TRUST', 'TRUST', 'DIRECT · YOU + INDEPENDENT NOTARY', /^Certification of Trust packet, no probate/],
+    ['2468 of 2024', 'PAMELA GAYLE DANIELS LIFE ESTATE', 'LIFE_ESTATE', 'DIRECT · YOU + INDEPENDENT NOTARY', /^Life estate remainderman \+ certified death certificate packet, no probate/],
+    ['2024-17304', 'JOHANNA M SANCHO ESTATE', 'ESTATE', 'ATTORNEY-ASSISTED', /Letters of Administration through Formal Administration/]];
+  for (const [cert, owner, et, badge, reason] of cases) {
+    assert.equal(fl.entityType(owner), et, owner);
+    const a = fl.recommendedApproach({...base, certificate_number: cert, previous_owner: owner, entity_type: 'ESTATE'}, T);
+    assert.equal(a.badge, badge, owner); assert.match(a.reason, reason, owner); assert.ok(a.handler, owner);
+  }
+  const est = fl.recommendedApproach({...base, previous_owner: 'JOHANNA M SANCHO ESTATE'}, T);
+  assert.equal(est.title, 'Attorney-Assisted Probate Claim'); assert.match(est.handler, /IOLTA disbursement coordination/); assert.match(est.handler, /attorney review/);
+  assert.ok(est.checklist.some(i => i.id === 'letters'));
+  const life = fl.recommendedApproach({...base, previous_owner: 'PAMELA GAYLE DANIELS LIFE ESTATE'}, T);
+  assert.ok(life.checklist.some(i => /life tenant/.test(i.label)) && !life.checklist.some(i => i.id === 'attorney'));
+  assert.match(fl.recommendedApproach({...base, previous_owner: 'BFI REAL ESTATE 1 LLC'}, T).handler, /financially disinterested notary .*never you/);
+  assert.equal(fl.recommendedApproach({...base, previous_owner: 'LEONA M PRATT', docket: [{kind: 'interpleader'}]}, T).badge, 'ATTORNEY-ASSISTED');
+  assert.equal(fl.skipTraceRoute({...base, previous_owner: 'LEONA M PRATT', docket: [{kind: 'interpleader'}]}).kind, 'claimed');
+  assert.equal(fl.recommendedApproach({...base, previous_owner: 'LEONA M PRATT', liens: fl.parseRecordsIndex('MTG 03/14/2019 OR 4410/1123 $5,000.00 WELLS FARGO BANK NA')}, T).title, 'Attorney-Assisted Claim — Contested Liens');
+  assert.equal(fl.recommendedApproach({...base, previous_owner: 'LEONA M PRATT', deceased: true}, T).badge, 'ATTORNEY-ASSISTED');
+  assert.equal(fl.recommendedApproach({...base, previous_owner: 'MARGARET A DELANEY REVOCABLE TRUST', deceased: true}, T).badge, 'DIRECT · YOU + INDEPENDENT NOTARY');
 });
