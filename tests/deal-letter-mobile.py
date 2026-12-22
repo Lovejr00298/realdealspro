@@ -1,0 +1,128 @@
+"""Deal Details tiers in normal flow + Send letter preview/confirm/log through a mocked Lob route (no real Lob calls)."""
+import functools, http.server, json, os, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+from mock_auth import mock_auth, wait_workspace
+
+root = Path(__file__).resolve().parents[1]
+shots = Path(os.environ.get('SHOTS', '/tmp/fl-shots')); shots.mkdir(parents=True, exist_ok=True)
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+base = f'http://127.0.0.1:{server.server_port}'
+BRAND = {'company': 'SQPR Field Solutions', 'agent': 'E. Love', 'phone': '(813) 555-0100', 'email': 'team@example.com', 'address': '1 Main St, Tampa, FL 33602'}
+SEED = """b=>{localStorage.setItem('rdp_brand_v1',JSON.stringify(b));surplus.push({a:'204 Young St',c:'Polk',caseNo:'2025-0712',owner:'LEONA M PRATT',sale:90000,debt:10000,claimStage:'Owner contacted',mail:'111-A Young St, Bartow, FL 33830',skip_traced:true,contactDetails:{phones:['8635550101'],emails:[],names:['LEONA M PRATT'],people:[],at:'2026-12-20T15:00:00Z'}});
+surplus.push({a:'9 Pine Ave',c:'Polk',caseNo:'2025-0999',owner:'ROSA K LIND',sale:40000,debt:5000,mail:'9 Pine Ave, Bartow, FL 33830'});save();}"""
+PRIMARY = ['Owner unlocked — view contacts', 'Generate / e-sign', 'Send letter']
+OUTREACH = ['Call', 'SMS', 'Approve / share']
+TOOLS = ['Compile claim packet', 'Recorded liens & recovery', 'Claimant updates', 'Inspection request', 'Professional directory', 'Case history']
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
+    for width in (375, 1280):
+        context = browser.new_context(viewport={'width': width, 'height': 760}, service_workers='block')
+        page = context.new_page()
+        page.clock.set_fixed_time('2026-12-22T15:00:00Z')
+        mock_auth(page)
+        errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
+        sends = []; fail = {'on': False}
+        def letter_api(route):
+            body = route.request.post_data_json
+            if body['action'] == 'status':
+                return route.fulfill(json={'configured': True, 'mode': 'test', 'allowed': True, 'fromConfigured': False})
+            sends.append(body)
+            if fail['on']:
+                return route.fulfill(status=502, json={'error': 'Lob rejected the letter: address undeliverable. Nothing was retried.'})
+            route.fulfill(json={'id': 'ltr_test123', 'expectedDeliveryDate': '2026-12-29', 'status': 'Created', 'trackingNumber': None, 'url': 'https://lob-assets.example/ltr_test123.pdf', 'mode': 'test', 'mailClass': body['mailClass'], 'cost': 8.016 if body['mailClass'] == 'certified' else 1.066})
+        page.route('**/functions/v1/send-letter', letter_api)
+        page.goto(base); wait_workspace(page)
+        page.evaluate(SEED, BRAND)
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0712'))")
+        drawer = page.locator('#v7Drawer')
+        actions = drawer.locator('.v7-drawer-body .v7-drawer-actions')
+        expect(actions).to_have_count(1)
+        assert page.evaluate("getComputedStyle(document.querySelector('#v7Drawer .v7-drawer-actions')).position") == 'static'
+        tier = lambda name: drawer.locator('.v7-tier-' + name + ' > button').evaluate_all('b=>b.map(x=>x.getAttribute("aria-label")||x.textContent.trim()).sort((a,b)=>0)')
+        order = lambda name: drawer.locator('.v7-tier-' + name + ' > button').evaluate_all('b=>[...b].sort((x,y)=>(+x.style.order)-(+y.style.order)).map(x=>x.getAttribute("aria-label")||x.textContent.trim())')
+        assert order('primary') == PRIMARY, order('primary')
+        assert order('outreach') == OUTREACH, order('outreach')
+        assert order('tools') == TOOLS, order('tools')
+        assert order('remove') == ['Remove case']
+        assert drawer.locator('.v7-tier-outreach [data-icon]').count() == 3
+        approach = drawer.locator('.v7-approach').first.bounding_box()
+        top = actions.bounding_box()
+        assert approach['y'] + approach['height'] <= top['y'], (approach, top)
+        a, b = drawer.get_by_role('button', name='Compile claim packet', exact=True).bounding_box(), drawer.get_by_role('button', name='Recorded liens & recovery', exact=True).bounding_box()
+        assert abs(a['y'] - b['y']) < 2 and b['x'] > a['x'] + a['width'] - 1, (a, b)
+        assert page.evaluate("getComputedStyle(document.querySelector('#v7Drawer .v7-tier-tools button[data-sub]'),'::after').content").startswith('"')
+        bg = page.evaluate("getComputedStyle([...document.querySelectorAll('#v7Drawer .v7-tier-primary button')].find(b=>b.textContent==='Send letter')).backgroundColor")
+        assert bg == 'rgb(4, 120, 87)', bg
+        remove = drawer.get_by_role('button', name='Remove case', exact=True)
+        tools_box = drawer.locator('.v7-tier-tools').bounding_box()
+        remove.scroll_into_view_if_needed()
+        rb = remove.bounding_box(); tb = drawer.locator('.v7-tier-tools').bounding_box()
+        assert rb['y'] >= tb['y'] + tb['height'] and rb['y'] + rb['height'] <= 760 - 20, (rb, tb)
+        page.screenshot(path=str(shots / f'{width}-letter-1-tiers.png'))
+        drawer.locator('.v7-drawer-body').evaluate('e=>e.scrollTop=0'); page.screenshot(path=str(shots / f'{width}-letter-0-top.png'))
+
+        # Send letter: prefilled from the unlocked owner, property street/case omitted until verified
+        drawer.get_by_role('button', name='Send letter', exact=True).click()
+        dlg = page.locator('#v7SendLetter')
+        expect(dlg).to_be_visible()
+        expect(dlg.locator('#letterMode')).to_contain_text('Lob Test key')
+        expect(dlg.locator('#letterName')).to_have_value('LEONA M PRATT')
+        expect(dlg.locator('#letterAddress')).to_have_value('111-A Young St, Bartow, FL 33830')
+        letter = dlg.locator('#letterBody').input_value()
+        assert '204 Young St' not in letter and '2025-0712' not in letter and letter.startswith('Dear LEONA M PRATT,'), letter
+        dlg.locator('#letterVerified').check()
+        assert 'Property: 204 Young St · Case 2025-0712' in dlg.locator('#letterBody').input_value()
+        dlg.locator('#letterVerified').uncheck()
+        dlg.locator('#letterName').fill('Leona M. Pratt')
+        dlg.get_by_label('Certified Mail').check()
+        page.screenshot(path=str(shots / f'{width}-letter-2-form.png'))
+        dlg.get_by_role('button', name='Review letter & cost').click()
+        expect(dlg.locator('#letterCost')).to_have_text('$8.016')
+        expect(dlg.locator('#letterTo')).to_have_text('Leona M. Pratt · 111-A Young St, Bartow, FL 33830')
+        expect(dlg.locator('#letterPreview')).to_contain_text('Dear Leona M. Pratt,')
+        assert sends == [], 'Lob must not be called before confirmation'
+        page.screenshot(path=str(shots / f'{width}-letter-3-preview.png'))
+        dlg.get_by_role('button', name='Back to edit').click()
+        dlg.get_by_label('First-Class B&W').check()
+        dlg.get_by_role('button', name='Review letter & cost').click()
+        expect(dlg.locator('#letterCost')).to_have_text('$1.066')
+        dlg.get_by_role('button', name='Send letter now · $1.066').click()
+        expect(dlg.locator('#letterSendStatus')).to_contain_text('ltr_test123')
+        expect(dlg.locator('#letterSendStatus')).to_contain_text('expected delivery 2026-12-29 · status Created')
+        assert len(sends) == 1 and sends[0]['mailClass'] == 'first_class' and sends[0]['address'] == '111-A Young St, Bartow, FL 33830', sends
+        assert '204 Young St' not in sends[0]['body']
+        page.screenshot(path=str(shots / f'{width}-letter-4-sent.png'))
+        logged = page.evaluate("()=>{const r=surplus.find(r=>r.caseNo==='2025-0712');return [r.letters,JSON.parse(r.eventHistory)]}")
+        assert logged[0][0]['id'] == 'ltr_test123' and logged[0][0]['expectedDeliveryDate'] == '2026-12-29', logged
+        assert any(e['action'] == 'Test letter created via Lob' and 'ltr_test123' in e['detail'] and 'status Created' in e['detail'] for e in logged[1]), logged
+        dlg.get_by_role('button', name='Done').click()
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0712'))")
+        drawer.get_by_role('button', name='Claimant updates', exact=True).click()
+        expect(page.locator('#v7ClaimantUpdates .v7-letters')).to_contain_text('ltr_test123')
+        page.locator('#v7ClaimantUpdates header button').click()
+
+        # Not unlocked + mailing address = property: address left blank; a Lob error is shown and never retried
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0999'))")
+        expect(drawer.get_by_role('button', name='Reveal contact', exact=True)).to_be_visible()
+        drawer.get_by_role('button', name='Send letter', exact=True).click()
+        expect(dlg.locator('#letterAddress')).to_have_value('')
+        expect(dlg.locator('#letterAddressNote')).to_contain_text('matches the property')
+        dlg.get_by_role('button', name='Review letter & cost').click()
+        expect(dlg.locator('#letterStatus')).to_contain_text('Mailing address must look like')
+        dlg.locator('#letterAddress').fill('55 Lake Dr, Winter Haven, FL 33880')
+        dlg.get_by_role('button', name='Review letter & cost').click()
+        fail['on'] = True; before = len(sends)
+        dlg.get_by_role('button', name='Send letter now · $1.066').click()
+        expect(dlg.locator('#letterSendStatus')).to_contain_text('Not sent: Lob rejected the letter')
+        page.wait_for_timeout(1500)
+        assert len(sends) == before + 1, 'no automatic retry'
+        expect(dlg.get_by_role('button', name='Send letter now · $1.066')).to_be_enabled()
+        hist = page.evaluate("JSON.parse(surplus.find(r=>r.caseNo==='2025-0999').eventHistory)")
+        assert any(e['action'] == 'Letter not sent' for e in hist), hist
+        assert not errors, errors
+        context.close()
+    browser.close()
+print('deal letter mobile ok')

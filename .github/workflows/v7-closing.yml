@@ -69,7 +69,8 @@ jobs:
                   body=page.locator('#v7Drawer .v7-drawer-body').bounding_box()
                   actions=page.locator('#v7Drawer .v7-drawer-actions').bounding_box()
                   assert close['width']<130 and head['height']<150
-                  assert actions['height']<=820*.33 and body['height']>200
+                  assert page.locator('#v7Drawer .v7-drawer-body .v7-drawer-actions').count()==1 and body['height']>500
+                  assert page.evaluate("getComputedStyle(document.querySelector('#v7Drawer .v7-drawer-actions')).position")=='static'
                   page.get_by_role('button',name='Compile claim packet',exact=True).click()
                   expect(page.locator('#v7Closing')).to_be_visible()
                   page.get_by_role('button',name='Compile and download PDF',exact=True).click()
