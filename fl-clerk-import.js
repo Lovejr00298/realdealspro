@@ -1,5 +1,6 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
-import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES} from './fl-clerk-core.mjs?v=3';
+import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES, sameStreet} from './fl-clerk-core.mjs?v=4';
+import {deadlineAlert} from './vetting-rules.mjs?v=1';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -187,13 +188,17 @@ function approachBox(r) {
    <details class="small"><summary>Claim packet checklist (${a.checklist.length})</summary><ul>${a.checklist.map(i => `<li>${esc(i.label)}</li>`).join('')}</ul></details></div>`;
 }
 
+function dueBadge(r, flags) {
+  const al = r.status !== 'ESCHEATED_TO_STATE' && !flags.claimed && deadlineAlert(r.days);
+  return al ? ` <span class="pill ${al.cls}">${esc(al.label)}</span>` : '';
+}
 function card(r) {
   const meta = STATUS[r.status], key = esc(recordKey(r)), flags = dealFlags(r), au = flags.audit;
   const et = r.previous_owner ? entityType(r.previous_owner) : r.entity_type, lf = et === 'LLC_CORP' ? '' : lastFirstName(r.previous_owner);
   const inCases = surplus.some(s => s.c === r.county && String(s.caseNo).trim().toUpperCase() === String(r.certificate_number).trim().toUpperCase());
   const dayText = r.status === 'ESCHEATED_TO_STATE' ? `ended ${-r.days} days ago` : r.days != null ? `${r.days} days left` : '';
   return `<article class="lead fl-deal" data-fl-key="${key}" data-status="${r.status}" data-flag="${flags.claimed ? 'claimed' : flags.encumbered ? 'encumbered' : 'clean'}">
-  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}${flags.encumbered ? ' <span class="pill fl-encumbered">ENCUMBERED — SENIOR LIEN EXCEEDS SURPLUS</span>' : ''}${flags.claimed ? ' <span class="pill fl-claimed">ALREADY CLAIMED / COMPETING CLAIM</span>' : ''}</div>
+  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${dueBadge(r, flags)}${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}${flags.encumbered ? ' <span class="pill fl-encumbered">ENCUMBERED — SENIOR LIEN EXCEEDS SURPLUS</span>' : ''}${flags.claimed ? ' <span class="pill fl-claimed">ALREADY CLAIMED / COMPETING CLAIM</span>' : ''}</div>
   <div class="small fl-net">${au.audited ? `Est. net surplus <b>${money(au.estimated_net_surplus)}</b> = ${money(r.surplus_balance)} − ${money(au.total_unsatisfied_senior_liens)} unsatisfied liens` : 'Liens not audited yet — net surplus unknown'}</div>
   <div class="small">${esc(r.county)} County · Certificate <b>${esc(r.certificate_number)}</b>${r.parcel_number ? ' · Parcel ' + esc(r.parcel_number) : ''}</div>
   <div class="small">${r.auction_date ? 'Auction ' + day(r.auction_date) + ' · ' : ''}${r.escheat_deadline ? 'County window ends <b>' + day(r.escheat_deadline) + '</b>' + (r.escheat_estimated ? ' <span class="pill fl-est" title="Auction date + 365 days under Fla. Stat. § 197.582">(Est.)</span>' : '') + (dayText ? ' · ' + dayText : '') : 'No sale date on the list'}</div>
@@ -298,7 +303,7 @@ async function onClick(event) {
     case 'use-mail': {
       const a = val('mail');
       if (!fullAddress(a)) { out.textContent = 'Enter street, city, state and ZIP, for example 123 Main St, Ocala, FL 34470.'; return; }
-      if (r.legal_address && (await import('./fl-clerk-core.mjs?v=3')).sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
+      if (r.legal_address && sameStreet(r.legal_address, a)) { out.textContent = 'That is the sold property’s address, so it stays locked. Enter a different mailing address.'; return; }
       setRoute(r, {via: 'manual_mailing', address: a, name: r.previous_owner}, out); break;
     }
     case 'use-rep': {
@@ -407,6 +412,7 @@ function packetSection(index) {
     packetSection(index);
     if (moved) document.querySelector('#v7Drawer .fl-packet-out').textContent = 'All documents ready — moved to Packet compiled.';
   });
+  window.v7Vetting?.packet(box, index, a);
   box.addEventListener('click', e => {
     const m = e.target.closest('[data-fl-mile]'); if (!m) return;
     setClaimStage(index, m.dataset.flMile); packetSection(index);
@@ -468,6 +474,19 @@ function init() {
   setInterval(() => { if (cloudSession?.user?.id && cloudLoadedFor !== cloudSession.user.id) cloudLoad(); }, 4000);
 }
 
-window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase};
+// Reviewed scanner results onto the linked clerk record; the existing audit, locks and v80 routing then re-derive everything.
+function applyScan(row, p) {
+  const r = linked(row); if (!r) return null;
+  const patch = {};
+  if (p.owner) { r.previous_owner = p.owner; r.entity_type = entityType(p.owner); patch.previous_owner = p.owner; patch.entity_type = r.entity_type; }
+  if (p.balance != null) { r.surplus_balance = p.balance; patch.surplus_balance = p.balance; }
+  if (p.deceased) r.deceased = true;
+  if (p.probateCases?.length) r.probate_cases = [...new Set([...(Array.isArray(r.probate_cases) ? r.probate_cases : String(r.probate_cases || '').split(/\s*·\s*/).filter(Boolean)), ...p.probateCases])];
+  if (p.liens?.length) r.liens = [...(r.liens || []), ...p.liens.filter(i => !(r.liens || []).some(x => x.text === i.text))];
+  if (Object.keys(patch).length) cloudPatch(r, patch);
+  auditChanged(r, '');
+  return r;
+}
+window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet};
 init();
 if (typeof render === 'function' && surplus.some(s => s.flKey)) render();

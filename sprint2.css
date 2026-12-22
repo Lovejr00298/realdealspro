@@ -66,3 +66,13 @@
 #v7SendLetter input[type=radio],#v7SendLetter input[type=checkbox]{flex:0 0 auto;width:20px;height:20px;margin:0}
 @media(max-width:380px){#v7Drawer .v7-tier-outreach button{font-size:13px;gap:4px;padding:0 3px}#v7Drawer .v7-tier-outreach button[data-icon]::before{flex-basis:16px;height:16px}}
 #v7Drawer .v7-nondnc{display:inline-block;margin-left:6px;padding:1px 8px;font-size:11px;font-weight:700;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;vertical-align:middle}
+.v7-due{font-weight:700}.v7-due-30{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}.v7-due-14{background:#ffedd5;color:#9a3412;border:1px solid #fdba74}.v7-due-7{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+#v7Drawer .v7-portals{display:grid;gap:8px;margin:12px 0}#v7Drawer .v7-portals h3{margin:0}
+#v7Drawer .v7-portal{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:48px;width:100%;white-space:normal}#v7Drawer .v7-portal small{font-weight:400;font-size:12px;opacity:.85;overflow-wrap:anywhere}
+.v7-variants{display:flex;flex-wrap:wrap;gap:6px}.v7-variants .fl-chip{min-height:36px}
+#v7Scan{width:min(560px,94vw);max-height:90vh;overflow:auto}#v7Scan input[type=file]{width:100%;min-height:44px}
+.v7-scan-changes{list-style:none;padding:0;display:grid;gap:8px}.v7-scan-changes label{display:flex;gap:10px;align-items:flex-start}.v7-scan-changes input{flex:0 0 auto;width:20px;height:20px;margin-top:2px}
+.v7-scan-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.v7-scan-actions .btn{min-height:44px}
+.fl-attach-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px 28px}.fl-attach{display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid #94a3b8;border-radius:8px;font-size:13px;cursor:pointer;position:relative;overflow:hidden}
+.fl-attach input{position:absolute;inset:0;opacity:0;cursor:pointer}.fl-file{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:#f1f5f9;border-radius:999px;font-size:12px;overflow-wrap:anywhere}.fl-unattach{border:0;background:none;font-size:16px;min-width:28px;min-height:28px;cursor:pointer}
+.fl-zip{display:grid;gap:6px;margin-top:12px}.fl-zip textarea{width:100%;box-sizing:border-box}.fl-zip .btn{min-height:44px}

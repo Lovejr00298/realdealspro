@@ -216,14 +216,29 @@ export function hasMiddle(name) {
 }
 
 const ADDR = {STREET: 'ST', AVENUE: 'AVE', AV: 'AVE', ROAD: 'RD', DRIVE: 'DR', LANE: 'LN', COURT: 'CT', BOULEVARD: 'BLVD', CIRCLE: 'CIR', PLACE: 'PL', TERRACE: 'TER', HIGHWAY: 'HWY', PARKWAY: 'PKWY', TRAIL: 'TRL', WAY: 'WAY', NORTH: 'N', SOUTH: 'S', EAST: 'E', WEST: 'W', NORTHEAST: 'NE', NORTHWEST: 'NW', SOUTHEAST: 'SE', SOUTHWEST: 'SW', APARTMENT: 'APT', SUITE: 'STE', UNIT: 'UNIT'};
-export function normalizeStreet(address) {
-  return String(address || '').toUpperCase().split(',')[0].replace(/[.#]/g, ' ').split(/\s+/).filter(Boolean).map(w => ADDR[w] || w).join(' ');
+const ADDR_MORE = {STR: 'ST', STRT: 'ST', AVN: 'AVE', AVEN: 'AVE', AVENU: 'AVE', AVNUE: 'AVE', DRV: 'DR', DRIV: 'DR', LNE: 'LN', RD: 'RD', BLV: 'BLVD', BOUL: 'BLVD', BOULV: 'BLVD', CRT: 'CT', CRCL: 'CIR', CIRC: 'CIR', TERR: 'TER', PKY: 'PKWY', PARKWY: 'PKWY', HWAY: 'HWY', HIWAY: 'HWY', TRL: 'TRL', TR: 'TRL',
+  FIRST: '1ST', SECOND: '2ND', THIRD: '3RD', FOURTH: '4TH', FIFTH: '5TH', SIXTH: '6TH', SEVENTH: '7TH', EIGHTH: '8TH', NINTH: '9TH', TENTH: '10TH'};
+const UNIT_WORDS = new Set(['APT', 'UNIT', 'STE', 'LOT', 'BLDG', 'SPC', 'RM', '#']);
+function streetParts(address) {
+  const words = String(address || '').toUpperCase().split(',')[0].replace(/#/g, ' # ').replace(/[.]/g, ' ').split(/\s+/).filter(Boolean)
+    .map(w => ADDR[w] || ADDR_MORE[w] || w).map((w, i) => i === 0 ? w.replace(/^0+(?=\d)/, '') : w);
+  const cut = words.findIndex((w, i) => i > 0 && (w === 'APARTMENT' || UNIT_WORDS.has(w)));
+  if (cut < 0) return {street: words.join(' '), unit: ''};
+  const unit = words.slice(cut + 1).find(w => !UNIT_WORDS.has(w)) || '';
+  return {street: words.slice(0, cut).join(' '), unit: unit.replace(/^0+(?=\d)/, '')};
 }
+/** Uppercase street line with USPS suffix/direction/ordinal abbreviations (STREET→ST, LANE→LN, AVENUE→AVE, DRIVE→DR…) and the unit split off. */
+export function normalizeStreet(address) { const p = streetParts(address); return [p.street, p.unit && 'UNIT ' + p.unit].filter(Boolean).join(' '); }
+/** True when two addresses are the same street address after normalization; a unit on only one side still matches. */
 export function sameStreet(a, b) {
-  const x = normalizeStreet(a), y = normalizeStreet(b);
-  if (!x || !y) return false;
-  return x === y || y.startsWith(x + ' ') || x.startsWith(y + ' ');
+  const x = streetParts(a), y = streetParts(b);
+  if (!x.street || !y.street) return false;
+  const street = x.street === y.street || y.street.startsWith(x.street + ' ') || x.street.startsWith(y.street + ' ');
+  return street && (!x.unit || !y.unit || x.unit === y.unit);
 }
+const PLACEHOLDER_OWNER = /\b(VERIFY|SEE\s+(?:CLERK|DOCKET|PARTIES)|PARTIES\s+TAB|COMPTROLLER|NOT\s+(?:LISTED|AVAILABLE|PROVIDED)|TO\s+BE\s+DETERMINED|TBD|UNKNOWN\s+OWNER)\b|^\s*(?:UNKNOWN|N\/?A|NONE|-+|\?+)?\s*$/i;
+/** Clerk-list owner fields that are instructions or blanks rather than a name, e.g. "VERIFY ON COMPTROLLER PARTIES TAB". */
+export function isPlaceholderOwner(name) { return PLACEHOLDER_OWNER.test(String(name ?? '')); }
 const ownerWords = n => String(n || '').toUpperCase().split(/\s+(?:AND|&)\s+/)[0].split(/[^A-Z']+/).filter(w => w.length > 1 && !SUFFIX.test(w) && !FILLER.test(w));
 export function sameOwner(a, b) {
   const x = ownerWords(a), y = new Set(ownerWords(b));
@@ -306,7 +321,7 @@ export function mergeRecords(existing, incoming) {
     const k = recordKey(r), prior = byKey.get(k);
     if (prior) {
       updated++;
-      byKey.set(k, {...prior, ...r, skip_traced: prior.skip_traced || false, contacts: prior.contacts || null, alt_route: prior.alt_route || null, sheets_sent_at: prior.sheets_sent_at || null,
+      byKey.set(k, {...prior, ...r, previous_owner: isPlaceholderOwner(r.previous_owner) && !isPlaceholderOwner(prior.previous_owner) ? prior.previous_owner : r.previous_owner, deceased: prior.deceased, skip_traced: prior.skip_traced || false, contacts: prior.contacts || null, alt_route: prior.alt_route || null, sheets_sent_at: prior.sheets_sent_at || null,
         liens: prior.liens || [], docket: prior.docket || [], override_encumbered: !!prior.override_encumbered, audited_at: prior.audited_at || null});
     } else { added++; fresh.push(k); byKey.set(k, {...r, skip_traced: false, contacts: null}); }
   }
