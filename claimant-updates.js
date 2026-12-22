@@ -5,11 +5,21 @@ document.addEventListener('rdp:deal-open',e=>{
  const row=surplus[e.detail.index];if(!row)return;
  const button=document.createElement('button');button.className='btn';button.textContent='Claimant updates';button.onclick=()=>open(row);document.querySelector('#v7Drawer .v7-drawer-actions').append(button);
 });
+function showLetters(d,row){
+ if(!row.letters?.length)return;
+ const box=document.createElement('section');box.className='v7-letters';box.innerHTML='<h3>Letters sent (Lob)</h3>';
+ for(const l of row.letters){const p=document.createElement('p'),line=()=>new Date(l.at).toLocaleDateString()+' · '+l.to+' · '+(window.v7LetterLine?window.v7LetterLine(l):l.id);p.textContent=line();
+  const b=document.createElement('button');b.type='button';b.className='btn ghost';b.textContent='Refresh tracking';
+  b.onclick=async()=>{b.disabled=true;try{Object.assign(l,await window.v7LetterTrack(l.id));p.firstChild.textContent=line();}catch(e){p.firstChild.textContent=line()+' · '+e.message;}b.disabled=false;};
+  p.append(' ',b);box.append(p);}
+ d.querySelector('.v7-drawer-body').prepend(box);
+}
 async function open(row){
  document.getElementById('v7Drawer').close();
  const d=document.createElement('dialog');d.id='v7ClaimantUpdates';d.setAttribute('aria-label','Claimant updates');
  d.innerHTML='<header class="v7-drawer-head"><h2>Claimant updates</h2><button type="button">Close</button></header><div class="v7-drawer-body"><p>Optional email or text updates when you mark this case <b>Claim filed</b>, <b>Court approved</b> or <b>Paid</b>. Growth or higher.</p><p>Only future changes to the latest cloud-synced stage are sent. Offline changes wait for sync. Each milestone is sent at most once per channel. Send window: 9 AM–8 PM Eastern; checked about every five minutes.</p><p>These messages reflect your saved stage; they do not verify court approval, guarantee payment, or reveal recovery amounts.</p><section id="claimSettings"></section><form><label>Channel<select name="channel"><option value="email">Email</option><option value="sms">Text message</option></select></label><label>Recipient<input name="to" required maxlength="254" autocomplete="off"></label><label>Permission source / reference<input name="consent_source" required minlength="5" maxlength="1000" placeholder="Where and when the recipient agreed"></label><label><input name="consent" type="checkbox" required style="width:auto"> The recipient agreed to automated case-status updates on this channel.</label><p>Email includes a stop link. Texts include Reply STOP. Do not enroll anyone who has opted out.</p><button type="submit" class="btn">Enable future updates</button></form><button id="claimDisable" type="button">Stop this case’s updates</button><p role="status" id="claimStatus"></p><section id="claimHistory"></section></div>';
  document.body.append(d);d.querySelector('header button').onclick=()=>d.close();d.addEventListener('close',()=>d.remove());d.showModal();
+ showLetters(d,row);
  const status=d.querySelector('#claimStatus'),form=d.querySelector('form'),key=caseKey(row);
  const request=async payload=>{if(!cloudSession)throw Error('Sign in to manage updates.');if(navigator.onLine===false)throw Error('Reconnect to manage updates. No enrollment changes were sent.');await cloudRefresh();return cloudRequest('/functions/v1/claimant-updates',{method:'POST',body:JSON.stringify({...payload,case_key:key})});};
  function show(data){
