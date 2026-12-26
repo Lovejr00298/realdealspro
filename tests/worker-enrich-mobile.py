@@ -42,7 +42,7 @@ with sync_playwright() as p:
                 enrichment_patches.append(req.post_data_json); return route.fulfill(status=204, body='')
             route.fulfill(json=[STAGED])
         def storage_api(route):
-            if route.request.method == 'POST': return route.fulfill(json={'signedURL': '/object/sign/county-worker-proofs/' + OWNER_ID + '/44/proof.png?token=test'})
+            if route.request.method == 'POST': return route.fulfill(json={'signedURL': '/storage/v1/object/sign/county-worker-proofs/' + OWNER_ID + '/44/proof.png?token=test'})
             route.fulfill(body=PNG, content_type='image/png')
         page.route('**/rest/v1/fl_surplus_records**', records_api)
         page.route('**/rest/v1/fl_worker_enrichments**', enrichment_api)
