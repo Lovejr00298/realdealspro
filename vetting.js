@@ -1,6 +1,6 @@
 // Deal Details vetting: Scan screenshot / PDF with Review & Apply, split county portal buttons with spelling-variant chips,
 // 30/14/7-day deadline alerts, and checklist file attachments bundled into a county-named claim packet ZIP.
-import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName} from './vetting-rules.mjs?v=2';
+import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath} from './vetting-rules.mjs?v=3';
 import {lastFirstName, isPlaceholderOwner} from './fl-clerk-core.mjs?v=4';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -176,16 +176,100 @@ function applyScan(index, plan, ids, fileCount, extract, source = 'scan') {
   save(); try { render(); } catch {}
 }
 
-// Checklist attachments live in this browser's IndexedDB; the ZIP is built locally and nothing is uploaded.
+// Checklist attachments sync to the private claim-packet-files bucket under <user id>/<case folder>/, so a file
+// attached on a phone appears on every signed-in device. IndexedDB is only a fallback while signed out or offline.
 const idb = () => new Promise((res, rej) => { const q = indexedDB.open('rdp_packet_files', 1); q.onupgradeneeded = () => q.result.createObjectStore('files', {keyPath: 'id'}); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 async function store(mode, fn) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('files', mode), req = fn(t.objectStore('files')); t.oncomplete = () => res(req?.result); t.onerror = () => rej(t.error); }); }
-const listFiles = async key => ((await store('readonly', s => s.getAll())) || []).filter(f => f.caseKey === key).sort((a, b) => a.at.localeCompare(b.at));
+const localFiles = async key => ((await store('readonly', s => s.getAll())) || []).filter(f => f.caseKey === key);
+const signedIn = () => { try { return !!cloudSession?.access_token; } catch { return false; } };
 
-async function showFiles(box, key) {
-  const files = await listFiles(key).catch(() => []);
+async function storageFetch(path, options = {}) {
+  await cloudRefresh();
+  const r = await fetch(CLOUD_URL + path, {signal: AbortSignal.timeout(45000), ...options, headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, ...options.headers}});
+  if (!r.ok) { let msg = 'Cloud storage request failed.'; try { const j = await r.json(); msg = j?.error || j?.message || msg; } catch {} const e = Error(msg); e.httpStatus = r.status; throw e; }
+  return r.json().catch(() => null);
+}
+const folderOf = row => caseFolder(cloudSession.user.id, row.c, caseKeyOf(row));
+
+async function cloudList(row) {
+  const prefix = folderOf(row) + '/';
+  const data = await storageFetch(`/storage/v1/object/list/${ATTACH_BUCKET}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prefix, limit: 200, sortBy: {column: 'name', order: 'asc'}})});
+  return (Array.isArray(data) ? data : []).map(o => {
+    const parsed = parseAttachmentPath(prefix + (o.name || ''));
+    if (!parsed || o.id === null && o.metadata == null) return null;
+    return {...parsed, id: 'cloud:' + parsed.path, cloud: true, type: o.metadata?.mimetype || '', size: o.metadata?.size || 0};
+  }).filter(Boolean);
+}
+async function cloudUpload(row, item, blob, name) {
+  const path = attachmentPath(folderOf(row), item, name ?? blob.name);
+  await storageFetch(`/storage/v1/object/${ATTACH_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'false'}, body: blob});
+}
+async function cloudDelete(path) {
+  await storageFetch(`/storage/v1/object/${ATTACH_BUCKET}/${path}`, {method: 'DELETE'});
+}
+async function cloudBytes(path) {
+  const sign = await storageFetch(`/storage/v1/object/sign/${ATTACH_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({expiresIn: 300})});
+  const rel = sign?.signedURL || sign?.signedUrl;
+  if (!rel) throw Error('Could not prepare an attached file for download.');
+  const r = await fetch(CLOUD_URL + '/storage/v1' + rel, {signal: AbortSignal.timeout(45000)});
+  if (!r.ok) throw Error('Could not download an attached file.');
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+async function listFiles(key, row) {
+  const local = await localFiles(key).catch(() => []);
+  if (!row || !signedIn()) return local.sort((a, b) => a.at.localeCompare(b.at));
+  try {
+    const cloud = await cloudList(row);
+    return [...cloud, ...local].sort((a, b) => a.at.localeCompare(b.at));
+  } catch { return local.sort((a, b) => a.at.localeCompare(b.at)); }
+}
+
+const syncingKeys = new Set();
+async function syncLocal(row, key, out) {
+  if (!signedIn() || syncingKeys.has(key) || navigator.onLine === false) return 0;
+  const local = await localFiles(key).catch(() => []);
+  if (!local.length) return 0;
+  syncingKeys.add(key);
+  let n = 0;
+  try {
+    for (const f of local) {
+      try {
+        await cloudUpload(row, f.item, f.blob, f.name);
+        await store('readwrite', s => s.delete(f.id));
+        n++;
+      } catch { break; }
+    }
+  } finally { syncingKeys.delete(key); }
+  if (n && out) out.textContent = `Synced ${n} attachment${n === 1 ? '' : 's'} to your account — now available on every signed-in device.`;
+  return n;
+}
+
+async function attachFiles(row, key, item, picked, out) {
+  const saveLocal = async f => { const rec = {id: `${key}|${item}|${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, caseKey: key, item, name: f.name, type: f.type, size: f.size, at: new Date().toISOString(), blob: f}; await store('readwrite', s => s.put(rec)); };
+  if (signedIn() && navigator.onLine !== false) {
+    try {
+      for (const f of picked) await cloudUpload(row, item, f);
+      return `Attached ${picked.length} file${picked.length === 1 ? '' : 's'} — synced to your account.`;
+    } catch (err) {
+      try { for (const f of picked) await saveLocal(f); return `Cloud sync failed, so ${picked.length === 1 ? 'the file is' : 'the files are'} saved on this device only for now. They sync automatically when the connection is back.`; }
+      catch (e2) { throw e2; }
+    }
+  }
+  for (const f of picked) await saveLocal(f);
+  return `Attached ${picked.length} file${picked.length === 1 ? '' : 's'} on this device. Sign in to sync them across devices.`;
+}
+
+async function fileBytes(f) {
+  if (f.cloud) return cloudBytes(f.path);
+  return new Uint8Array(await f.blob.arrayBuffer());
+}
+
+async function showFiles(box, key, row) {
+  const files = await listFiles(key, row).catch(() => []);
   for (const span of box.querySelectorAll('[data-fl-files]')) {
     const mine = files.filter(f => f.item === span.dataset.flFiles);
-    span.innerHTML = mine.map(f => `<span class="fl-file">${esc(f.name)} <button type="button" class="fl-unattach" data-fl-unattach="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
+    span.innerHTML = mine.map(f => `<span class="fl-file">${esc(f.name)}${f.cloud ? '' : ' <small>(this device)</small>'} <button type="button" class="fl-unattach" data-fl-unattach="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
   }
 }
 
@@ -200,23 +284,32 @@ window.v7Vetting = {packet(box, index, approach) {
   const saved = settings.clerkAddresses?.[row.c] || '';
   box.querySelector('.fl-packet-out').insertAdjacentHTML('beforebegin', `<div class="fl-zip"><label for="flClerkAddr">Clerk’s mailing address (${esc(county)} County)</label>
    <textarea id="flClerkAddr" rows="3" placeholder="Clerk of the Circuit Court &amp; Comptroller&#10;Attn: Tax Deed Surplus&#10;Street or P.O. Box, City, FL ZIP">${esc(saved)}</textarea>
-   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files stay on this device. The archive includes the generated agreement and the clerk’s mailing address.</p><p class="small fl-zip-out" role="status"></p></div>`);
+   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p><p class="small fl-zip-out" role="status"></p></div>`);
   const out = box.querySelector('.fl-zip-out');
-  showFiles(box, key);
+  showFiles(box, key, row);
+  syncLocal(row, key, out).then(() => showFiles(box, key, row));
   box.addEventListener('change', async e => {
     if (e.target.id === 'flClerkAddr') { settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: e.target.value.trim()}; save(); return; }
     const item = e.target.dataset?.flAttach; if (!item) return;
     const picked = [...e.target.files], big = picked.find(f => f.size > 10 * 1024 * 1024);
     if (big) { out.textContent = `${big.name} is over 10 MB. Nothing was attached.`; e.target.value = ''; return; }
     try {
-      for (const f of picked) { const rec = {id: `${key}|${item}|${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, caseKey: key, item, name: f.name, type: f.type, size: f.size, at: new Date().toISOString(), blob: f}; await store('readwrite', s => s.put(rec)); }
-      out.textContent = `Attached ${picked.length} file${picked.length === 1 ? '' : 's'}.`;
-    } catch (err) { out.textContent = 'Could not save the file on this device: ' + err.message; }
-    e.target.value = ''; showFiles(box, key);
+      out.textContent = await attachFiles(row, key, item, picked, out);
+    } catch (err) { out.textContent = 'Could not save the file: ' + err.message; }
+    e.target.value = ''; showFiles(box, key, row);
   });
   box.addEventListener('click', async e => {
     const del = e.target.closest('[data-fl-unattach]');
-    if (del) { await store('readwrite', s => s.delete(del.dataset.flUnattach)); showFiles(box, key); return; }
+    if (del) {
+      const id = del.dataset.flUnattach;
+      try {
+        if (id.startsWith('cloud:')) await cloudDelete(id.slice(6));
+        else await store('readwrite', s => s.delete(id));
+        out.textContent = 'Attachment removed.';
+      } catch (err) { out.textContent = 'Could not remove the attachment: ' + err.message; }
+      showFiles(box, key, row);
+      return;
+    }
     if (e.target.closest('[data-fl-zip]')) downloadPacket(box, index, approach, out);
   });
 }};
@@ -225,7 +318,8 @@ async function downloadPacket(box, index, approach, out) {
   const row = surplus[index], addr = box.querySelector('#flClerkAddr').value.trim(), problem = clerkAddressProblem(addr);
   if (problem) { out.textContent = problem; box.querySelector('#flClerkAddr').focus(); return; }
   settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: addr}; save();
-  const files = await listFiles(caseKeyOf(row)).catch(() => []);
+  await syncLocal(row, caseKeyOf(row), out).catch(() => 0);
+  const files = await listFiles(caseKeyOf(row), row).catch(() => []);
   let agreement = null, agreementNote = '';
   try {
     if (typeof ddUseCase !== 'function' || typeof ddBuildDoc !== 'function') throw Error('the document generator is not loaded');
@@ -243,7 +337,9 @@ async function downloadPacket(box, index, approach, out) {
     '', agreement ? `Generated agreement: ${agreement.name}` : `Generated agreement not included: ${agreementNote}`, `Prepared ${new Date().toISOString()}`].filter(l => l !== '').join('\r\n');
   const entries = [{name: '00-Clerk-Mailing-Address-and-Checklist.txt', data: cover}, ...(agreement ? [agreement] : [])];
   let n = 2;
-  for (const i of approach.checklist) for (const f of files.filter(f => f.item === i.id)) entries.push({name: packetEntryName(n++, i.id, f.name), data: new Uint8Array(await f.blob.arrayBuffer())});
+  try {
+    for (const i of approach.checklist) for (const f of files.filter(f => f.item === i.id)) entries.push({name: packetEntryName(n++, i.id, f.name), data: await fileBytes(f)});
+  } catch (err) { out.textContent = 'Packet not downloaded: ' + err.message; return; }
   const name = packetName(row.c, row.caseNo), url = URL.createObjectURL(new Blob([zipFiles(entries)], {type: 'application/zip'}));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   surplus[index] = typeof window.v7CaseEvent === 'function' ? window.v7CaseEvent(surplus[index], 'Claim packet downloaded', `${name} · ${entries.length} files${missing.length ? ' · missing: ' + missing.map(i => i.id).join(', ') : ''}`) : surplus[index];

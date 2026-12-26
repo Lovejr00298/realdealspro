@@ -1,6 +1,6 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
 import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES, sameStreet} from './fl-clerk-core.mjs?v=4';
-import {deadlineAlert} from './vetting-rules.mjs?v=2';
+import {deadlineAlert} from './vetting-rules.mjs?v=3';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -149,7 +149,7 @@ async function runImport() {
 function contactsHtml(c) {
   if (!c) return '<p class="small">No contacts were returned for this lookup.</p>';
   const phones = (c.phones || []).map(p => esc(String(p.number || p).replace(/(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3')) + (p.type ? ' ' + esc(p.type) : '') + (p.dnc ? ' <b>(Do Not Call)</b>' : ''));
-  const emails = (c.emails || []).map(esc);
+  const emails = (c.emails || []).map(e => esc(e?.email || e) + ((e?.status === 'bounced' || e?.bounced) ? ' <span class="pill v7-bounced">Bounced</span>' : ''));
   return `<div class="fl-contacts small">${c.names?.length ? 'Records for ' + esc(c.names.join(', ')) + '<br>' : ''}${phones.length ? 'Phones: ' + phones.join(' · ') + '<br>' : ''}${emails.length ? 'Emails: ' + emails.join(' · ') : ''}${!phones.length && !emails.length ? 'BatchData returned no phone or email.' : ''}${c.at ? '<br>Unlocked ' + esc(new Date(c.at).toLocaleDateString('en-US')) + ' · no further credits are used to view.' : ''}</div>`;
 }
 
@@ -254,7 +254,7 @@ function setRoute(r, route, out) {
 
 export function noteSkipTrace(r, data) {
   r.skip_traced = true;
-  r.contacts = {phones: data.phones || [], emails: data.emails || [], names: data.names || [], at: new Date().toISOString()};
+  r.contacts = {phones: data.phones || [], emails: (window.v7EmailRules ? (data.emails || []).map(e => window.v7EmailRules.emailEntry(e, 'webhook')) : data.emails || []), names: data.names || [], at: new Date().toISOString()};
   persist(); cloudPatch(r, {skip_traced: true, contacts: r.contacts});
   for (const s of surplus) if (s.c === r.county && String(s.caseNo).trim().toUpperCase() === String(r.certificate_number).trim().toUpperCase()) { s.skip_traced = true; s.contactDetails ||= {...r.contacts, people: data.people || []}; }
   save();
@@ -265,6 +265,11 @@ function syncFromCase(county, caseNo, contacts) {
   const r = records.find(x => x.county === county && String(x.certificate_number).trim().toUpperCase() === String(caseNo || '').trim().toUpperCase());
   if (!r || r.skip_traced) return;
   r.skip_traced = true; r.contacts = contacts; persist(); cloudPatch(r, {skip_traced: true, contacts}); renderDeals();
+}
+function updateContacts(county, caseNo, contacts) {
+  const r = records.find(x => x.county === county && String(x.certificate_number).trim().toUpperCase() === String(caseNo || '').trim().toUpperCase());
+  if (!r) return;
+  r.contacts = contacts; persist(); cloudPatch(r, {contacts}); renderDeals();
 }
 function priorContacts(county, caseNo) {
   const r = records.find(x => x.county === county && String(x.certificate_number).trim().toUpperCase() === String(caseNo || '').trim().toUpperCase());
@@ -507,6 +512,6 @@ async function workerReviewed(r) {
     } catch {}
   }
 }
-window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed};
+window.flClerk = {renderDeals, syncFromCase, updateContacts, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed};
 init();
 if (typeof render === 'function' && surplus.some(s => s.flKey)) render();
