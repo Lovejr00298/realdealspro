@@ -1,6 +1,6 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
 import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES, sameStreet} from './fl-clerk-core.mjs?v=4';
-import {deadlineAlert} from './vetting-rules.mjs?v=1';
+import {deadlineAlert} from './vetting-rules.mjs?v=2';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -88,15 +88,22 @@ async function cloudLoad() {
   if (!uid || cloudLoadedFor === uid) return;
   cloudLoadedFor = uid;
   try {
-    const rows = await cloudRequest('/rest/v1/fl_surplus_records?select=*&state=eq.FL&order=surplus_balance.desc.nullslast&limit=10000');
+    const [rows, staged] = await Promise.all([
+      cloudRequest('/rest/v1/fl_surplus_records?select=*&state=eq.FL&order=surplus_balance.desc.nullslast&limit=10000'),
+      cloudRequest('/rest/v1/fl_worker_enrichments?select=id,county,certificate_number,extract,sunbiz,notes,source_url,proof_path,checked_at,worker_name,run_id&status=eq.staged&limit=1000').catch(() => []),
+    ]);
     if (!Array.isArray(rows) || !rows.length) return;
     const local = new Map(records.map(r => [recordKey(r), r]));
     for (const row of rows) {
       const k = recordKey(row), mine = local.get(k) || {};
-      const merged = {...mine, ...row, surplus_balance: row.surplus_balance == null ? null : Number(row.surplus_balance), open_liens_reported: row.open_liens_reported == null ? mine.open_liens_reported ?? null : Number(row.open_liens_reported), skip_traced: !!(row.skip_traced || mine.skip_traced), contacts: row.contacts || mine.contacts || null,
+      const merged = {...mine, ...row, surplus_balance: row.surplus_balance == null ? null : Number(row.surplus_balance), open_liens_reported: row.open_liens_reported == null ? mine.open_liens_reported ?? null : Number(row.open_liens_reported), skip_traced: !!(row.skip_traced || mine.skip_traced), contacts: row.contacts || mine.contacts || null, sunbiz: row.sunbiz || mine.sunbiz || null,
         liens: row.liens?.length ? row.liens : mine.liens || [], docket: row.docket?.length ? row.docket : mine.docket || []};
-      delete merged.id; delete merged.owner_id;
+      delete merged.id; delete merged.owner_id; delete merged.worker_enrichment;
       local.set(k, merged);
+    }
+    for (const w of Array.isArray(staged) ? staged : []) {
+      const r = local.get(recordKey({state: 'FL', county: w.county, certificate_number: w.certificate_number}));
+      if (r) r.worker_enrichment = w;
     }
     records = [...local.values()]; persist(); renderDeals();
   } catch { cloudLoadedFor = null; }
@@ -198,11 +205,12 @@ function card(r) {
   const inCases = surplus.some(s => s.c === r.county && String(s.caseNo).trim().toUpperCase() === String(r.certificate_number).trim().toUpperCase());
   const dayText = r.status === 'ESCHEATED_TO_STATE' ? `ended ${-r.days} days ago` : r.days != null ? `${r.days} days left` : '';
   return `<article class="lead fl-deal" data-fl-key="${key}" data-status="${r.status}" data-flag="${flags.claimed ? 'claimed' : flags.encumbered ? 'encumbered' : 'clean'}">
-  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${dueBadge(r, flags)}${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}${flags.encumbered ? ' <span class="pill fl-encumbered">ENCUMBERED — SENIOR LIEN EXCEEDS SURPLUS</span>' : ''}${flags.claimed ? ' <span class="pill fl-claimed">ALREADY CLAIMED / COMPETING CLAIM</span>' : ''}</div>
+  <div class="fl-top"><b class="fl-amt">${money(r.surplus_balance)}</b> <span class="pill ${meta.cls}">${r.status === 'URGENT_COUNTY' ? 'URGENT_COUNTY · county window closes in ' + r.days + ' days' : esc(meta.label)}</span>${dueBadge(r, flags)}${r.status === 'ESCHEATED_TO_STATE' ? ' <a class="small" href="https://www.fltreasurehunt.gov/" target="_blank" rel="noopener noreferrer">FLTreasureHunt.gov ↗</a>' : ''}${flags.encumbered ? ' <span class="pill fl-encumbered">ENCUMBERED — SENIOR LIEN EXCEEDS SURPLUS</span>' : ''}${flags.claimed ? ' <span class="pill fl-claimed">ALREADY CLAIMED / COMPETING CLAIM</span>' : ''}${r.worker_status === 'needs_screenshot' ? ' <span class="pill fl-worker-captcha">Needs 1-tap screenshot</span>' : ''}${r.worker_enrichment ? ' <span class="pill fl-worker-staged">County worker findings ready</span>' : ''}</div>
   <div class="small fl-net">${au.audited ? `Est. net surplus <b>${money(au.estimated_net_surplus)}</b> = ${money(r.surplus_balance)} − ${money(au.total_unsatisfied_senior_liens)} unsatisfied liens` : 'Liens not audited yet — net surplus unknown'}</div>
   <div class="small">${esc(r.county)} County · Certificate <b>${esc(r.certificate_number)}</b>${r.parcel_number ? ' · Parcel ' + esc(r.parcel_number) : ''}</div>
   <div class="small">${r.auction_date ? 'Auction ' + day(r.auction_date) + ' · ' : ''}${r.escheat_deadline ? 'County window ends <b>' + day(r.escheat_deadline) + '</b>' + (r.escheat_estimated ? ' <span class="pill fl-est" title="Auction date + 365 days under Fla. Stat. § 197.582">(Est.)</span>' : '') + (dayText ? ' · ' + dayText : '') : 'No sale date on the list'}</div>
   <div class="fl-owner">Former owner: <b>${esc(r.previous_owner || 'Not listed')}</b> <span class="pill fl-entity" data-entity="${et}">${et} · ${esc(ENTITY_LABELS[et])}</span></div>
+  ${r.sunbiz?.matched ? `<div class="small fl-sunbiz">Sunbiz: <b>${esc(r.sunbiz.status || 'Status listed')}</b> · Registered Agent ${esc(r.sunbiz.registered_agent || 'not listed')} · Principal ${esc(r.sunbiz.principal_address || 'not listed')}${r.sunbiz.managers?.length ? `<details class="small"><summary>Authorized managers (${r.sunbiz.managers.length})</summary><ul>${r.sunbiz.managers.map(m => `<li>${esc(m.name)}${m.title ? ' — ' + esc(m.title) : ''}</li>`).join('')}</ul></details>` : ''}</div>` : ''}
   ${lf ? `<div class="fl-lf"><button type="button" class="btn ghost fl-copy" data-copy="${esc(lf)}">Copy Last-First Search Name</button><span class="small">Official Records search: <b>${esc(lf)}</b></span></div>` : ''}
   <div class="small">Property: ${esc(r.legal_address || 'Not listed')}<br>Mailing: ${esc(r.mailing_address || 'Not listed')}${r.has_offsite_mailing ? ' <span class="pill fl-offsite">Offsite mailing</span>' : ''}</div>
   ${r.probate_cases?.length || r.book_pages?.length ? `<div class="fl-chips">${(r.probate_cases || []).map(c => `<button type="button" class="fl-chip" data-copy="${esc(c)}" aria-label="Copy probate case ${esc(c)}">Probate ${esc(c)}</button>`).join('')}${(r.book_pages || []).map(b => `<button type="button" class="fl-chip" data-copy="${esc(b.label)}" aria-label="Copy book and page ${esc(b.label)}">${esc(b.label)}</button>`).join('')}</div>` : ''}
@@ -483,10 +491,22 @@ function applyScan(row, p) {
   if (p.deceased) r.deceased = true;
   if (p.probateCases?.length) r.probate_cases = [...new Set([...(Array.isArray(r.probate_cases) ? r.probate_cases : String(r.probate_cases || '').split(/\s*·\s*/).filter(Boolean)), ...p.probateCases])];
   if (p.liens?.length) r.liens = [...(r.liens || []), ...p.liens.filter(i => !(r.liens || []).some(x => x.text === i.text))];
+  if (p.sunbiz) { r.sunbiz = p.sunbiz; patch.sunbiz = p.sunbiz; }
   if (Object.keys(patch).length) cloudPatch(r, patch);
   auditChanged(r, '');
   return r;
 }
-window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet};
+async function workerReviewed(r) {
+  const w = r?.worker_enrichment; if (!r || !w) return;
+  delete r.worker_enrichment; r.worker_status = 'applied'; persist();
+  cloudPatch(r, {worker_status: 'applied'});
+  if (cloudSession?.user?.id) {
+    try {
+      await cloudRefresh?.();
+      await cloudRequest('/rest/v1/fl_worker_enrichments?id=eq.' + encodeURIComponent(w.id) + '&owner_id=eq.' + encodeURIComponent(cloudSession.user.id), {method: 'PATCH', headers: {Prefer: 'return=minimal'}, body: JSON.stringify({status: 'applied', applied_at: new Date().toISOString()})});
+    } catch {}
+  }
+}
+window.flClerk = {renderDeals, syncFromCase, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed};
 init();
 if (typeof render === 'function' && surplus.some(s => s.flKey)) render();
