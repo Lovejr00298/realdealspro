@@ -220,6 +220,7 @@ const isPractice=r=>!!(isSample(r)||r.test||r.sample||r.demo||sampleCases.has(no
    if(!document.getElementById('v7Drawer')?.open)throw Error('Deal details could not open. Please refresh and retry.');
    msg.textContent='Deal details opened. Close the details to return to this card.';
   });
+  inspect.classList.add('concierge-inspect');
   const download=button('Download draft packet (PDF)',async()=>{
    msg.textContent='Preparing PDF…';const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await draftPdf(q)],{type:'application/pdf'}));a.download='SQPR-concierge-draft.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg.textContent='PDF download requested. Check your device’s downloads.';
   });
@@ -241,7 +242,9 @@ const isPractice=r=>!!(isSample(r)||r.test||r.sample||r.demo||sampleCases.has(no
   if(owner!==session())return;const {kind,index}=e.detail,row=(kind==='surplus'?surplus:leads)[index];if(!row)return;
   const q=rows.find(q=>q.deal_key===key(row,kind==='surplus'?'surplus':'distressed'));if(!q)return;
   const d=document.getElementById('v7Drawer');const buttons=[...d.querySelectorAll('button')];if(q.stage!=='approved'||isPractice(q.packet.row))for(const b of buttons)if(['Generate / e-sign','Approve / share','SMS','Call'].includes(b.textContent)||(isPractice(q.packet.row)&&b.textContent==='Reveal contact'))b.disabled=true;
-  d.querySelector('#v7DrawerMessage').before(controls(q));
+  const ctl=controls(q);
+  ctl.querySelector('.concierge-inspect')?.remove();
+  d.querySelector('#v7DrawerMessage').before(ctl);
  });
  const activeWorkspace=()=>workspaceAuthorized()&&!document.body.classList.contains('auth-locked');
  function loadValueForSession(){if(!activeWorkspace()){reset();return;}if(owner!==session()){if(owner)reset();load();}if(prefsOwner!==session())readValueSettings();renderValue();}

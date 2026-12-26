@@ -1,6 +1,6 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
 import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES, sameStreet} from './fl-clerk-core.mjs?v=4';
-import {deadlineAlert} from './vetting-rules.mjs?v=3';
+import {deadlineAlert} from './vetting-rules.mjs?v=4';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -410,7 +410,7 @@ function packetSection(index) {
   const a = recommendedApproach(r, today()), done = row.flChecklist || {}, ready = a.checklist.filter(i => done[i.id]).length;
   const stage = row.claimStage || 'Researching', at = stage === 'Not pursuing' ? -1 : CLAIM_STAGES.indexOf(stage);
   const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Claim packet checklist');
-  box.innerHTML = `<h3>Claim Packet Checklist</h3><p><span class="pill fl-ap-badge">${esc(a.badge)}</span> <b>${esc(a.title)}</b></p><p class="fl-handler"><b>Who runs it:</b> ${esc(a.handler)}</p>
+  box.innerHTML = `<h3>Claim Packet Checklist</h3>
    <p class="small fl-packet-count">${ready} of ${a.checklist.length} documents ready</p>
    <ul class="fl-checklist">${a.checklist.map(i => `<li><label><input type="checkbox" data-fl-check="${i.id}"${done[i.id] ? ' checked' : ''}> ${esc(i.label)}</label></li>`).join('')}</ul>
    <h4>Milestones</h4><ol class="fl-miles">${MILESTONES.map(m => { const hit = at >= CLAIM_STAGES.indexOf(m); return `<li><button type="button" class="fl-mile${hit ? ' done' : ''}" data-fl-mile="${esc(m)}" aria-pressed="${hit}">${hit ? '✓ ' : ''}${esc(m)}</button></li>`; }).join('')}</ol>

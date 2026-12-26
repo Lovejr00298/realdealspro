@@ -120,7 +120,8 @@ with sync_playwright() as p:
         rec = page.evaluate("window.flClerk.linked(surplus.find(r=>r.caseNo==='2023-001'))")
         assert rec['previous_owner'] == 'DEWAYNE R MCDONALD' and rec['deceased'] is True and rec['surplus_balance'] == 151737.58 and len(rec['liens']) == 3, rec
         assert any(p and p.get('previous_owner') == 'DEWAYNE R MCDONALD' and p.get('surplus_balance') == 151737.58 for p in patches), patches
-        expect(drawer.locator('.fl-packet .fl-ap-badge')).to_have_text('ATTORNEY-ASSISTED')
+        expect(drawer.locator('.v7-approach .v7-approach-title .pill')).to_have_text('ATTORNEY-ASSISTED')
+        assert drawer.locator('.fl-packet .fl-ap-badge').count() == 0 and drawer.locator('.fl-packet .fl-handler').count() == 0, 'badge and Who runs it appear only under Recommended Approach'
 
         # Official Records now copies LAST FIRST; spelling chips copy variants
         expect(portals.locator('[data-portal="records"]')).to_contain_text('Copies MCDONALD DEWAYNE · officialrecords.occompt.com')

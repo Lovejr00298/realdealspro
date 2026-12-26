@@ -88,3 +88,11 @@
 .fl-email-addr{overflow-wrap:anywhere}
 .fl-bounce-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;min-height:32px;cursor:pointer;padding:2px 6px;border:1px solid #cbd5e1;border-radius:8px}
 .fl-bounce-toggle input{width:18px;height:18px}
+
+#v7Drawer .v7-math b{white-space:nowrap;font-variant-numeric:tabular-nums;flex-shrink:0}
+.cf-slots{display:grid;gap:10px;margin:10px 0}
+.cf-slot{border:1px solid #dde3ee;border-radius:10px;padding:10px}
+.cf-slot-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cf-slot-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.cf-verified input{margin-left:4px}
+.fl-official-form{background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px}

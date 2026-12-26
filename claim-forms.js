@@ -1,0 +1,134 @@
+// Official Claim Forms library in Documents: seeded jurisdiction slots backed by private Supabase Storage,
+// upload/replace, source links, last_verified metadata, and the lookup the claim packet ZIP uses.
+import {CLAIM_TYPES, FORM_BUCKET, formPath, pickForm, mergeSlots, caseState, caseCounty, caseClaimType} from './claim-forms-rules.mjs?v=1';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const signedIn = () => { try { return !!cloudSession?.access_token; } catch { return false; } };
+
+async function storageFetch(path, options = {}) {
+  await cloudRefresh();
+  const r = await fetch(CLOUD_URL + path, {signal: AbortSignal.timeout(45000), ...options, headers: {apikey: CLOUD_KEY, Authorization: 'Bearer ' + cloudSession.access_token, ...options.headers}});
+  if (!r.ok) { let msg = 'Cloud storage request failed.'; try { const j = await r.json(); msg = j?.error || j?.message || msg; } catch {} throw Error(msg); }
+  return r.json().catch(() => null);
+}
+async function uploadForm(slot, file) {
+  const path = formPath(cloudSession.user.id, slot.state, slot.county, slot.claim_type);
+  await storageFetch(`/storage/v1/object/${FORM_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': file.type || 'application/pdf', 'x-upsert': 'true'}, body: file});
+  return path;
+}
+async function formBytes(path) {
+  const sign = await storageFetch(`/storage/v1/object/sign/${FORM_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({expiresIn: 300})});
+  const rel = sign?.signedURL || sign?.signedUrl;
+  if (!rel) throw Error('Could not prepare the form download.');
+  const r = await fetch(CLOUD_URL + '/storage/v1' + rel, {signal: AbortSignal.timeout(45000)});
+  if (!r.ok) throw Error('Could not download the official form.');
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+let cache = null, cacheAt = 0;
+async function rows(force = false) {
+  if (!signedIn()) return [];
+  if (!force && cache && Date.now() - cacheAt < 15000) return cache;
+  try {
+    cache = await cloudRequest('/rest/v1/claim_form_library?select=id,owner_id,state,county,claim_type,path,source_url,last_verified,note,uploaded_at&order=state,county');
+    cacheAt = Date.now();
+    return cache;
+  } catch { return cache || []; }
+}
+
+/** The official form row (with an uploaded PDF) for a case — exact county first, then STATEWIDE. Null when nothing is uploaded yet. */
+window.claimFormFor = async function (row) {
+  if (!signedIn()) return null;
+  const all = await rows();
+  return pickForm(all, caseState(row), caseCounty(row), caseClaimType(row));
+};
+window.claimFormBytes = formBytes;
+
+async function saveSlot(slot, fields) {
+  const mine = slot.owner_id && slot.id;
+  if (mine) {
+    await cloudRequest('/rest/v1/claim_form_library?id=eq.' + slot.id, {method: 'PATCH', headers: {Prefer: 'return=minimal'}, body: JSON.stringify(fields)});
+  } else {
+    await cloudRequest('/rest/v1/claim_form_library', {method: 'POST', headers: {Prefer: 'return=minimal'}, body: JSON.stringify({
+      owner_id: cloudSession.user.id, state: slot.state, county: slot.county, claim_type: slot.claim_type,
+      source_url: slot.source_url || null, note: slot.note || null, ...fields,
+    })});
+  }
+  cache = null;
+}
+
+let currentSlots = [], currentBox = null;
+async function renderLibrary(box) {
+  if (!signedIn()) { box.innerHTML = '<h3>Official Claim Forms</h3><p class="small">Sign in to use the claim form library.</p>'; return; }
+  box.innerHTML = '<h3>Official Claim Forms</h3><p class="small" role="status">Loading the form library…</p>';
+  const all = await rows(true), slots = mergeSlots(all);
+  currentSlots = slots;
+  if (!slots.length) { box.innerHTML = '<h3>Official Claim Forms</h3><p class="small">The form library could not be loaded. Check your connection and try again.</p>'; return; }
+  const label = s => `${esc(s.state)} — ${s.county === 'STATEWIDE' ? 'Statewide' : esc(s.county) + ' County'} · ${esc(CLAIM_TYPES[s.claim_type] || s.claim_type)}`;
+  box.innerHTML = `<h3>Official Claim Forms</h3>
+   <p class="small">Upload each county's official claim PDF once; the claim packet ZIP then attaches it automatically to the <i>Clerk Surplus Affidavit / claim form</i> checklist slot, falling back to the statewide form when no county PDF exists. Files stay in your private cloud folder.</p>
+   <div class="cf-slots">${slots.map((s, i) => `<div class="cf-slot" data-cf="${i}">
+     <div class="cf-slot-head"><b>${label(s)}</b>${s.path ? ' <span class="pill surplus">PDF uploaded</span>' : ' <span class="pill cold">No PDF yet</span>'}</div>
+     ${s.note ? `<p class="small">${esc(s.note)}</p>` : ''}
+     <div class="cf-slot-meta small">
+       ${s.source_url ? `<a href="${esc(s.source_url)}" target="_blank" rel="noopener noreferrer">Official source ↗</a>` : ''}
+       ${s.uploaded_at ? ' · uploaded ' + esc(new Date(s.uploaded_at).toLocaleDateString('en-US')) : ''}
+     </div>
+     <div class="cf-slot-actions">
+       <label class="fl-attach">${s.path ? 'Replace PDF' : 'Upload PDF'}<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" data-cf-upload="${i}" aria-label="Upload form for ${label(s)}"></label>
+       ${s.path ? `<button type="button" class="btn ghost" data-cf-download="${i}">Download</button>` : ''}
+       <label class="small cf-verified">Last verified <input type="date" data-cf-verified="${i}" value="${esc(s.last_verified || '')}" aria-label="Last verified date for ${label(s)}"></label>
+     </div></div>`).join('')}</div>
+   <p class="small cf-out" role="status"></p>`;
+}
+
+function bindLibrary(box) {
+  if (box.dataset.bound) return;
+  box.dataset.bound = '1';
+  const out = () => box.querySelector('.cf-out');
+  box.addEventListener('change', async e => {
+    const up = e.target.dataset?.cfUpload, ver = e.target.dataset?.cfVerified;
+    if (ver !== undefined && ver != null) {
+      const slot = currentSlots[Number(ver)];
+      try { await saveSlot(slot, {last_verified: e.target.value || null}); if (out()) out().textContent = 'Verification date saved.'; } catch (err) { if (out()) out().textContent = 'Could not save the date: ' + err.message; }
+      return;
+    }
+    if (up === undefined || up == null) return;
+    const file = e.target.files?.[0], slot = currentSlots[Number(up)];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { if (out()) out().textContent = 'The file is over 10 MB.'; e.target.value = ''; return; }
+    if (out()) out().textContent = 'Uploading…';
+    try {
+      const path = await uploadForm(slot, file);
+      await saveSlot(slot, {path, uploaded_at: new Date().toISOString(), last_verified: slot.last_verified || new Date().toISOString().slice(0, 10)});
+      await renderLibrary(box);
+      if (out()) out().textContent = `${file.name} uploaded — it now auto-attaches to matching claim packets.`;
+    } catch (err) { if (out()) out().textContent = 'Upload failed: ' + err.message; }
+    e.target.value = '';
+  });
+  box.addEventListener('click', async e => {
+    const dl = e.target.closest('[data-cf-download]');
+    if (!dl) return;
+    const slot = currentSlots[Number(dl.dataset.cfDownload)];
+    dl.disabled = true;
+    try {
+      const bytes = await formBytes(slot.path);
+      const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+      const a = document.createElement('a'); a.href = url; a.download = slot.path.split('/').pop(); document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { if (out()) out().textContent = err.message; }
+    dl.disabled = false;
+  });
+}
+
+const mount = () => {
+  const host = document.getElementById('view-contracts');
+  if (!host || document.getElementById('claimFormLibrary')) return;
+  const box = document.createElement('section');
+  box.id = 'claimFormLibrary';
+  host.append(box);
+  bindLibrary(box);
+  renderLibrary(box);
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+document.addEventListener('rdp:navigate', () => { const b = document.getElementById('claimFormLibrary'); if (b && !document.getElementById('view-contracts').classList.contains('hidden')) renderLibrary(b); });

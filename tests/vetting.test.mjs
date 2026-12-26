@@ -132,3 +132,37 @@ test('file names are sanitized for storage paths', () => {
   assert.equal(safeFileName(''), 'file');
   assert.equal(safeFileName('../../etc/passwd'), '..-..-etc-passwd');assert.ok(!safeFileName('../../etc/passwd').includes('/'), 'no path separators survive');
 });
+
+import {pickForm, mergeSlots, claimFormItemId, officialFormName, caseState, caseCounty} from '../claim-forms-rules.mjs';
+
+test('pickForm prefers the exact county then falls back to STATEWIDE, and ignores slots without an uploaded PDF', () => {
+  const rows = [
+    {state: 'AL', county: 'STATEWIDE', claim_type: 'tax_deed', path: 'u/AL/STATEWIDE/tax_deed.pdf'},
+    {state: 'AL', county: 'Jefferson', claim_type: 'tax_deed', path: null},
+    {state: 'FL', county: 'Orange', claim_type: 'tax_deed', path: 'u/FL/Orange/tax_deed.pdf'},
+  ];
+  assert.equal(pickForm(rows, 'FL', 'Orange', 'tax_deed')?.path, 'u/FL/Orange/tax_deed.pdf');
+  assert.equal(pickForm(rows, 'AL', 'Jefferson', 'tax_deed')?.county, 'STATEWIDE', 'no county PDF -> statewide fallback');
+  assert.equal(pickForm(rows, 'AL', 'Mobile', 'tax_deed')?.county, 'STATEWIDE');
+  assert.equal(pickForm(rows, 'GA', 'Fulton', 'tax_deed'), null);
+  assert.equal(pickForm(rows, 'FL', 'Orange', 'foreclosure'), null, 'claim types do not cross');
+});
+
+test('mergeSlots keeps user rows over seed rows for the same slot', () => {
+  const merged = mergeSlots([
+    {id: 1, owner_id: null, state: 'FL', county: 'Leon', claim_type: 'tax_deed', path: null},
+    {id: 2, owner_id: 'u1', state: 'FL', county: 'Leon', claim_type: 'tax_deed', path: 'u1/FL/Leon/tax_deed.pdf'},
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].path, 'u1/FL/Leon/tax_deed.pdf');
+});
+
+test('claimFormItemId finds the affidavit or claim form slot', () => {
+  assert.equal(claimFormItemId({checklist: [{id: 'id', label: 'x'}, {id: 'affidavit', label: 'Clerk Surplus Affidavit / claim form'}]}), 'affidavit');
+  assert.equal(claimFormItemId({checklist: [{id: 'claim_form', label: 'Division of Unclaimed Property claim form'}]}), 'claim_form');
+  assert.equal(claimFormItemId({checklist: [{id: 'id', label: 'Photo ID'}]}), null);
+  assert.equal(officialFormName('FL', 'Orange'), 'Official-Claim-Form-Orange.pdf');
+  assert.equal(officialFormName('AL', 'STATEWIDE'), 'Official-Claim-Form-AL-STATEWIDE.pdf');
+  assert.equal(caseState({c: 'Fulton, GA'}), 'GA');
+  assert.equal(caseCounty({c: 'Fulton, GA'}), 'Fulton');
+});
