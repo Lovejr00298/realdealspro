@@ -100,7 +100,7 @@ with sync_playwright() as p:
         page.click('#flImportRun')
         expect(page.locator('#flImportStatus')).to_contain_text('5 new')
         expect(page.locator('.fl-pill[aria-pressed=true]')).to_contain_text('Orange (5)')
-        expect(page.locator('.fl-pill')).to_have_count(3)
+        expect(page.locator('#flPills .fl-pill')).to_have_count(4)  # All + 2 counties + Worker updates
         expect(cards).to_have_count(4)
         expect(cards.locator('.pill.fl-est')).to_have_count(4)
         briggs = page.locator('.fl-deal', has_text='ESTATE OF HOMER D BRIGGS')
@@ -123,7 +123,7 @@ with sync_playwright() as p:
         assert traces == []
 
         # 4. Leon card: parser fields, copy helper, offsite routing, one paid reveal only
-        page.locator('.fl-pill', has_text='Leon').click()
+        page.locator('#flPills .fl-pill', has_text='Leon').click()
         m = page.locator('.fl-deal', has_text='CARRIEMAE G MARQUESS')
         expect(m.locator('.fl-entity')).to_contain_text('INDIVIDUAL')
         expect(m.get_by_role('button', name='Copy probate case 10-CP-113')).to_be_visible()
@@ -168,8 +168,8 @@ with sync_playwright() as p:
 
         # 6. Persistence after reload
         page.reload(); wait_workspace(page); page.evaluate("go('surplus')")
-        expect(page.locator('.fl-pill')).to_have_count(3)
-        page.locator('.fl-pill', has_text='Leon').click()
+        expect(page.locator('#flPills .fl-pill')).to_have_count(4)  # All + 2 counties + Worker updates
+        page.locator('#flPills .fl-pill', has_text='Leon').click()
         expect(page.locator('.fl-deal', has_text='CARRIEMAE G MARQUESS').get_by_role('button', name='Owner Unlocked — View Contacts')).to_be_visible()
         overflow = page.evaluate('document.documentElement.scrollWidth - window.innerWidth')
         assert overflow <= 1, f'{width}: horizontal overflow {overflow}px'

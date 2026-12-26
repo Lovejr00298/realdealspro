@@ -13,6 +13,7 @@ const today = () => (typeof todayEastern === 'function' ? todayEastern() : new D
 
 let records = [];
 try { records = JSON.parse(localStorage.getItem(STORE) || '[]'); if (!Array.isArray(records)) records = []; } catch { records = []; }
+const WORKER_FILTER = '__worker__';
 let pending = null, countyFilter = '', showEscheated = false, cloudLoadedFor = null;
 const open = new Set(), auditOpen = new Set();
 const norm = v => String(v ?? '').trim().toUpperCase();
@@ -90,7 +91,7 @@ async function cloudLoad() {
   try {
     const [rows, staged] = await Promise.all([
       cloudRequest('/rest/v1/fl_surplus_records?select=*&state=eq.FL&order=surplus_balance.desc.nullslast&limit=10000'),
-      cloudRequest('/rest/v1/fl_worker_enrichments?select=id,county,certificate_number,extract,sunbiz,notes,source_url,proof_path,checked_at,worker_name,run_id&status=eq.staged&limit=1000').catch(() => []),
+      cloudRequest('/rest/v1/fl_worker_enrichments?select=id,county,certificate_number,extract,sunbiz,notes,source_url,proof_path,checked_at,worker_name,run_id&status=in.(staged,captcha)&limit=1000').catch(() => []),
     ]);
     if (!Array.isArray(rows) || !rows.length) return;
     const local = new Map(records.map(r => [recordKey(r), r]));
@@ -218,7 +219,7 @@ function card(r) {
   ${approachBox(r)}
   <button type="button" class="btn ghost fl-audit-btn" data-fl-act="audit" data-key="${key}" aria-expanded="${auditOpen.has(recordKey(r))}">Run Lien &amp; Docket Audit</button>
   ${auditOpen.has(recordKey(r)) ? auditPanel(r) : ''}
-  <div class="fl-actions"><button type="button" class="btn" data-fl-act="add" data-key="${key}"${inCases ? ' disabled' : ''}>${inCases ? 'In my cases' : 'Add to my cases'}</button>${revealBlock(r)}<div class="skipResult small" aria-live="polite"></div></div>
+  <div class="fl-actions">${r.worker_enrichment ? `<button type="button" class="btn fl-worker-review" data-fl-act="worker-review" data-key="${key}">${r.worker_enrichment.captcha ? 'Review CAPTCHA note' : 'Review &amp; Apply worker findings'}</button>` : ''}<button type="button" class="btn" data-fl-act="add" data-key="${key}"${inCases ? ' disabled' : ''}>${inCases ? 'In my cases' : 'Add to my cases'}</button>${revealBlock(r)}<div class="skipResult small" aria-live="polite"></div></div>
  </article>`;
 }
 
@@ -226,14 +227,16 @@ function renderDeals() {
   const list = $('flDeals'); if (!list) return;
   const t = today(), all = records.map(r => ({...r, ...triage(r, t)}));
   const counties = [...new Set(all.map(r => r.county))].sort((a, b) => FL_COUNTY_ORDER.indexOf(a) - FL_COUNTY_ORDER.indexOf(b));
-  if (countyFilter && !counties.includes(countyFilter)) countyFilter = '';
-  const inCounty = all.filter(r => !countyFilter || r.county === countyFilter);
+  if (countyFilter && countyFilter !== WORKER_FILTER && !counties.includes(countyFilter)) countyFilter = '';
+  const workerRows = all.filter(r => r.worker_enrichment || r.worker_status === 'needs_screenshot' || r.worker_status === 'staged');
+  const workerMode = countyFilter === WORKER_FILTER;
+  const inCounty = workerMode ? workerRows : all.filter(r => !countyFilter || r.county === countyFilter);
   const escheated = inCounty.filter(r => r.status === 'ESCHEATED_TO_STATE').length;
   $('flControls').hidden = !all.length;
-  $('flPills').innerHTML = all.length ? [['', 'All counties', all.length], ...counties.map(c => [c, c, all.filter(r => r.county === c).length])].map(([v, label, n]) => `<button type="button" class="fl-pill" data-county="${esc(v)}" aria-pressed="${v === countyFilter}">${esc(label)} (${n})</button>`).join('') : '';
+  $('flPills').innerHTML = all.length ? [['', 'All counties', all.length], ...counties.map(c => [c, c, all.filter(r => r.county === c).length]), [WORKER_FILTER, 'Worker updates', workerRows.length]].map(([v, label, n]) => `<button type="button" class="fl-pill${v === WORKER_FILTER ? ' fl-pill-worker' : ''}" data-county="${esc(v)}" aria-pressed="${v === countyFilter}">${esc(label)} (${n})</button>`).join('') : '';
   $('flShowEscheated').checked = showEscheated;
   $('flEscheatedCount').textContent = escheated;
-  const shown = sortDeals(records, {county: countyFilter, showEscheated, today: t});
+  const shown = (workerMode ? sortDeals(records, {county: '', showEscheated: true, today: t}).filter(r => workerRows.some(w => recordKey(w) === recordKey(r))) : sortDeals(records, {county: countyFilter, showEscheated, today: t}));
   const active = inCounty.filter(r => r.status === 'ACTIVE_COUNTY'), urgent = inCounty.filter(r => r.status === 'URGENT_COUNTY');
   const total = [...active, ...urgent].reduce((s, r) => s + (r.surplus_balance || 0), 0);
   const enc = shown.filter(r => r.rank === 2).length, claimed = shown.filter(r => r.rank === 3).length;
@@ -283,6 +286,7 @@ async function onClick(event) {
   if (copyBtn && copyBtn.closest('#flDeals')) { copy(copyBtn.dataset.copy, copyBtn); return; }
   const b = event.target.closest('[data-fl-act]'); if (!b) return;
   const r = find(b.dataset.key); if (!r) return;
+  if (b.dataset.flAct === 'worker-review') { window.flWorkerReview?.(r); return; }
   const box = b.closest('.fl-deal'), out = box.querySelector('.fl-lock-out');
   const val = n => box.querySelector(`[data-fl-in="${n}"]`)?.value.trim() || '';
   const fullAddress = a => typeof splitMailing === 'function' && splitMailing(a).length >= 4;
@@ -511,6 +515,7 @@ async function workerReviewed(r) {
       await cloudRequest('/rest/v1/fl_worker_enrichments?id=eq.' + encodeURIComponent(w.id) + '&owner_id=eq.' + encodeURIComponent(cloudSession.user.id), {method: 'PATCH', headers: {Prefer: 'return=minimal'}, body: JSON.stringify({status: 'applied', applied_at: new Date().toISOString()})});
     } catch {}
   }
+  renderDeals();
 }
 window.flClerk = {renderDeals, syncFromCase, updateContacts, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed};
 init();

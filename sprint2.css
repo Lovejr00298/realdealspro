@@ -96,3 +96,6 @@
 .cf-slot-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .cf-verified input{margin-left:4px}
 .fl-official-form{background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px}
+.fl-pill-worker[aria-pressed="true"]{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.fl-pill-worker{font-weight:600}
+.fl-worker-review{background:#1d4ed8;border-color:#1d4ed8}
