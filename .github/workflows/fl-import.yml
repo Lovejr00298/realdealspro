@@ -20,4 +20,5 @@ jobs:
       - run: python tests/deal-letter-mobile.py
       - run: python tests/deal-vetting-mobile.py
       - run: python tests/claim-forms-mobile.py
+      - run: python tests/worker-updates-mobile.py
       - run: python tests/worker-enrich-mobile.py

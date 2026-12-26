@@ -116,6 +116,24 @@ async function proofInto(box, path) {
   } catch { const p = box.querySelector('.v7-proof'); if (p) p.textContent = 'Proof screenshot is stored privately but could not be displayed here.'; }
 }
 
+// One-tap entry from the Worker Updates pill on Find Deals / My Pipeline.
+window.flWorkerReview = record => {
+  if (!record?.worker_enrichment) return;
+  const index = surplus.findIndex(row => window.flClerk?.linked?.(row) === record);
+  if (index >= 0) { openWorkerReview(index); return; }
+  const staged = record.worker_enrichment;
+  document.getElementById('v7Scan')?.remove();
+  const d = document.createElement('dialog'); d.id = 'v7Scan'; d.setAttribute('aria-label', 'Review county worker findings');
+  d.innerHTML = `<h2>County worker findings</h2><p class="small">${esc(record.county || '')} County · Certificate ${esc(record.certificate_number || '')}. Read-only worker results are staged only. Nothing changes until you review and apply.</p><div id="v7ScanReview"></div><div class="v7-scan-actions"><button type="button" class="btn ghost" id="v7ScanClose">Close</button></div>`;
+  document.body.append(d); d.showModal();
+  d.querySelector('#v7ScanClose').addEventListener('click', () => { d.close(); d.remove(); });
+  d.addEventListener('cancel', e => { e.preventDefault(); d.close(); d.remove(); });
+  const extract = {...(staged.extract || {}), sunbiz: staged.sunbiz || null};
+  const pseudoRow = {c: record.county, caseNo: record.certificate_number, owner: record.previous_owner || '', sale: record.surplus_balance || 0, debt: 0, auction: record.auction_date || ''};
+  review(d, -1, extract, 0, {source: 'worker', staged, pseudoRow, record});
+};
+window.flWorkerCaseReview = index => openWorkerReview(Number(index));
+
 function openWorkerReview(index) {
   const row = surplus[index], record = linkedRecord(row), staged = record?.worker_enrichment;
   if (!row || !staged) return;
@@ -132,7 +150,7 @@ function openWorkerReview(index) {
 }
 
 function review(d, index, extract, fileCount, meta = {}) {
-  const row = surplus[index], record = linkedRecord(row), plan = scanPlan(row, extract, {record});
+  const row = index >= 0 ? surplus[index] : meta.pseudoRow, record = meta.record || linkedRecord(row), plan = scanPlan(row, extract, {record});
   const box = d.querySelector('#v7ScanReview'), run = d.querySelector('#v7ScanRun');
   if (run) run.hidden = true;
   const docLine = i => `${i.doc} ${i.recorded || ''} ${i.ref || ''} ${i.amount != null ? usd(i.amount) : 'amount unknown'} ${i.party || ''}`.replace(/\s+/g, ' ').trim();
@@ -145,16 +163,33 @@ function review(d, index, extract, fileCount, meta = {}) {
       : '<p>No case fields need updating. Applying adds the scan summary to Case history.</p>'}
    ${lien ? `<details class="small"><summary>Documents found</summary><ul>${lien.audit.items.filter(c => lien.items.some(i => i.text === c.text)).map(c => `<li>${esc(docLine(c))} — ${c.after_sale ? 'recorded after the sale' : c.satisfied_by ? 'satisfied by ' + esc(c.satisfied_by) : 'open'}</li>`).join('')}${lien.items.filter(i => i.doc === 'SAT').map(i => `<li>${esc(docLine(i))}</li>`).join('')}</ul></details>` : ''}
    ${plan.notes.length ? `<ul class="small v7-scan-notes">${plan.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-   <div class="v7-scan-actions"><button type="button" class="btn" id="v7ScanApply">${plan.changes.length ? 'Apply selected' : 'Add to Case history'}</button></div>`;
+   ${meta.staged?.captcha ? `<p class="small"><b>CAPTCHA stopped this check.</b> Open the county portal yourself, solve the one-time puzzle, take a screenshot of the result page, then scan it here — no fields were extracted, so there is nothing to apply.${index >= 0 ? '' : ' Save this case first to use Scan screenshot / PDF on it.'}</p>${index >= 0 ? '<div class="v7-scan-actions"><button type="button" class="btn" id="v7ScanCaptcha">Scan screenshot / PDF now</button></div>' : ''}` : `<div class="v7-scan-actions"><button type="button" class="btn" id="v7ScanApply">${plan.changes.length ? 'Apply selected' : 'Add to Case history'}</button></div>`}`;
   if (meta.source === 'worker') proofInto(box, meta.staged?.proof_path);
-  box.querySelector('#v7ScanApply').addEventListener('click', async () => {
+  box.querySelector('#v7ScanCaptcha')?.addEventListener('click', () => { d.close(); d.remove(); openScan(index); });
+  box.querySelector('#v7ScanApply')?.addEventListener('click', async () => {
     const ids = [...box.querySelectorAll('[data-scan-change]:checked')].map(i => i.dataset.scanChange);
-    applyScan(index, plan, ids, fileCount, extract, meta.source || 'scan');
-    if (meta.source === 'worker') await window.flClerk?.workerReviewed?.(linkedRecord(surplus[index]));
-    d.close(); d.remove();
-    window.v7OpenDeal?.('surplus', index);
-    say(ids.length ? (meta.source === 'worker' ? 'Worker findings applied and logged in Case history.' : 'Scan applied and logged in Case history.') : 'Review summary logged in Case history. No fields were changed.');
+    if (index >= 0) {
+      applyScan(index, plan, ids, fileCount, extract, meta.source || 'scan');
+      if (meta.source === 'worker') await window.flClerk?.workerReviewed?.(linkedRecord(surplus[index]));
+      d.close(); d.remove();
+      window.v7OpenDeal?.('surplus', index);
+    } else {
+      applyScanRecord(meta.record, plan, ids);
+      if (meta.source === 'worker') await window.flClerk?.workerReviewed?.(meta.record);
+      d.close(); d.remove();
+      window.flClerk?.renderDeals?.();
+    }
+    if (meta.source === 'worker') try { render(); } catch {}
+    say(ids.length ? (meta.source === 'worker' ? 'Worker findings applied' + (index >= 0 ? ' and logged in Case history.' : ' to the county record.') : 'Scan applied and logged in Case history.') : (index >= 0 ? 'Review summary logged in Case history. No fields were changed.' : 'Nothing was changed.'));
   });
+}
+
+// Record-only apply (Find Deals rows that are not saved cases yet): updates the clerk record; v80 routing and audits re-derive from it.
+function applyScanRecord(record, plan, ids) {
+  if (!record) return;
+  const pick = id => ids.includes(id) ? plan.changes.find(c => c.id === id) : null;
+  const owner = pick('owner'), bal = pick('balance'), probate = pick('probate'), liens = pick('liens'), sunbiz = pick('sunbiz');
+  window.flClerk?.applyScan?.({c: record.county, caseNo: record.certificate_number}, {owner: owner?.to || null, balance: bal ? bal.value : null, deceased: !!probate, probateCases: probate?.cases || [], liens: liens?.items || [], sunbiz: sunbiz?.sunbiz || null});
 }
 
 function applyScan(index, plan, ids, fileCount, extract, source = 'scan') {
