@@ -109,3 +109,26 @@ test('claim packet ZIP is a valid archive named by county', () => {
   assert.match(clerkAddressProblem(''), /mailing address first/); assert.match(clerkAddressProblem('Orange County Clerk'), /ZIP/);
   assert.equal(clerkAddressProblem('Orange County Comptroller\nP.O. Box 38, Orlando, FL 32802'), null);
 });
+
+import {caseFolder, attachmentPath, parseAttachmentPath, safeFileName, ATTACH_BUCKET} from '../vetting-rules.mjs';
+
+test('cloud attachment paths are scoped to the user and case folder and round-trip', () => {
+  assert.equal(ATTACH_BUCKET, 'claim-packet-files');
+  const folder = caseFolder('user-1', 'Orange', 'surplus|Orange|2023-001');
+  assert.ok(folder.startsWith('user-1/'), folder);
+  assert.ok(folder.includes('Orange-2023-001'), folder);
+  assert.notEqual(caseFolder('user-1', 'Orange', 'surplus|Orange|2023-001'), caseFolder('user-1', 'Orange', 'surplus|Orange|2023-002'), 'different cases get different folders');
+  assert.equal(caseFolder('user-1', 'Orange', 'surplus|Orange|2023-001'), caseFolder('user-1', 'Orange', 'surplus|Orange|2023-001'), 'deterministic');
+  const path = attachmentPath(folder, 'id', 'Driver License.jpg', 1700000000000, 'ab12');
+  const parsed = parseAttachmentPath(path);
+  assert.equal(parsed.item, 'id');
+  assert.equal(parsed.name, 'Driver License.jpg');
+  assert.equal(parsed.path, path);
+  assert.equal(parseAttachmentPath('user-1/folder/random-file.txt'), null);
+});
+
+test('file names are sanitized for storage paths', () => {
+  assert.equal(safeFileName('a/b\\c.jpg'), 'a-b-c.jpg');
+  assert.equal(safeFileName(''), 'file');
+  assert.equal(safeFileName('../../etc/passwd'), '..-..-etc-passwd');assert.ok(!safeFileName('../../etc/passwd').includes('/'), 'no path separators survive');
+});

@@ -80,3 +80,11 @@
 .fl-sunbiz details{margin-top:2px}.fl-sunbiz ul{margin:4px 0 0 18px;padding:0}
 #v7Drawer .v7-worker-staging{display:grid;gap:8px;margin:12px 0;padding:10px;border:1px solid #7dd3fc;border-radius:12px;background:#f0f9ff}#v7Drawer .v7-worker-staging h3,#v7Drawer .v7-worker-staging p{margin:0}#v7Drawer .v7-worker-staging .btn{min-height:44px}
 .v7-proof{margin:8px 0}.v7-proof img{display:block;max-width:100%;max-height:260px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc}
+
+#v7Drawer .v7-mail-priority{background:#b45309;border-color:#b45309;box-shadow:0 0 0 3px #fbbf2455,0 2px 8px #b4530944}
+#v7Drawer .v7-mail-priority::after{content:'All emails bounced — mail first';display:block;font-size:11px;font-weight:600;opacity:.92;margin-top:2px}
+.pill.v7-bounced{display:inline-block;padding:1px 8px;font-size:11px;font-weight:700;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;border-radius:999px;margin-left:6px}
+.fl-email-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:5px 0}
+.fl-email-addr{overflow-wrap:anywhere}
+.fl-bounce-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px;min-height:32px;cursor:pointer;padding:2px 6px;border:1px solid #cbd5e1;border-radius:8px}
+.fl-bounce-toggle input{width:18px;height:18px}

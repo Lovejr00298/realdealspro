@@ -172,3 +172,24 @@ export function clerkAddressProblem(text) {
   if (!/\d/.test(t.split(/\n|,/)[0] + t) || !/\b\d{5}(?:-\d{4})?\b/.test(t)) return 'Include the street or P.O. Box and the ZIP code in the clerk’s mailing address.';
   return null;
 }
+
+// Cloud checklist attachments: paths are <user id>/<county-case folder>/<item>--<timestamp>-<random>-<safe name>
+// inside the private claim-packet-files bucket, so folder segment 1 scopes files to the account owner.
+export const ATTACH_BUCKET = 'claim-packet-files';
+const fnv = s => { let h = 0x811c9dc5; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+export function caseFolder(userId, county, caseKey) {
+  const parts = String(caseKey || '').split('|');
+  const label = (slug(parts[1] || county) || 'county') + '-' + (slug(parts[2]) || 'case');
+  return `${userId}/${label}-${fnv(caseKey)}`.slice(0, 180);
+}
+export const safeFileName = name => String(name || 'file').replace(/[/\\]+/g, '-').replace(/[^A-Za-z0-9._() -]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'file';
+export function attachmentPath(folder, item, fileName, at = Date.now(), rand = Math.random().toString(36).slice(2, 8)) {
+  return `${folder}/${String(item).replace(/[^A-Za-z0-9-]/g, '') || 'file'}--${at}-${rand}-${safeFileName(fileName)}`;
+}
+export function parseAttachmentPath(path) {
+  const parts = String(path || '').split('/');
+  const file = parts.pop() || '';
+  const m = file.match(/^([A-Za-z0-9-]+)--(\d+)-[a-z0-9]+-(.+)$/);
+  if (!m) return null;
+  return {item: m[1], at: new Date(Number(m[2])).toISOString(), name: m[3], path: String(path)};
+}

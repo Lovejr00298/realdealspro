@@ -141,6 +141,7 @@ with sync_playwright() as p:
         packet = drawer.locator('.fl-packet')
         packet.locator('input[data-fl-attach="id"]').set_input_files([{'name': 'Driver License.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\xff\xd8\xff jpeg'}])
         expect(packet.locator('[data-fl-files="id"] .fl-file')).to_contain_text('Driver License.jpg')
+        assert 'this device' not in packet.locator('[data-fl-files="id"]').inner_text(), 'attachment synced to the private cloud bucket, not browser-only storage'
         packet.get_by_role('button', name='Download Claim Packet (.zip)').click()
         expect(packet.locator('.fl-zip-out')).to_contain_text('Add the clerk’s mailing address first')
         packet.locator('#flClerkAddr').fill('Orange County Comptroller — Tax Deed Surplus\nP.O. Box 38, Orlando, FL 32802')

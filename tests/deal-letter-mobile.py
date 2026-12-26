@@ -125,6 +125,41 @@ with sync_playwright() as p:
         expect(page.locator('#v7ClaimantUpdates .v7-letters')).to_contain_text('ltr_test123')
         page.locator('#v7ClaimantUpdates header button').click()
 
+        # Email bounce tracking: per-address Bounced toggle, webhook-ready status field, all-bounced mail priority
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0712'))")
+        assert drawer.locator('.v7-mail-priority').count() == 0, 'no priority before all emails bounce'
+        assert order('primary') == PRIMARY, order('primary')
+        drawer.get_by_role('button', name='Owner unlocked — view contacts', exact=True).click()
+        contacts = drawer.locator('.skipResult').last
+        expect(contacts.locator('.fl-email-addr')).to_have_text('leona.pratt@example.com')
+        expect(contacts.locator('[data-bounce-email]')).not_to_be_checked()
+        contacts.locator('[data-bounce-email]').check()
+        expect(contacts.locator('.pill.v7-bounced')).to_have_text('Bounced')
+        expect(contacts.locator('.v7-mail-note')).to_contain_text('physical mail')
+        saved = page.evaluate("surplus.find(r=>r.caseNo==='2025-0712').contactDetails.emails")
+        assert saved[0]['email'] == 'leona.pratt@example.com' and saved[0]['status'] == 'bounced' and saved[0]['bounced'] is True and saved[0]['status_source'] == 'manual' and saved[0]['bounced_at'] and saved[0]['status_updated_at'], saved
+        assert page.evaluate("[...document.querySelectorAll('#v7Drawer .v7-tier-primary button')].find(b=>b.textContent==='Send letter').classList.contains('v7-mail-priority')") is True
+        first = drawer.locator('.v7-tier-primary > button').evaluate_all('b=>[...b].sort((x,y)=>(+x.style.order)-(+y.style.order)).map(x=>x.textContent.trim())[0]')
+        assert first == 'Send letter', first
+        ev = page.evaluate("JSON.parse(surplus.find(r=>r.caseNo==='2025-0712').eventHistory)")
+        assert any(e['action'] == 'Email marked bounced' and 'leona.pratt@example.com' in e['detail'] for e in ev), ev
+        page.screenshot(path=str(shots / f'{width}-bounce-1-priority.png'))
+        # Priority survives a drawer rebuild; the bounced address is no longer offered as the active email
+        page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0712'))")
+        assert drawer.locator('.v7-mail-priority').count() == 1
+        assert drawer.locator('.v7-tier-primary > button').evaluate_all('b=>[...b].sort((x,y)=>(+x.style.order)-(+y.style.order)).map(x=>x.textContent.trim())[0]') == 'Send letter'
+        expect(drawer.locator('.v7-drawer-body')).to_contain_text('physical mail is the primary next step')
+        # Clearing the toggle removes the highlight and resets the status
+        drawer.get_by_role('button', name='Owner unlocked — view contacts', exact=True).click()
+        contacts2 = drawer.locator('.skipResult').last
+        expect(contacts2.locator('[data-bounce-email]')).to_be_checked()
+        contacts2.locator('[data-bounce-email]').uncheck()
+        assert page.evaluate("surplus.find(r=>r.caseNo==='2025-0712').contactDetails.emails[0].status") == 'unknown'
+        assert drawer.locator('.v7-mail-priority').count() == 0
+        ev = page.evaluate("JSON.parse(surplus.find(r=>r.caseNo==='2025-0712').eventHistory)")
+        assert any(e['action'] == 'Email bounce cleared' for e in ev), ev
+        page.keyboard.press('Escape')
+
         # Not unlocked + mailing address = property: address left blank; a Lob error is shown and never retried
         page.evaluate("v7OpenDeal('surplus',surplus.findIndex(r=>r.caseNo==='2025-0999'))")
         expect(drawer.get_by_role('button', name='Reveal contact', exact=True)).to_be_visible()
