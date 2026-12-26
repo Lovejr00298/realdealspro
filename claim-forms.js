@@ -20,7 +20,7 @@ async function formBytes(path) {
   const sign = await storageFetch(`/storage/v1/object/sign/${FORM_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({expiresIn: 300})});
   const rel = sign?.signedURL || sign?.signedUrl;
   if (!rel) throw Error('Could not prepare the form download.');
-  const r = await fetch(CLOUD_URL + '/storage/v1' + rel, {signal: AbortSignal.timeout(45000)});
+  const r = await fetch(/^https?:\/\//.test(rel) ? rel : CLOUD_URL + (rel.startsWith('/storage/v1') ? '' : '/storage/v1') + rel, {signal: AbortSignal.timeout(45000)});
   if (!r.ok) throw Error('Could not download the official form.');
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -79,6 +79,19 @@ async function renderLibrary(box) {
        ${s.path ? `<button type="button" class="btn ghost" data-cf-download="${i}">Download</button>` : ''}
        <label class="small cf-verified">Last verified <input type="date" data-cf-verified="${i}" value="${esc(s.last_verified || '')}" aria-label="Last verified date for ${label(s)}"></label>
      </div></div>`).join('')}</div>
+   <details class="cf-add"><summary>+ Add claim form slot</summary>
+    <form id="cfAddForm" class="cf-add-form">
+     <div class="row">
+      <label>State <input id="cfAddState" maxlength="2" placeholder="FL" required></label>
+      <label>County <input id="cfAddCounty" placeholder="Leon or STATEWIDE" required></label>
+      <label>Claim type <select id="cfAddType"><option value="tax_deed">Tax deed surplus</option><option value="foreclosure">Foreclosure surplus</option><option value="state_unclaimed">State unclaimed funds</option></select></label>
+     </div>
+     <div class="row">
+      <label class="cf-add-wide">Official source URL (optional) <input id="cfAddSource" type="url" placeholder="https://county-clerk.example/forms"></label>
+     </div>
+     <button type="submit" class="btn">Add slot</button>
+    </form>
+   </details>
    <p class="small cf-out" role="status"></p>`;
 }
 
@@ -105,6 +118,31 @@ function bindLibrary(box) {
       if (out()) out().textContent = `${file.name} uploaded — it now auto-attaches to matching claim packets.`;
     } catch (err) { if (out()) out().textContent = 'Upload failed: ' + err.message; }
     e.target.value = '';
+  });
+  box.addEventListener('submit', async e => {
+    if (e.target.id !== 'cfAddForm') return;
+    e.preventDefault();
+    const state = box.querySelector('#cfAddState').value.trim().toUpperCase();
+    const county = box.querySelector('#cfAddCounty').value.trim().replace(/\s+/g, ' ').replace(/^\w|\s\w/g, c => c.toUpperCase());
+    const claimType = box.querySelector('#cfAddType').value;
+    const source = box.querySelector('#cfAddSource').value.trim();
+    const err = !/^[A-Z]{2}$/.test(state) ? 'State must be the 2-letter code, e.g. FL.'
+      : !county ? 'County is required — use STATEWIDE for a statewide form.'
+      : source && !/^https:\/\//.test(source) ? 'The source URL must start with https://'
+      : !CLAIM_TYPES[claimType] ? 'Pick a claim type.' : '';
+    if (err) { if (out()) out().textContent = err; return; }
+    const key = county.toUpperCase() === 'STATEWIDE' ? 'STATEWIDE' : county;
+    if (currentSlots.some(x => x.state === state && x.county.toLowerCase() === key.toLowerCase() && x.claim_type === claimType)) {
+      if (out()) out().textContent = 'That slot already exists — use its Upload / Replace control above.'; return;
+    }
+    try {
+      await cloudRequest('/rest/v1/claim_form_library', {method: 'POST', headers: {Prefer: 'return=minimal'}, body: JSON.stringify({
+        owner_id: cloudSession.user.id, state, county: key, claim_type: claimType, source_url: source || null,
+      })});
+      cache = null;
+      await renderLibrary(box);
+      if (out()) out().textContent = `${state} — ${key} · ${CLAIM_TYPES[claimType]} slot added. Upload its PDF whenever you have it.`;
+    } catch (err2) { if (out()) out().textContent = 'Could not add the slot: ' + err2.message; }
   });
   box.addEventListener('click', async e => {
     const dl = e.target.closest('[data-cf-download]');

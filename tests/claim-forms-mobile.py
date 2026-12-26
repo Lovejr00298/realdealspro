@@ -80,6 +80,25 @@ with sync_playwright() as p:
         orange.locator('input[type=date]').fill('2026-12-20')
         orange.locator('input[type=date]').blur()
         page.wait_for_timeout(400)
+        # + Add claim form slot persists a custom slot alongside the seeds
+        posts_before = len(posts)
+        box.locator('.cf-add summary').click()
+        box.locator('#cfAddState').fill('FL')
+        box.locator('#cfAddCounty').fill('leon')
+        box.locator('#cfAddType').select_option('foreclosure')
+        box.locator('#cfAddSource').fill('https://leonclerk.com/forms')
+        box.get_by_role('button', name='Add slot').click()
+        expect(box.locator('.cf-out')).to_contain_text('slot added', timeout=8000)
+        expect(box.locator('.cf-slot', has_text='Leon County · Foreclosure surplus')).to_have_count(1)
+        assert len(posts) == posts_before + 1 and posts[-1]['county'] == 'Leon' and posts[-1]['claim_type'] == 'foreclosure' and posts[-1]['source_url'] == 'https://leonclerk.com/forms', posts[-1]
+        # Duplicate slot is refused without a POST
+        box.locator('.cf-add summary').click()
+        box.locator('#cfAddState').fill('FL')
+        box.locator('#cfAddCounty').fill('Leon')
+        box.locator('#cfAddType').select_option('foreclosure')
+        box.get_by_role('button', name='Add slot').click()
+        expect(box.locator('.cf-out')).to_contain_text('already exists')
+        assert len(posts) == posts_before + 1
         page.screenshot(path=str(shots / f'{width}-cf-1-library.png'))
 
         # Case packet: official form chip auto-attached in the affidavit slot

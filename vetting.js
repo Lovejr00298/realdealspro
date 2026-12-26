@@ -106,13 +106,16 @@ function openScan(index) {
   });
 }
 
+// Hosted storage-api versions differ: signedURL may be /object/sign/..., /storage/v1/object/sign/..., or a full URL.
+const signedHref = rel => !rel ? '' : /^https?:\/\//.test(rel) ? rel : CLOUD_URL + (rel.startsWith('/storage/v1') ? '' : '/storage/v1') + rel;
+
 async function proofInto(box, path) {
   if (!path) return;
   try {
     await cloudRefresh();
     const data = await cloudRequest('/storage/v1/object/sign/county-worker-proofs/' + path.split('/').map(encodeURIComponent).join('/'), {method: 'POST', body: JSON.stringify({expiresIn: 300})});
     const img = box.querySelector('.v7-proof img');
-    if (img && data?.signedURL) img.src = CLOUD_URL + '/storage/v1' + data.signedURL;
+    if (img && data?.signedURL) img.src = signedHref(data.signedURL);
   } catch { const p = box.querySelector('.v7-proof'); if (p) p.textContent = 'Proof screenshot is stored privately but could not be displayed here.'; }
 }
 
@@ -247,7 +250,7 @@ async function cloudBytes(path) {
   const sign = await storageFetch(`/storage/v1/object/sign/${ATTACH_BUCKET}/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({expiresIn: 300})});
   const rel = sign?.signedURL || sign?.signedUrl;
   if (!rel) throw Error('Could not prepare an attached file for download.');
-  const r = await fetch(CLOUD_URL + '/storage/v1' + rel, {signal: AbortSignal.timeout(45000)});
+  const r = await fetch(signedHref(rel), {signal: AbortSignal.timeout(45000)});
   if (!r.ok) throw Error('Could not download an attached file.');
   return new Uint8Array(await r.arrayBuffer());
 }
