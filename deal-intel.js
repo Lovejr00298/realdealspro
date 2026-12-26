@@ -7,6 +7,7 @@ const rowOf = (kind, index) => (kind === 'surplus' ? surplus : leads)[Number(ind
 const ROUTE_TONE = {direct: 'surplus', owner: 'cold', attorney: 'warm'};
 const APPROACH_TONE = {fee: 'surplus', buyout: 'hot', diy: 'cold', verify: 'warm', direct: 'surplus', trust_probate: 'warm', attorney: 'warm', expedited: 'hot', state: 'cold', encumbered: 'cold', claimed: 'cold', small: 'cold'};
 
+window.v7DealApproach = row => approachFor(row);
 export function approachFor(row) {
   const fl = window.flClerk?.approachForCase?.(row);
   if (fl) return {...fl, note: 'From the Florida clerk-list audit. ' + APPROACH_NOTE};

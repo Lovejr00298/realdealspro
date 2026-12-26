@@ -1,6 +1,7 @@
 // Deal Details vetting: Scan screenshot / PDF with Review & Apply, split county portal buttons with spelling-variant chips,
 // 30/14/7-day deadline alerts, and checklist file attachments bundled into a county-named claim packet ZIP.
-import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath} from './vetting-rules.mjs?v=3';
+import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath} from './vetting-rules.mjs?v=4';
+import {claimFormItemId, officialFormName, caseState, caseCounty} from './claim-forms-rules.mjs?v=1';
 import {lastFirstName, isPlaceholderOwner} from './fl-clerk-core.mjs?v=4';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -261,6 +262,7 @@ async function attachFiles(row, key, item, picked, out) {
 }
 
 async function fileBytes(f) {
+  if (f.officialData) return f.officialData;
   if (f.cloud) return cloudBytes(f.path);
   return new Uint8Array(await f.blob.arrayBuffer());
 }
@@ -271,6 +273,30 @@ async function showFiles(box, key, row) {
     const mine = files.filter(f => f.item === span.dataset.flFiles);
     span.innerHTML = mine.map(f => `<span class="fl-file">${esc(f.name)}${f.cloud ? '' : ' <small>(this device)</small>'} <button type="button" class="fl-unattach" data-fl-unattach="${esc(f.id)}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
   }
+}
+
+
+/** The uploaded official claim form for this case as a pseudo-attachment, or null. County first, STATEWIDE fallback. */
+async function officialFormFile(row, approach) {
+  try {
+    if (!window.claimFormFor || !signedIn()) return null;
+    const slot = await window.claimFormFor(row);
+    if (!slot) return null;
+    const item = claimFormItemId(approach);
+    if (!item) return null;
+    const countyLabel = slot.county === 'STATEWIDE' ? caseState(row) + ' statewide' : slot.county + ' County';
+    return {item, name: officialFormName(caseState(row), slot.county), at: slot.uploaded_at || '', official: true, slot, countyLabel};
+  } catch { return null; }
+}
+
+async function officialChip(box, row, approach) {
+  const form = await officialFormFile(row, approach);
+  if (!form) return;
+  const span = box.querySelector(`[data-fl-files="${CSS.escape(form.item)}"]`);
+  const rowEl = span?.closest('.fl-attach-row') || span?.parentElement;
+  if (!rowEl || rowEl.querySelector('.fl-official-form')) return;
+  // Inserted outside the [data-fl-files] span because showFiles rewrites that span's innerHTML on every refresh.
+  rowEl.insertAdjacentHTML('beforeend', `<span class="fl-file fl-official-form" title="Uploaded in Documents → Official Claim Forms">📄 ${esc(form.name)} <small>(official ${esc(form.countyLabel)} form — auto-attached)</small></span>`);
 }
 
 window.v7Vetting = {packet(box, index, approach) {
@@ -288,6 +314,7 @@ window.v7Vetting = {packet(box, index, approach) {
   const out = box.querySelector('.fl-zip-out');
   showFiles(box, key, row);
   syncLocal(row, key, out).then(() => showFiles(box, key, row));
+  officialChip(box, row, approach);
   box.addEventListener('change', async e => {
     if (e.target.id === 'flClerkAddr') { settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: e.target.value.trim()}; save(); return; }
     const item = e.target.dataset?.flAttach; if (!item) return;
@@ -320,6 +347,13 @@ async function downloadPacket(box, index, approach, out) {
   settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: addr}; save();
   await syncLocal(row, caseKeyOf(row), out).catch(() => 0);
   const files = await listFiles(caseKeyOf(row), row).catch(() => []);
+  const official = await officialFormFile(row, approach);
+  if (official) {
+    try {
+      official.officialData = await window.claimFormBytes(official.slot.path);
+      files.push(official);
+    } catch (err) { out.textContent = 'Could not load the official claim form: ' + err.message; return; }
+  }
   let agreement = null, agreementNote = '';
   try {
     if (typeof ddUseCase !== 'function' || typeof ddBuildDoc !== 'function') throw Error('the document generator is not loaded');
