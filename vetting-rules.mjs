@@ -108,6 +108,12 @@ export function scanPlan(row, x, {record = null} = {}) {
     const after = collectionRoute({state: st, owner, deceased: true}).badge;
     changes.push({id: 'probate', label: 'Probate / deceased owner', from: (record ? record.deceased : row.deceased) ? 'Deceased on file' : 'Not recorded', to: (cases.length ? 'Probate ' + cases.join(', ') : 'Deceased-estate docket') + (after !== before ? ` · route ${before} → ${after}` : ` · route ${after}`), cases, route: after});
   }
+  const sb = x.sunbiz?.matched ? x.sunbiz : null;
+  if (sb && entityType(owner) === 'LLC_CORP') {
+    const managers = (sb.managers || []).map(m => m.name + (m.title ? ' (' + m.title + ')' : '')).filter(Boolean);
+    changes.push({id: 'sunbiz', label: 'Florida Sunbiz entity record', from: record?.sunbiz?.matched ? 'Update attached Sunbiz record' : 'Not attached',
+      to: `${sb.status || 'Status listed'} · Registered Agent ${sb.registered_agent || 'not listed'}${sb.principal_address ? ' · Principal ' + sb.principal_address : ''}${managers.length ? ' · Managers: ' + managers.join(', ') : ''}`, sunbiz: sb});
+  }
   const existing = new Set((record?.liens || []).map(l => l.text));
   const liens = parseRecordsIndex(scanRecordLines(x.records).join('\n')).filter(i => !existing.has(i.text));
   if (liens.length) {
@@ -125,8 +131,8 @@ export function scanPlan(row, x, {record = null} = {}) {
   return {changes, notes, paid, deeds, cases};
 }
 /** One-line Case history summary of what was scanned and applied. */
-export function scanSummary(plan, applied, files) {
-  const parts = [`${files} file${files === 1 ? '' : 's'} scanned`];
+export function scanSummary(plan, applied, files, source = 'scan') {
+  const parts = [source === 'worker' ? 'County worker findings reviewed' : `${files} file${files === 1 ? '' : 's'} scanned`];
   for (const c of plan.changes) if (applied.includes(c.id)) parts.push(`${c.label}: ${c.to}`);
   const skipped = plan.changes.filter(c => !applied.includes(c.id)).map(c => c.label);
   if (skipped.length) parts.push('not applied: ' + skipped.join(', '));

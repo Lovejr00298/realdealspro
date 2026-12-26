@@ -76,3 +76,7 @@
 .fl-attach-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px 28px}.fl-attach{display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px solid #94a3b8;border-radius:8px;font-size:13px;cursor:pointer;position:relative;overflow:hidden}
 .fl-attach input{position:absolute;inset:0;opacity:0;cursor:pointer}.fl-file{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:#f1f5f9;border-radius:999px;font-size:12px;overflow-wrap:anywhere}.fl-unattach{border:0;background:none;font-size:16px;min-width:28px;min-height:28px;cursor:pointer}
 .fl-zip{display:grid;gap:6px;margin-top:12px}.fl-zip textarea{width:100%;box-sizing:border-box}.fl-zip .btn{min-height:44px}
+.fl-worker-staged{background:#e0f2fe;color:#075985;border:1px solid #7dd3fc}.fl-worker-captcha{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
+.fl-sunbiz details{margin-top:2px}.fl-sunbiz ul{margin:4px 0 0 18px;padding:0}
+#v7Drawer .v7-worker-staging{display:grid;gap:8px;margin:12px 0;padding:10px;border:1px solid #7dd3fc;border-radius:12px;background:#f0f9ff}#v7Drawer .v7-worker-staging h3,#v7Drawer .v7-worker-staging p{margin:0}#v7Drawer .v7-worker-staging .btn{min-height:44px}
+.v7-proof{margin:8px 0}.v7-proof img{display:block;max-width:100%;max-height:260px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc}

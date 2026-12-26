@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --experimental-strip-types --test tests/fl-clerk.test.mjs tests/vetting.test.mjs tests/scan-docs.test.ts
+      - run: node --experimental-strip-types --test tests/fl-clerk.test.mjs tests/vetting.test.mjs tests/scan-docs.test.ts tests/worker-rules.test.ts
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -19,3 +19,4 @@ jobs:
       - run: python tests/fl-audit-mobile.py
       - run: python tests/deal-letter-mobile.py
       - run: python tests/deal-vetting-mobile.py
+      - run: python tests/worker-enrich-mobile.py

@@ -83,6 +83,20 @@ test('a scanned deceased owner routes the linked Florida record through the unch
   assert.equal(recommendedApproach({...r, deceased: true}, '2026-12-22').badge, 'ATTORNEY-ASSISTED');
 });
 
+test('worker Sunbiz evidence is a reviewable attachment, never a silent overwrite', () => {
+  const row = {c: 'Orange', caseNo: '2023-1', owner: 'VERIFY ON COMPTROLLER PARTIES TAB', sale: 30000, debt: 0};
+  const x = {...EXTRACT, remaining_balance: 25000, payouts: [], parties: [{name: 'BFI REAL ESTATE 1 LLC', role: 'Titleholder'}], former_owners: ['BFI REAL ESTATE 1 LLC'], probate_cases: [], deceased_estate: false, records: [],
+    sunbiz: {matched: true, status: 'ACTIVE', registered_agent: 'REGISTERED AGENT INC', principal_address: '100 Main St, Orlando, FL 32801', managers: [{name: 'JANE MANAGER', title: 'MGR'}]}};
+  const before = JSON.stringify(row), plan = scanPlan(row, x, {record: {previous_owner: row.owner, surplus_balance: 30000, liens: []}});
+  assert.equal(JSON.stringify(row), before);
+  const sb = plan.changes.find(c => c.id === 'sunbiz');
+  assert.ok(sb); assert.match(sb.to, /ACTIVE · Registered Agent REGISTERED AGENT INC/); assert.match(sb.to, /JANE MANAGER \(MGR\)/);
+  assert.equal(sb.sunbiz.principal_address, '100 Main St, Orlando, FL 32801');
+  assert.match(scanSummary(plan, ['owner', 'balance', 'sunbiz'], 0, 'worker'), /^County worker findings reviewed · Former owner/);
+  const person = scanPlan(row, {...x, former_owners: ['MARY SMITH'], parties: [{name: 'MARY SMITH', role: 'Titleholder'}]}, {record: {previous_owner: row.owner, surplus_balance: 30000, liens: []}});
+  assert.ok(!person.changes.some(c => c.id === 'sunbiz'), 'Sunbiz is not attached to non-entity owners');
+});
+
 test('claim packet ZIP is a valid archive named by county', () => {
   assert.equal(packetName('Orange', '2023-1'), 'Orange-County-2023-1-Claim-Packet.zip');
   assert.equal(packetName('Cobb, GA', 'EF 22/1'), 'Cobb-County-EF-22-1-Claim-Packet.zip');

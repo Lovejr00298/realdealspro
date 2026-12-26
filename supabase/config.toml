@@ -423,3 +423,6 @@ verify_jwt = false # The function verifies user sessions itself; cron and unsubs
 
 [functions.billing-connection-check]
 verify_jwt = false # Read-only checks require the existing private cron credential.
+
+[functions.worker-enrich]
+verify_jwt = false # Server-to-server county workers authenticate only with x-worker-secret / WORKER_WEBHOOK_SECRET.
