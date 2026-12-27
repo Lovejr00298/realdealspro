@@ -517,6 +517,6 @@ async function workerReviewed(r) {
   }
   renderDeals();
 }
-window.flClerk = {renderDeals, syncFromCase, updateContacts, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed};
+window.flClerk = {renderDeals, syncFromCase, updateContacts, priorContacts, records: () => records, cloudLoad, caseLock, lockFor, approachForCase, linked, applyScan, sameStreet, workerReviewed, setCounty: c => { countyFilter = c || ''; renderDeals(); }};
 init();
 if (typeof render === 'function' && surplus.some(s => s.flKey)) render();

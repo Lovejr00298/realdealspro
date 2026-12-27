@@ -108,3 +108,12 @@
 .cf-add-form .row{display:flex;gap:10px;flex-wrap:wrap}
 .cf-add-form label{display:grid;gap:3px;font-size:13px}
 .cf-add-wide{flex:1;min-width:220px}
+.onboard-card{border:2px solid #1d4ed8;border-radius:12px;padding:14px;margin:10px 0;background:#f8faff}
+.onboard-steps{margin:8px 0;padding-left:20px;display:grid;gap:12px}
+.onboard-form{display:grid;gap:8px;margin-top:6px}
+.onboard-form .row{display:flex;gap:8px;flex-wrap:wrap}
+.onboard-form input{min-width:180px}
+.onboard-sample{margin-top:10px;background:#fff}
+.onboard-county{margin-left:6px}
+.cf-catalog-pill{background:#e0e7ff;border-color:#c7d2fe}
+.cf-share{display:block;margin-top:4px}

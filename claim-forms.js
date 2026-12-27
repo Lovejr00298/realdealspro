@@ -1,6 +1,6 @@
 // Official Claim Forms library in Documents: seeded jurisdiction slots backed by private Supabase Storage,
 // upload/replace, source links, last_verified metadata, and the lookup the claim packet ZIP uses.
-import {CLAIM_TYPES, FORM_BUCKET, formPath, pickForm, mergeSlots, caseState, caseCounty, caseClaimType} from './claim-forms-rules.mjs?v=1';
+import {CLAIM_TYPES, FORM_BUCKET, formPath, pickForm, mergeSlots, caseState, caseCounty, caseClaimType} from './claim-forms-rules.mjs?v=2';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const signedIn = () => { try { return !!cloudSession?.access_token; } catch { return false; } };
@@ -30,7 +30,7 @@ async function rows(force = false) {
   if (!signedIn()) return [];
   if (!force && cache && Date.now() - cacheAt < 15000) return cache;
   try {
-    cache = await cloudRequest('/rest/v1/claim_form_library?select=id,owner_id,state,county,claim_type,path,source_url,last_verified,note,uploaded_at&order=state,county');
+    cache = await cloudRequest('/rest/v1/claim_form_library?select=id,owner_id,state,county,claim_type,path,source_url,last_verified,note,uploaded_at,is_global_catalog&order=state,county');
     cacheAt = Date.now();
     return cache;
   } catch { return cache || []; }
@@ -40,12 +40,12 @@ async function rows(force = false) {
 window.claimFormFor = async function (row) {
   if (!signedIn()) return null;
   const all = await rows();
-  return pickForm(all, caseState(row), caseCounty(row), caseClaimType(row));
+  return pickForm(all, caseState(row), caseCounty(row), caseClaimType(row), cloudSession?.user?.id || null);
 };
 window.claimFormBytes = formBytes;
 
 async function saveSlot(slot, fields) {
-  const mine = slot.owner_id && slot.id;
+  const mine = slot.owner_id && slot.id && slot.owner_id === cloudSession?.user?.id;
   if (mine) {
     await cloudRequest('/rest/v1/claim_form_library?id=eq.' + slot.id, {method: 'PATCH', headers: {Prefer: 'return=minimal'}, body: JSON.stringify(fields)});
   } else {
@@ -57,19 +57,31 @@ async function saveSlot(slot, fields) {
   cache = null;
 }
 
-let currentSlots = [], currentBox = null;
+let currentSlots = [], currentBox = null, isAdmin = null;
+async function catalogAdmin() {
+  if (isAdmin !== null) return isAdmin;
+  try {
+    const rows = await cloudRequest('/rest/v1/catalog_admins?select=user_id');
+    isAdmin = Array.isArray(rows) && rows.some(r => r.user_id === cloudSession?.user?.id);
+  } catch { isAdmin = false; }
+  return isAdmin;
+}
 async function renderLibrary(box) {
   if (!signedIn()) { box.innerHTML = '<h3>Official Claim Forms</h3><p class="small">Sign in to use the claim form library.</p>'; return; }
   box.innerHTML = '<h3>Official Claim Forms</h3><p class="small" role="status">Loading the form library…</p>';
-  const all = await rows(true), slots = mergeSlots(all);
+  const all = await rows(true), slots = mergeSlots(all, cloudSession?.user?.id || null);
   currentSlots = slots;
   if (!slots.length) { box.innerHTML = '<h3>Official Claim Forms</h3><p class="small">The form library could not be loaded. Check your connection and try again.</p>'; return; }
   const label = s => `${esc(s.state)} — ${s.county === 'STATEWIDE' ? 'Statewide' : esc(s.county) + ' County'} · ${esc(CLAIM_TYPES[s.claim_type] || s.claim_type)}`;
+  const admin = await catalogAdmin();
+  const mine = s => s.owner_id && s.owner_id === cloudSession?.user?.id;
   box.innerHTML = `<h3>Official Claim Forms</h3>
-   <p class="small">Upload each county's official claim PDF once; the claim packet ZIP then attaches it automatically to the <i>Clerk Surplus Affidavit / claim form</i> checklist slot, falling back to the statewide form when no county PDF exists. Files stay in your private cloud folder.</p>
+   <p class="small">Upload each county's official claim PDF once; the claim packet ZIP then attaches it automatically to the <i>Clerk Surplus Affidavit / claim form</i> checklist slot, falling back to the statewide form when no county PDF exists. Files stay in your private cloud folder. Slots marked <b>Shared catalog</b> are blank government PDFs the workspace owner published read-only for every subscriber.</p>
    <div class="cf-slots">${slots.map((s, i) => `<div class="cf-slot" data-cf="${i}">
-     <div class="cf-slot-head"><b>${label(s)}</b>${s.path ? ' <span class="pill surplus">PDF uploaded</span>' : ' <span class="pill cold">No PDF yet</span>'}</div>
+     <div class="cf-slot-head"><b>${label(s)}</b>${s.path ? ' <span class="pill surplus">PDF uploaded</span>' : ' <span class="pill cold">No PDF yet</span>'}${s.is_global_catalog ? ' <span class="pill cold cf-catalog-pill">Shared catalog</span>' : ''}</div>
      ${s.note ? `<p class="small">${esc(s.note)}</p>` : ''}
+     ${s.is_global_catalog && !mine(s) ? '<p class="small">Blank clerk form shared with all subscribers — download it as-is, or upload your own PDF to override it just for your account.</p>' : ''}
+     ${admin && mine(s) ? `<label class="small cf-share"><input type="checkbox" data-cf-share="${i}"${s.is_global_catalog ? ' checked' : ''}> Share this blank form read-only with all subscribers</label>` : ''}
      <div class="cf-slot-meta small">
        ${s.source_url ? `<a href="${esc(s.source_url)}" target="_blank" rel="noopener noreferrer">Official source ↗</a>` : ''}
        ${s.uploaded_at ? ' · uploaded ' + esc(new Date(s.uploaded_at).toLocaleDateString('en-US')) : ''}
@@ -100,6 +112,13 @@ function bindLibrary(box) {
   box.dataset.bound = '1';
   const out = () => box.querySelector('.cf-out');
   box.addEventListener('change', async e => {
+    const share = e.target.dataset?.cfShare;
+    if (share !== undefined && share != null) {
+      const slot = currentSlots[Number(share)];
+      try { await saveSlot(slot, {is_global_catalog: !!e.target.checked}); if (out()) out().textContent = e.target.checked ? 'Shared read-only with all subscribers as a blank catalog form.' : 'Catalog sharing removed — the PDF is private to your account again.'; await renderLibrary(box); }
+      catch (err) { e.target.checked = !e.target.checked; if (out()) out().textContent = 'Could not change sharing: ' + err.message; }
+      return;
+    }
     const up = e.target.dataset?.cfUpload, ver = e.target.dataset?.cfVerified;
     if (ver !== undefined && ver != null) {
       const slot = currentSlots[Number(ver)];
