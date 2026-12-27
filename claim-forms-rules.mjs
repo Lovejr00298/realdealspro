@@ -6,19 +6,22 @@ export const formPath = (userId, state, county, claimType) =>
   `${userId}/${state}/${String(county).replace(/[^A-Za-z0-9 _-]/g, '')}/${claimType}.pdf`;
 
 /** Best uploaded form row for a case: exact county first, then the STATEWIDE fallback. Rows without an uploaded PDF never match. */
-export function pickForm(rows, state, county, claimType) {
-  const mine = (rows || []).filter(r => r.path && r.state === state && r.claim_type === claimType);
+export function pickForm(rows, state, county, claimType, userId = null) {
   const norm = s => String(s || '').trim().toLowerCase();
+  const eligible = (rows || []).filter(r => r.path && r.state === state && r.claim_type === claimType);
+  // A subscriber's own upload always wins over the shared catalog copy of the same slot.
+  const mine = [...eligible].sort((a, b) => (b.owner_id && b.owner_id === userId ? 1 : 0) - (a.owner_id && a.owner_id === userId ? 1 : 0));
   return mine.find(r => norm(r.county) === norm(county)) || mine.find(r => norm(r.county) === 'statewide') || null;
 }
 
 /** Every slot that should be shown for a case-independent library view, merged from seeded + user rows. */
-export function mergeSlots(rows) {
+export function mergeSlots(rows, userId = null) {
   const slots = new Map();
+  const rank = r => (r.owner_id && r.owner_id === userId ? 2 : r.owner_id ? 1 : 0) * 10 + (r.path ? 1 : 0);
   for (const r of rows || []) {
     const key = [r.state, r.county, r.claim_type].join('|');
     const cur = slots.get(key);
-    if (!cur || (r.owner_id && !cur.owner_id) || (r.path && !cur.path)) slots.set(key, r);
+    if (!cur || rank(r) >= rank(cur)) slots.set(key, r);
   }
   return [...slots.values()].sort((a, b) => [a.state, a.county, a.claim_type].join('|').localeCompare([b.state, b.county, b.claim_type].join('|')));
 }

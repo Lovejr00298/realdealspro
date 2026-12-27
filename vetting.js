@@ -1,7 +1,7 @@
 // Deal Details vetting: Scan screenshot / PDF with Review & Apply, split county portal buttons with spelling-variant chips,
 // 30/14/7-day deadline alerts, and checklist file attachments bundled into a county-named claim packet ZIP.
 import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath} from './vetting-rules.mjs?v=4';
-import {claimFormItemId, officialFormName, caseState, caseCounty} from './claim-forms-rules.mjs?v=1';
+import {claimFormItemId, officialFormName, caseState, caseCounty} from './claim-forms-rules.mjs?v=2';
 import {lastFirstName, isPlaceholderOwner} from './fl-clerk-core.mjs?v=4';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

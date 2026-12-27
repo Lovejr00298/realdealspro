@@ -15,6 +15,7 @@ SEED_ROWS = [
     {'id': 2, 'owner_id': None, 'state': 'FL', 'county': 'Leon', 'claim_type': 'tax_deed', 'path': None, 'source_url': 'https://www.leonclerk.com', 'last_verified': None, 'uploaded_at': None, 'note': 'Leon County Clerk tax deed surplus.'},
     {'id': 3, 'owner_id': None, 'state': 'AL', 'county': 'STATEWIDE', 'claim_type': 'tax_deed', 'path': None, 'source_url': 'https://www.revenue.alabama.gov', 'last_verified': None, 'uploaded_at': None, 'note': 'Alabama statewide excess-proceeds form ADV-LD-PR.'},
     {'id': 4, 'owner_id': None, 'state': 'NC', 'county': 'STATEWIDE', 'claim_type': 'foreclosure', 'path': None, 'source_url': 'https://www.nccourts.gov', 'last_verified': None, 'uploaded_at': None, 'note': 'North Carolina has no blank county surplus form: attorney-filed Superior Court special proceeding.'},
+    {'id': 5, 'owner_id': 'owner0000-0000-0000-0000-000000000000', 'state': 'FL', 'county': 'Polk', 'claim_type': 'tax_deed', 'path': 'owner0000-0000-0000-0000-000000000000/FL/Polk/tax_deed.pdf', 'source_url': 'https://www.polkcountyclerk.net', 'last_verified': '2026-12-01', 'uploaded_at': '2026-12-01T00:00:00Z', 'note': 'Blank clerk tax deed surplus claim form.', 'is_global_catalog': True},
 ]
 RECORDS = [
     {'state': 'FL', 'county': 'Orange', 'certificate_number': '2023-001', 'previous_owner': 'ROBERT J TESTER', 'legal_address': '123 MAIN STREET', 'mailing_address': '9 Bay Dr, Orlando, FL 32801',
@@ -68,7 +69,12 @@ with sync_playwright() as p:
         expect(box).to_contain_text('ADV-LD-PR')
         expect(box).to_contain_text('attorney-filed Superior Court special proceeding')
         expect(box.locator('.pill.cold').first).to_have_text('No PDF yet')
-        assert box.locator('.cf-slot').count() == 4
+        assert box.locator('.cf-slot').count() == 5
+        polk = box.locator('.cf-slot', has_text='Polk County')
+        expect(polk.locator('.cf-catalog-pill')).to_have_text('Shared catalog')
+        expect(polk).to_contain_text('shared with all subscribers')
+        assert polk.locator('input[type=file]').count() == 1, 'subscribers can still override a catalog form for their own account'
+        assert box.locator('[data-cf-share]').count() == 0, 'non-admin subscribers never see the catalog share toggle'
         # Upload the official Orange PDF into the private bucket
         orange = box.locator('.cf-slot', has_text='Orange County')
         orange.locator('input[type=file]').set_input_files({'name': 'orange-claim.pdf', 'mimeType': 'application/pdf', 'buffer': FORM_BYTES})
@@ -76,6 +82,11 @@ with sync_playwright() as p:
         expect(orange.locator('.pill.surplus')).to_have_text('PDF uploaded')
         assert posts and posts[0]['state'] == 'FL' and posts[0]['county'] == 'Orange' and posts[0]['claim_type'] == 'tax_deed' and posts[0]['path'].endswith('/FL/Orange/tax_deed.pdf'), posts
         assert posts[0]['owner_id'] == '00000000-0000-0000-0000-000000000001'
+        # Overriding a shared catalog slot POSTs a new subscriber-owned row instead of patching the owner's row
+        polk.locator('input[type=file]').set_input_files({'name': 'polk-mine.pdf', 'mimeType': 'application/pdf', 'buffer': FORM_BYTES})
+        expect(box.locator('.cf-out')).to_contain_text('uploaded', timeout=8000)
+        assert posts[-1]['county'] == 'Polk' and posts[-1]['owner_id'] == '00000000-0000-0000-0000-000000000001' and posts[-1]['path'].endswith('/FL/Polk/tax_deed.pdf'), posts[-1]
+        assert 'is_global_catalog' not in posts[-1] or not posts[-1]['is_global_catalog']
         # Verification date editor persists
         orange.locator('input[type=date]').fill('2026-12-20')
         orange.locator('input[type=date]').blur()
