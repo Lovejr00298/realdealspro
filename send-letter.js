@@ -117,7 +117,9 @@ window.v7SendLetter = async function (kind, index) {
     if (blocked) { send.disabled = true; send.title = blocked; out.textContent = blocked + ' Nothing will be sent.'; }
     form.hidden = true; review.hidden = false; review.scrollIntoView({block: 'start'});
     review.querySelector('#letterBack').onclick = () => { review.hidden = true; form.hidden = false; };
+    import('./usage-meters.mjs?v=1').then(m => m.renderMeters(review)).catch(() => {});
     send.onclick = async () => {
+      try { if (await (await import('./usage-meters.mjs?v=1')).capGuard('letter', out)) return; } catch {}
       send.disabled = true; review.querySelector('#letterBack').disabled = true;
       out.textContent = 'Sending to Lob…';
       try {

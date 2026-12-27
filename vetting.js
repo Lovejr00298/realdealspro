@@ -77,7 +77,7 @@ function openScan(index) {
    <ul id="v7ScanList" class="small"></ul>
    <p id="v7ScanOut" class="small" role="status"></p>
    <div id="v7ScanReview"></div>
-   <div class="v7-scan-actions"><button type="button" class="btn" id="v7ScanRun" disabled>Scan files</button><button type="button" class="btn ghost" id="v7ScanClose">Cancel</button></div>`;
+   <div class="v7-scan-actions"><button type="button" class="btn" id="v7ScanRun" disabled>Scan files</button><span data-um-kind="scan" class="um small"></span><button type="button" class="btn ghost" id="v7ScanClose">Cancel</button></div>`;
   document.body.append(d); d.showModal();
   const $ = id => d.querySelector('#' + id), out = $('v7ScanOut');
   let ready = false, files = [];
@@ -95,13 +95,16 @@ function openScan(index) {
     out.textContent = problem || (ready ? `${files.length} file${files.length === 1 ? '' : 's'} ready to scan.` : out.textContent);
     $('v7ScanRun').disabled = !ready || !files.length;
   });
+  import('./usage-meters.mjs?v=1').then(m => m.renderMeters(d)).catch(() => {});
   $('v7ScanRun').addEventListener('click', async () => {
-    const run = $('v7ScanRun'); run.disabled = true; out.textContent = `Reading ${files.length} file${files.length === 1 ? '' : 's'}… this can take up to a minute.`;
+    const run = $('v7ScanRun');
+    try { if (await (await import('./usage-meters.mjs?v=1')).capGuard('scan', out)) return; } catch {}
+    run.disabled = true; out.textContent = `Reading ${files.length} file${files.length === 1 ? '' : 's'}… this can take up to a minute.`;
     try {
       const payload = await Promise.all(files.map(async f => ({name: f.name, type: f.type, data: await readB64(f)})));
       const data = await scanApi({files: payload, context: {county: row.c, caseNo: row.caseNo, owner: row.owner}});
       if (!data?.extract) throw Error('The scanner returned no result. Nothing was changed.');
-      out.textContent = ''; review(d, index, data.extract, files.length);
+      out.textContent = ''; import('./usage-meters.mjs?v=1').then(m => m.renderMeters(d)).catch(() => {}); review(d, index, data.extract, files.length);
     } catch (err) { out.textContent = err.message; run.disabled = false; }
   });
 }

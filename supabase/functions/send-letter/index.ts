@@ -98,6 +98,11 @@ if (import.meta.main) Deno.serve(async req => {
   const { data: blocked } = await db.from('outreach_suppression').select('contact').eq('contact', contact).maybeSingle();
   if (blocked) return reply(409, { error: 'This address is on your do-not-contact list.' });
   const campaignKey = 'letter:' + p.caseKey + ':' + p.idempotencyKey, cost = letterCost(p.mailClass);
+  // Plan-tier monthly letter allowance: the spend is recorded before the Lob call so a crash
+  // can never exceed the cap. Lob idempotency still protects against double-sends.
+  const { data: meter, error: meterError } = await db.rpc('v7_use_feature', { p_kind: 'letter' });
+  if (meterError) return reply(503, { error: 'Usage meter unavailable. Try again shortly; nothing was sent.' });
+  if (!meter?.allowed) return reply(402, { error: meter?.error || 'Monthly letter allowance reached.', code: 'letter_cap', upgrade: true, usage: meter });
   let r: Response, data: Lob & { error?: { message?: string } };
   try {
     r = await fetch('https://api.lob.com/v1/letters', {

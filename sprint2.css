@@ -117,3 +117,11 @@
 .onboard-county{margin-left:6px}
 .cf-catalog-pill{background:#e0e7ff;border-color:#c7d2fe}
 .cf-share{display:block;margin-top:4px}
+
+.legal-links{display:block;margin-top:4px}
+.legal-link{background:none;border:none;color:#1d4ed8;text-decoration:underline;cursor:pointer;font:inherit;padding:2px}
+.legal-modal{max-width:560px;width:92vw;border-radius:12px;padding:18px}
+.legal-body{font-size:14px;line-height:1.5}
+.legal-body p{margin:0 0 10px}
+.um{color:#475569;margin-left:6px;font-size:12px}
+.um-out{color:#b91c1c;font-weight:700}
