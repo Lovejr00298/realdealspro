@@ -163,7 +163,7 @@ function revealBlock(r) {
   const overridden = r.override_encumbered && dealFlags(r).encumbered ? `<p class="small fl-override">Encumbered lock overridden ${r.override_at ? 'on ' + esc(day(r.override_at.slice(0, 10))) : ''}. <button type="button" class="btn ghost fl-inline" data-fl-act="relock" data-key="${key}">Restore lock</button></p>` : '';
   if (!route.locked) {
     const via = {offsite_mailing: 'Offsite mailing address from the clerk list', probate_rep: 'Probate personal representative', strict_name: 'Strict full-name match', manual_mailing: 'Mailing address you entered', owner_of_record: 'Owner still listed on the property record'}[route.via] || 'Mailing address';
-    return `${overridden}<p class="small fl-route">Lookup target · ${esc(via)}: <b>${esc(route.target)}</b>${route.via === 'probate_rep' ? ' · name: ' + esc(route.name) : ''}</p><button type="button" class="btn orange" data-fl-act="reveal" data-key="${key}">Reveal Owner &amp; Phone (1 Credit)</button>`;
+    return `${overridden}<p class="small fl-route">Lookup target · ${esc(via)}: <b>${esc(route.target)}</b>${route.via === 'probate_rep' ? ' · name: ' + esc(route.name) : ''}</p><button type="button" class="btn orange" data-fl-act="reveal" data-key="${key}">Reveal Owner &amp; Phone (1 Credit)</button> <span data-um-kind="lookup" class="um small"></span>`;
   }
   return `<div class="fl-lock" role="group" aria-label="Skip trace locked"><p><b>🔒 Property-address skip trace locked — no credits used.</b> ${esc(route.reason)} A lookup there would return the new owner, not ${esc(r.previous_owner || 'the former owner')}. </p><details class="fl-unlock"><summary>Unlock without wasting a credit</summary>
    <label>Offsite mailing address <input data-fl-in="mail" placeholder="Street, City, FL ZIP"></label><button type="button" class="btn ghost" data-fl-act="use-mail" data-key="${key}">Use this mailing address</button>
@@ -224,6 +224,7 @@ function card(r) {
 }
 
 function renderDeals() {
+  import('./usage-meters.mjs?v=1').then(m => m.renderMeters(document.getElementById('surplusList') || document)).catch(() => {});
   const list = $('flDeals'); if (!list) return;
   const t = today(), all = records.map(r => ({...r, ...triage(r, t)}));
   const counties = [...new Set(all.map(r => r.county))].sort((a, b) => FL_COUNTY_ORDER.indexOf(a) - FL_COUNTY_ORDER.indexOf(b));
@@ -356,6 +357,7 @@ async function onClick(event) {
       b.dataset.mail = route.target;
       b.dataset.county = r.county; b.dataset.deed = r.certificate_number;
       if (lockFor(r.county, r.certificate_number)) { renderDeals(); return; }
+      try { if (await (await import('./usage-meters.mjs?v=1')).capGuard('lookup', box.querySelector('.skipResult') || out)) { b.disabled = false; return; } } catch {}
       const data = await skipTraceOwner(b);
       if (data && !data.alreadyUnlocked) { noteSkipTrace(r, data); open.add(recordKey(r)); renderDeals(); render(); }
       break;

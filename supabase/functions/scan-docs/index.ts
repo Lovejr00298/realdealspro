@@ -15,6 +15,11 @@ Deno.serve(async req => {
   let body: any;
   try { body = await req.json(); } catch { return reply(400, { error: 'Invalid request.' }); }
   if (body?.action === 'status') return reply(200, { configured: !!env('OPENAI_API_KEY') });
+  // Pooled platform OPENAI_API_KEY is metered per plan tier; the spend is recorded before the
+  // provider call so a crash can never exceed the cap, and never retried automatically.
+  const { data: meter, error: meterError } = await db.rpc('v7_use_feature', { p_kind: 'scan' });
+  if (meterError) return reply(403, { error: 'Usage meter unavailable. Try again shortly.', code: 'meter_unavailable' });
+  if (!meter?.allowed) return reply(402, { error: meter?.error || 'Monthly AI scan allowance reached.', code: 'scan_cap', upgrade: true, usage: meter });
   const out = await scanDocuments(body, env('OPENAI_API_KEY'));
   if (out.status >= 500) console.error('scan-docs', out.status, out.body.code || out.body.error);
   return reply(out.status, out.body);

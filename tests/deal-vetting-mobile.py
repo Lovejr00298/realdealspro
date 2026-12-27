@@ -171,7 +171,9 @@ with sync_playwright() as p:
         expect(drawer.locator('.v7-due-14, .v7-due-7, .v7-due-30')).to_have_count(0)
         n = len(dialogs)
         drawer.get_by_role('button', name='Reveal contact').click()
-        page.wait_for_timeout(300)
+        for _ in range(30):
+            if any('is the sold property' in m for m in dialogs[n:]): break
+            page.wait_for_timeout(150)
         assert traces == [], traces
         assert any('is the sold property' in m for m in dialogs[n:]), dialogs
         assert errors == [], errors
