@@ -301,9 +301,25 @@ function ddDocFields() {
     if (name === 'saleType') return `<label class="small">${ddFieldLabels[name]}<select name="saleType"><option value="mortgage">Mortgage foreclosure sale</option><option value="taxdeed">Tax deed / tax sale</option></select></label>`;
     const type = ddNumberFields.has(name) ? 'number" min="0" step="any' : /Date$/.test(name) ? 'date' : 'text';
     return `<label class="small">${ddFieldLabels[name]}<input name="${name}" type="${type}"${ddOptionalFields.has(name) ? '' : ' required'}></label>`;
-  }).join('');
+  }).join('') + (document.getElementById('ddDocType').value === 'surplusAgreement' ? '<p class="small" id="ddFeeCalc" role="status"></p><p class="small" id="ddFeeCalcNote"></p>' : '');
   ddRenderRules();
+  ddFeeCalcLine();
+  const picked = document.getElementById('ddCasePick')?.value;
+  if (picked !== '' && picked != null && document.getElementById('ddDocType').value === 'surplusAgreement' && !ddDocFields._filling) {
+    const record = surplus[Number(picked)];
+    if (record) { ddDocFields._filling = true; try { ddApplyCaseFill(record, ddCaseState(record), ddSaleType(record)); } finally { ddDocFields._filling = false; } }
+  }
 }
+
+function ddFeeCalcLine() {
+  const line = document.getElementById('ddFeeCalc');
+  if (!line) return;
+  const form = document.getElementById('ddDocForm');
+  const gross = Number(form?.elements.surplus?.value) || 0, pct = Number(form?.elements.feePct?.value) || 0;
+  const fee = Math.round(gross * pct) / 100, net = Math.max(0, Math.round((gross - fee) * 100) / 100);
+  line.textContent = gross > 0 && pct >= 0 ? `Verified surplus ${ddMoney(gross)} × ${pct}% = ${ddMoney(fee)} fee · owner keeps ${ddMoney(net)} (estimate — editable until the PDF is generated).` : '';
+}
+document.getElementById('ddDocForm')?.addEventListener('input', ddFeeCalcLine);
 
 function ddRenderRules() {
   const st = ddStates[document.getElementById('ddDocState').value];
@@ -608,12 +624,44 @@ function ddDocTitle(kind, state, v) {
   if (kind === 'surplusAgreement' && state === 'TN') return 'Tennessee Surplus Recovery Agreement — Tax Sale Excess Proceeds (Tenn. Code Ann. § 67-5-2702)';
   return ddDocs[kind].title;
 }
+function ddApplyCaseFill(record, state, saleType) {
+  const amount = Math.max(0, Number(record.sale) - Number(record.debt || 0));
+  const parcel = record.parcelId || (/^[\d-]{8,}$/.test(String(record.a || '')) ? record.a : '');
+  const owner = window.v7OwnerContact?.(record) || {};
+  const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : state === 'IN' ? 10 : 100);
+  const values = {client: record.owner, caseNo: record.caseNo, parcelId: parcel, county: String(record.c || '').replace(/, [A-Z]{2}$/, ''), property: record.a, saleDate: /^\d{4}-\d{2}-\d{2}$/.test(record.auction || '') ? record.auction : '',
+    salePrice: record.sale, surplus: amount, assessed: record.assessed ?? '', debt: record.debt ?? 0, feePct: fee, saleType,
+    claimantAddress: record.mail || '', claimantPhone: record.phone || owner.phone || '', claimantEmail: record.email || record.emailPreference?.email || owner.email || ''};
+  for (const [name, val] of Object.entries(values)) {
+    const field = document.querySelector(`#ddDocFields [name="${name}"]`);
+    if (field && val !== undefined && val !== null && val !== '') field.value = val;
+  }
+  // Per-subscriber case-type defaults (tiered FL tax deed, hard-capped foreclosure, out-of-state reminder).
+  if (window.feeDefaultsApi) {
+    const localDefaults = window.feeDefaultsApi.mergeRaw();
+    import('./fee-rules.mjs?v=1').then(r => {
+      const result = r.feeFor(r.caseTypeOf(state, saleType), amount, localDefaults);
+      const field = document.querySelector('#ddDocFields [name="feePct"]');
+      if (field && state !== 'IN') { field.value = result.pct; ddFeeCalcLine(); }
+      const calc = document.getElementById('ddFeeCalcNote');
+      if (calc) calc.textContent = result.note;
+    }).catch(() => {});
+  }
+}
+
 function ddUseCase(value) {
   const route = document.getElementById('ddRoute');
   const record = surplus[Number(value)];
   if (value === '' || !record) { route.textContent = ''; return; }
   const state = ddCaseState(record);
   const saleType = ddSaleType(record);
+  const stateApproach = window.v7DealApproach?.(record);
+  const isStateUnclaimed = state === 'FL' && (stateApproach?.id === 'state' || stateApproach?.badge === 'STATE CLAIM' || /escheated|state.claim/i.test(String(record.claim_status || '')));
+  if (isStateUnclaimed) {
+    document.getElementById('ddDocState').value = state;
+    import('./fee-rules.mjs?v=1').then(r => { route.textContent = r.UNCLAIMED_GUIDANCE; }).catch(() => { route.textContent = 'Florida Chapter 717 unclaimed property: use the state DFS recovery forms, not a custom fee contract.'; });
+    return;
+  }
   document.getElementById('ddDocState').value = state;
   document.getElementById('ddDocType').value = state === 'FL' && saleType === 'taxdeed' ? 'flTaxDeedClaim' : 'surplusAgreement';
   ddDocFields();
@@ -621,14 +669,7 @@ function ddUseCase(value) {
   const amount = Math.max(0, Number(record.sale) - Number(record.debt || 0));
   const parcel = record.parcelId || (/^[\d-]{8,}$/.test(String(record.a || '')) ? record.a : '');
   const owner = window.v7OwnerContact?.(record) || {};
-  const fee = Math.min(claimFeePct(), state === 'FL' && saleType === 'mortgage' ? 12 : state === 'IN' ? 10 : 100);
-  const values = {client: record.owner, caseNo: record.caseNo, parcelId: parcel, county, property: record.a, saleDate: /^\d{4}-\d{2}-\d{2}$/.test(record.auction || '') ? record.auction : '',
-    salePrice: record.sale, surplus: amount, assessed: record.assessed ?? '', debt: record.debt ?? 0, feePct: fee, saleType,
-    claimantAddress: record.mail || '', claimantPhone: record.phone || owner.phone || '', claimantEmail: record.email || record.emailPreference?.email || owner.email || ''};
-  for (const [name, val] of Object.entries(values)) {
-    const field = document.querySelector(`#ddDocFields [name="${name}"]`);
-    if (field && val !== undefined && val !== null && val !== '') field.value = val;
-  }
+  ddApplyCaseFill(record, state, saleType);
   route.textContent = state === 'OH' ? 'Ohio sheriff-sale excess funds: Ohio Surplus Recovery Agreement (Ohio Rev. Code § 2329.44) selected. The claim is a motion for distribution of excess funds in the foreclosure case; check the official forms below.'
     : state === 'TN' ? 'Tennessee tax sale: Tennessee Surplus Recovery Agreement (Tenn. Code Ann. § 67-5-2702) selected. The claim is a Chancery Court motion filed after the order confirming the sale; check the official forms below.'
     : state === 'IN' ? 'Indiana tax sale surplus: Indiana Surplus Recovery Agreement (Ind. Code § 6-1.1-24-7.5) selected. Fee is capped at 10%, and the written disclosure shows the amount on deposit and the owner\'s share after the fee. Surplus is paid by the County Auditor only after a tax deed issues.'

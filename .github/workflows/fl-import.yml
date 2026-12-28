@@ -24,3 +24,4 @@ jobs:
       - run: python tests/onboarding-mobile.py
       - run: python tests/usage-meters-mobile.py
       - run: python tests/worker-enrich-mobile.py
+      - run: python tests/fee-defaults-mobile.py
