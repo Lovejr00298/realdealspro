@@ -98,6 +98,10 @@ with sync_playwright() as p:
         page.evaluate("""() => {countyDiscovery={fetchedAt:new Date().toISOString(),counties:{Polk:{status:'ok',records:[{taxDeedId:'MOCK-CLAIM',parcelId:'12345678',reportedBalance:40000,source:'https://www.polkcountyclerk.net/'}]}},foreclosureSales:{}};go('surplus');const select=document.getElementById('discoveryCounty');if(!Array.from(select.options).some(o=>o.value==='Polk'))select.add(new Option('Polk','Polk'));select.value='Polk';showCountyDiscovery();}""")
         page.locator('#discoveryResults button').filter(has_text='Add').first.click()
         assert page.evaluate("surplus.some(r=>r.caseNo==='MOCK-CLAIM')")
+        # Adding a case now opens the editable drawer directly (v92); close it to continue the legacy flow.
+        expect(page.locator('#v7Drawer')).to_be_visible()
+        page.locator('#v7Drawer header').get_by_role('button',name='Close').click()
+        expect(page.locator('#v7Drawer')).not_to_be_visible()
         # Mock verified source/context, without changing the production scoring engine.
         page.evaluate("""() => {const r=surplus.find(r=>r.caseNo==='MOCK-CLAIM');Object.assign(r,{a:'123 Mock Street',owner:'Mock Claimant',phone:'8635550100',sale:40000,debt:10000,saleType:'mortgage',auction:'2026-10-01',assessed:100000});save();render();}""")
         card=page.locator('#surplusList .lead').filter(has_text='MOCK-CLAIM').first

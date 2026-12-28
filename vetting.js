@@ -340,6 +340,14 @@ async function officialChip(box, row, approach) {
   rowEl.insertAdjacentHTML('beforeend', `<span class="fl-file fl-official-form" title="Uploaded in Documents → Official Claim Forms">📄 ${esc(form.name)} <small>(official ${esc(form.countyLabel)} form — auto-attached)</small></span>`);
 }
 
+// Verified clerk mailing addresses from each county's own published claim form or clerk site.
+// Used only as a starting pre-fill when the subscriber has not saved their own; the field stays editable.
+const KNOWN_CLERK_ADDRESSES = {
+  Orange: 'Orange County Comptroller\nAttn: Tax Deed Dept.\nP. O. Box 38\nOrlando, FL 32802-0038',
+  Polk: 'Polk County Clerk of the Circuit Court\nTax Deeds Dept.\n255 North Broadway\nBartow, FL 33830',
+  Leon: 'Leon County Clerk of Court\n301 S. Monroe St. Suite #100 Attn: Tax Deed\nTallahassee, FL 32301',
+};
+
 window.v7Vetting = {packet(box, index, approach) {
   const row = surplus[index]; if (!row || !box) return;
   const key = caseKeyOf(row), county = countyName(row.c);
@@ -348,7 +356,7 @@ window.v7Vetting = {packet(box, index, approach) {
     const label = approach.checklist.find(i => i.id === input.dataset.flCheck)?.label || input.dataset.flCheck;
     li.insertAdjacentHTML('beforeend', `<div class="fl-attach-row"><span class="fl-files" data-fl-files="${esc(input.dataset.flCheck)}"></span><label class="fl-attach">Attach file<input type="file" multiple data-fl-attach="${esc(input.dataset.flCheck)}" aria-label="Attach file for ${esc(label)}"></label></div>`);
   }
-  const saved = settings.clerkAddresses?.[row.c] || '';
+  const saved = settings.clerkAddresses?.[row.c] || KNOWN_CLERK_ADDRESSES[row.c] || '';
   box.querySelector('.fl-packet-out').insertAdjacentHTML('beforebegin', `<div class="fl-zip"><label for="flClerkAddr">Clerk’s mailing address (${esc(county)} County)</label>
    <textarea id="flClerkAddr" rows="3" placeholder="Clerk of the Circuit Court &amp; Comptroller&#10;Attn: Tax Deed Surplus&#10;Street or P.O. Box, City, FL ZIP">${esc(saved)}</textarea>
    <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p>

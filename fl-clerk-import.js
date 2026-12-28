@@ -368,6 +368,7 @@ async function onClick(event) {
       surplus = [{a: r.legal_address || r.parcel_number || r.certificate_number, c: r.county, caseNo: r.certificate_number, owner: r.previous_owner || 'Unknown', sale: Number(r.surplus_balance) || 0, debt: 0, source: 'Florida clerk list · ' + (r.source_file || 'import'), claim_status: dealFlags(r).claimed ? 'already_claimed_or_active' : 'unverified', flClaimed: dealFlags(r).claimed, rule: r.escheat_deadline ? 'manual' : 'review', manual: r.escheat_deadline || '', auction: r.auction_date || '', trigger: '', confirmed: false, claimStage: 'Researching', parcel: r.parcel_number, mail: route.locked ? '' : route.target, skip_traced: !!r.skip_traced, contactDetails: r.skip_traced ? r.contacts : undefined, flKey: recordKey(r)}, ...surplus];
       syncCases(r);
       save(); render(); renderDeals();
+      window.v7OpenDeal?.('surplus', 0);
       break;
     }
   }
@@ -417,6 +418,7 @@ function packetSection(index) {
   const stage = row.claimStage || 'Researching', at = stage === 'Not pursuing' ? -1 : CLAIM_STAGES.indexOf(stage);
   const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Claim packet checklist');
   box.innerHTML = `<h3>Claim Packet Checklist</h3>
+   <p class="small">Checking a box only tracks your progress — nothing is mailed or filed.</p>
    <p class="small fl-packet-count">${ready} of ${a.checklist.length} documents ready</p>
    <ul class="fl-checklist">${a.checklist.map(i => `<li><label><input type="checkbox" data-fl-check="${i.id}"${done[i.id] ? ' checked' : ''}> ${esc(i.label)}</label></li>`).join('')}</ul>
    <h4>Milestones</h4><ol class="fl-miles">${MILESTONES.map(m => { const hit = at >= CLAIM_STAGES.indexOf(m); return `<li><button type="button" class="fl-mile${hit ? ' done' : ''}" data-fl-mile="${esc(m)}" aria-pressed="${hit}">${hit ? '✓ ' : ''}${esc(m)}</button></li>`; }).join('')}</ol>

@@ -142,11 +142,16 @@ with sync_playwright() as p:
         expect(m.locator('.fl-contacts')).to_contain_text('(850) 555-0100')
         m.get_by_role('button', name='Add to my cases').click()
         expect(m.get_by_role('button', name='In my cases')).to_be_disabled()
+        expect(page.locator('#v7Drawer')).to_be_visible()
+        page.locator('#v7Drawer header').get_by_role('button', name='Close').click()
+        expect(page.locator('#v7Drawer')).not_to_be_visible()
 
         # 5. Add a different offsite lead first, reveal from the pipeline case card, then confirm no double spend
         q = page.locator('.fl-deal', has_text='QUINCY').first
         cert = q.get_attribute('data-fl-key').split('|')[2]
         q.get_by_role('button', name='Add to my cases').click()
+        page.locator('#v7Drawer header').get_by_role('button', name='Close').click()
+        expect(page.locator('#v7Drawer')).not_to_be_visible()
         page.fill('#surplusSearch', cert); page.evaluate('render()')
         case = page.locator('#surplusList .lead').first
         case.get_by_role('button', name='Reveal Owner & Phone (1 Credit)').click()

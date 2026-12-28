@@ -82,7 +82,12 @@ with sync_playwright() as p:
 
         # Pipeline: encumbered case card is locked; trust case gets checklist + milestones
         hal.get_by_role('button', name='Add to my cases').click()
+        expect(page.locator('#v7Drawer')).to_be_visible()
+        page.locator('#v7Drawer header').get_by_role('button', name='Close').click()
         trust.get_by_role('button', name='Add to my cases').click()
+        expect(page.locator('#v7Drawer')).to_be_visible()
+        page.locator('#v7Drawer header').get_by_role('button', name='Close').click()
+        expect(page.locator('#v7Drawer')).not_to_be_visible()
         page.fill('#surplusSearch', '2025-0712'); page.evaluate('render()')
         hcase = page.locator('#surplusList .lead').first
         expect(hcase.locator('.fl-case-lock')).to_contain_text('ENCUMBERED')
