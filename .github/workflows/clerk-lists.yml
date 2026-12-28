@@ -125,6 +125,10 @@ jobs:
            page.select_option('#discoveryCounty', 'Pasco')
            page.locator('#discoveryResults').get_by_role('button', name='Add to my cases').click()
            expect(page.locator('#discoveryResults').get_by_role('button', name='In my cases')).to_be_disabled()
+           # v92: adding a case opens the editable drawer directly; close it to continue.
+           expect(page.locator('#v7Drawer')).to_be_visible()
+           page.locator('#v7Drawer header').get_by_role('button', name='Close').click()
+           expect(page.locator('#v7Drawer')).not_to_be_visible()
            expect(page.locator('#surplusList')).to_contain_text('2023-0045')
            expect(page.locator('#claimPipeline')).to_contain_text('Researching: ')
            page.evaluate("go('start')")
