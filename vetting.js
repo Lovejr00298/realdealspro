@@ -351,7 +351,9 @@ window.v7Vetting = {packet(box, index, approach) {
   const saved = settings.clerkAddresses?.[row.c] || '';
   box.querySelector('.fl-packet-out').insertAdjacentHTML('beforebegin', `<div class="fl-zip"><label for="flClerkAddr">Clerk’s mailing address (${esc(county)} County)</label>
    <textarea id="flClerkAddr" rows="3" placeholder="Clerk of the Circuit Court &amp; Comptroller&#10;Attn: Tax Deed Surplus&#10;Street or P.O. Box, City, FL ZIP">${esc(saved)}</textarea>
-   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p><p class="small fl-zip-out" role="status"></p></div>`);
+   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p>
+   <div class="fl-custom-contract"><b>Your own attorney-approved contract</b><p class="small">Optional: attach your own contract PDF to use it in the packet <i>in place of</i> the built-in starter template. Built-in templates are drafts — have local counsel review before execution either way.</p><span class="fl-files" data-fl-files="custom-contract"></span><label class="fl-attach">Attach contract PDF<input type="file" accept="application/pdf" data-fl-attach="custom-contract" aria-label="Attach your own attorney-approved contract PDF"></label></div>
+   <p class="small fl-zip-out" role="status"></p></div>`);
   const out = box.querySelector('.fl-zip-out');
   showFiles(box, key, row);
   syncLocal(row, key, out).then(() => showFiles(box, key, row));
@@ -359,6 +361,11 @@ window.v7Vetting = {packet(box, index, approach) {
   box.addEventListener('change', async e => {
     if (e.target.id === 'flClerkAddr') { settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: e.target.value.trim()}; save(); return; }
     const item = e.target.dataset?.flAttach; if (!item) return;
+    if (item === 'custom-contract' && (approach.id === 'state' || approach.badge === 'STATE CLAIM')) {
+      e.target.value = '';
+      import('./fee-rules.mjs?v=1').then(r => { out.textContent = r.UNCLAIMED_GUIDANCE; }).catch(() => { out.textContent = 'Chapter 717 unclaimed property uses the state DFS forms, not a custom fee contract.'; });
+      return;
+    }
     const picked = [...e.target.files], big = picked.find(f => f.size > 10 * 1024 * 1024);
     if (big) { out.textContent = `${big.name} is over 10 MB. Nothing was attached.`; e.target.value = ''; return; }
     try {
@@ -395,13 +402,16 @@ async function downloadPacket(box, index, approach, out) {
       files.push(official);
     } catch (err) { out.textContent = 'Could not load the official claim form: ' + err.message; return; }
   }
+  const custom = files.filter(f => f.item === 'custom-contract').sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
   let agreement = null, agreementNote = '';
-  try {
+  if (custom) {
+    agreementNote = '';
+  } else try {
     if (typeof ddUseCase !== 'function' || typeof ddBuildDoc !== 'function') throw Error('the document generator is not loaded');
     ddUseCase(String(index)); const doc = ddBuildDoc();
     agreement = {name: '01-Generated-Agreement-' + doc.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.html', data: doc.html};
   } catch (err) { agreementNote = String(err.message || err); }
-  const missing = approach.checklist.filter(i => !files.some(f => f.item === i.id) && !(i.id === 'agreement' && agreement));
+  const missing = approach.checklist.filter(i => !files.some(f => f.item === i.id) && !(i.id === 'agreement' && (agreement || custom)));
   if (missing.length && !confirm(`${missing.length} checklist item${missing.length === 1 ? ' has' : 's have'} no file attached:\n• ${missing.map(i => i.label).join('\n• ')}\n\nDownload the packet anyway? The missing items are listed inside.`)) { out.textContent = 'Download canceled. Attach the missing files and try again.'; return; }
   const record = linkedRecord(row), done = row.flChecklist || {};
   const cover = [`CLAIM PACKET — ${countyName(row.c)} County · Case ${row.caseNo || ''}`, '', 'MAIL TO (clerk’s mailing address):', addr, '',
@@ -409,10 +419,11 @@ async function downloadPacket(box, index, approach, out) {
     record?.escheat_deadline ? `County window ends: ${record.escheat_deadline}` : '', `Recommended approach: ${approach.badge} — ${approach.title}`, `Who runs it: ${approach.handler}`, '', 'CHECKLIST',
     ...approach.checklist.map(i => { const mine = files.filter(f => f.item === i.id).map(f => f.name); const gen = i.id === 'agreement' && agreement ? [agreement.name + ' (generated draft — attach the signed copy)'] : [];
       return `[${done[i.id] ? 'x' : ' '}] ${i.label} — ${[...mine, ...gen].join(', ') || 'MISSING'}`; }),
-    '', agreement ? `Generated agreement: ${agreement.name}` : `Generated agreement not included: ${agreementNote}`, `Prepared ${new Date().toISOString()}`].filter(l => l !== '').join('\r\n');
+    '', custom ? `Contract: ${custom.name} (subscriber-attached attorney-approved contract — the built-in template was not used)` : agreement ? `Generated agreement: ${agreement.name} (DRAFT starter template — have local counsel review before execution)` : `Generated agreement not included: ${agreementNote}`, `Prepared ${new Date().toISOString()}`].filter(l => l !== '').join('\r\n');
   const entries = [{name: '00-Clerk-Mailing-Address-and-Checklist.txt', data: cover}, ...(agreement ? [agreement] : [])];
   let n = 2;
   try {
+    if (custom) entries.push({name: '01-Contract-' + custom.name.replace(/[^A-Za-z0-9.-]+/g, '-'), data: await fileBytes(custom)});
     for (const i of approach.checklist) for (const f of files.filter(f => f.item === i.id)) entries.push({name: packetEntryName(n++, i.id, f.name), data: await fileBytes(f)});
   } catch (err) { out.textContent = 'Packet not downloaded: ' + err.message; return; }
   const name = packetName(row.c, row.caseNo), url = URL.createObjectURL(new Blob([zipFiles(entries)], {type: 'application/zip'}));
