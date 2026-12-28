@@ -5,10 +5,16 @@
   nav.innerHTML = '<button type="button" id="guideHome" class="btn ghost">⌂ Home</button><label for="guideSection" class="guide-select-label">Go to section<select id="guideSection" aria-label="Go to section"></select></label>';
   document.getElementById('subtabs').before(nav);
   const select = nav.querySelector('#guideSection');
+  const POWER_TOOLS = new Set(['dashboard', 'kanban', 'states']);
   for (const [name, views] of NAV) {
     const group = document.createElement('optgroup'); group.label = name;
-    for (const [id, label] of views) group.append(new Option("Go to "+label, id));
-    select.append(group);
+    for (const [id, label] of views) if (!POWER_TOOLS.has(id)) group.append(new Option("Go to "+label, id));
+    if (group.children.length) select.append(group);
+  }
+  {
+    const more = document.createElement('optgroup'); more.label = 'More tools (power users)';
+    for (const [name, views] of NAV) for (const [id, label] of views) if (POWER_TOOLS.has(id)) more.append(new Option("Go to "+label, id));
+    select.append(more);
   }
   function jump(view, selector) {
     if (!requireWorkspace() || go(view) === false) return;

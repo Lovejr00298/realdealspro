@@ -143,6 +143,10 @@ with sync_playwright() as p:
         packet.locator('input[data-fl-attach="id"]').set_input_files([{'name': 'Driver License.jpg', 'mimeType': 'image/jpeg', 'buffer': b'\xff\xd8\xff jpeg'}])
         expect(packet.locator('[data-fl-files="id"] .fl-file')).to_contain_text('Driver License.jpg')
         assert 'this device' not in packet.locator('[data-fl-files="id"]').inner_text(), 'attachment synced to the private cloud bucket, not browser-only storage'
+        # v92: Orange now pre-fills the verified clerk mailing address when empty (still editable)
+        assert 'Orange County Comptroller' in packet.locator('#flClerkAddr').input_value(), 'verified clerk address pre-filled'
+        assert 'P. O. Box 38' in packet.locator('#flClerkAddr').input_value()
+        packet.locator('#flClerkAddr').fill('')
         packet.get_by_role('button', name='Download Claim Packet (.zip)').click()
         expect(packet.locator('.fl-zip-out')).to_contain_text('Add the clerk’s mailing address first')
         packet.locator('#flClerkAddr').fill('Orange County Comptroller — Tax Deed Surplus\nP.O. Box 38, Orlando, FL 32802')
