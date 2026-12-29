@@ -85,7 +85,25 @@ jobs:
               body = doc.locator('body').text_content()
               for s in ['DRAFT TEMPLATE', 'do not need an attorney', 'Acme Surplus LLC', '$4,000.00', '12% of the surplus', '60 days after']:
                   assert s in body, s
+              # independent notary section pre-populated on the printed packet (Hillsborough -> RON-eligible rule)
+              for s in ['Signing instructions', 'TIP Notary Specialists', 'Latasha Murphy', '863-220-1187', 'info@tipnotaryspecialists.com', 'verify county clerk acceptance before scheduling']:
+                  assert s in body, s
+              assert 'does not allow remote online notarization' not in body
               doc.screenshot(path='/tmp/dd_doc.png', full_page=False); doc.close()
+              # editable defaults: override company + Polk county rule banner
+              nd = page.locator('#ddNotaryDetails')
+              assert nd.locator('[name=notaryCompany]').input_value() == 'TIP Notary Specialists'
+              nd.locator('summary').click()
+              nd.locator('[name=notaryCompany]').fill('Acme Signing Co')
+              page.locator('#ddDocFields [name=county]').fill('Polk')
+              expect(page.locator('#ddSignRule')).to_contain_text('does not allow remote online notarization')
+              with ctx.expect_page() as pop2:
+                  page.get_by_role('button', name='Generate document').click()
+              doc2 = pop2.value; doc2.wait_for_load_state()
+              body2 = doc2.locator('body').text_content()
+              for s in ['Acme Signing Co', 'In-person mobile notary required — Polk County does not allow remote online notarization (RON).']:
+                  assert s in body2, s
+              doc2.close()
               page.select_option('#ddDocState', 'GA'); expect(page.locator('#ddRules')).to_contain_text('48-4-5')
               page.select_option('#ddDocState', 'OH'); expect(page.locator('#ddRules')).to_contain_text('2329.44'); expect(page.locator('#ddRules')).to_contain_text('Motion for Distribution of Excess Funds')
               page.select_option('#ddDocState', 'TN'); expect(page.locator('#ddRules')).to_contain_text('67-5-2702'); expect(page.locator('#ddRules')).to_contain_text('Motion to Claim Excess Sale Proceeds')
