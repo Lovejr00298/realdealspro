@@ -1,5 +1,5 @@
 // Send letter: editable recipient + template, exact cost preview, one Lob request only after the user confirms.
-import {MAIL_CLASSES, defaultLetter, fmtCost, letterCost, letterDetail, letterProblem} from './letter-rules.mjs?v=1';
+import {MAIL_CLASSES, defaultLetter, fmtCost, formatMailing, letterCost, letterDetail, letterProblem, titleCaseName} from './letter-rules.mjs?v=2';
 
 const listOf = kind => kind === 'surplus' ? surplus : leads;
 const caseKeyOf = (kind, row) => kind === 'surplus' ? ['surplus', row.c, row.caseNo || row.a].join(':') : ['lead', row.a].join(':');
@@ -69,15 +69,16 @@ window.v7SendLetter = async function (kind, index) {
   $('#letterCancel').onclick = close;
   d.addEventListener('close', () => d.remove());
   d.showModal();
-  $('#letterName').value = String(row.owner || '').slice(0, 40);
-  $('#letterAddress').value = onProperty ? '' : mailing;
+  $('#letterName').value = titleCaseName(row.owner || '');
+  $('#letterAddress').value = onProperty ? '' : formatMailing(mailing);
   $('#letterAddressNote').textContent = onProperty ? 'The saved mailing address matches the property, so it was left blank. Enter a verified off-site address.' : mailing ? '' : 'No off-site mailing address on file yet.';
   const verified = $('#letterVerified');
   if (!row.a && !caseNo) verified.disabled = true;
   let edited = false;
   const draft = () => defaultLetter({kind: kind === 'surplus' ? 'surplus' : 'lead', name: $('#letterName').value, brand, address: row.a || '', caseNo, verified: verified.checked});
   const body = $('#letterBody');
-  body.value = draft();
+  body.value = String(row.letterDraft?.body || '').trim() || draft();
+  if (row.letterDraft?.body) edited = true;
   body.addEventListener('input', () => { edited = true; });
   $('#letterName').addEventListener('input', () => { if (!edited) body.value = draft(); });
   verified.addEventListener('change', () => {

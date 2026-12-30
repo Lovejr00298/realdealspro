@@ -1,6 +1,6 @@
 // Deal Details vetting: Scan screenshot / PDF with Review & Apply, split county portal buttons with spelling-variant chips,
 // 30/14/7-day deadline alerts, and checklist file attachments bundled into a county-named claim packet ZIP.
-import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath} from './vetting-rules.mjs?v=4';
+import {portalLinks, nameVariants, deadlineAlert, scanPlan, scanSummary, zipFiles, packetName, packetEntryName, clerkAddressProblem, countyName, ATTACH_BUCKET, caseFolder, attachmentPath, parseAttachmentPath, KNOWN_CLERK_ADDRESSES} from './vetting-rules.mjs?v=5';
 import {claimFormItemId, officialFormName, caseState, caseCounty} from './claim-forms-rules.mjs?v=2';
 import {lastFirstName, isPlaceholderOwner} from './fl-clerk-core.mjs?v=4';
 
@@ -340,13 +340,7 @@ async function officialChip(box, row, approach) {
   rowEl.insertAdjacentHTML('beforeend', `<span class="fl-file fl-official-form" title="Uploaded in Documents → Official Claim Forms">📄 ${esc(form.name)} <small>(official ${esc(form.countyLabel)} form — auto-attached)</small></span>`);
 }
 
-// Verified clerk mailing addresses from each county's own published claim form or clerk site.
-// Used only as a starting pre-fill when the subscriber has not saved their own; the field stays editable.
-const KNOWN_CLERK_ADDRESSES = {
-  Orange: 'Orange County Comptroller\nAttn: Tax Deed Dept.\nP. O. Box 38\nOrlando, FL 32802-0038',
-  Polk: 'Polk County Clerk of the Circuit Court\nTax Deeds Dept.\n255 North Broadway\nBartow, FL 33830',
-  Leon: 'Leon County Clerk of Court\n301 S. Monroe St. Suite #100 Attn: Tax Deed\nTallahassee, FL 32301',
-};
+// KNOWN_CLERK_ADDRESSES lives in vetting-rules.mjs (shared, unit-tested).
 
 window.v7Vetting = {packet(box, index, approach) {
   const row = surplus[index]; if (!row || !box) return;
@@ -359,7 +353,7 @@ window.v7Vetting = {packet(box, index, approach) {
   const saved = settings.clerkAddresses?.[row.c] || KNOWN_CLERK_ADDRESSES[row.c] || '';
   box.querySelector('.fl-packet-out').insertAdjacentHTML('beforebegin', `<div class="fl-zip"><label for="flClerkAddr">Clerk’s mailing address (${esc(county)} County)</label>
    <textarea id="flClerkAddr" rows="3" placeholder="Clerk of the Circuit Court &amp; Comptroller&#10;Attn: Tax Deed Surplus&#10;Street or P.O. Box, City, FL ZIP">${esc(saved)}</textarea>
-   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p>
+   <button type="button" class="btn" data-fl-zip>Download Claim Packet (.zip)</button> <button type="button" class="btn ghost" data-fl-notary-packet>Build Notary Packet</button><p class="small">Attached files sync to your private cloud folder, so a file added on your phone appears here on desktop. The archive includes the generated agreement and the clerk’s mailing address.</p>
    <div class="fl-custom-contract"><b>Your own attorney-approved contract</b><p class="small">Optional: attach your own contract PDF to use it in the packet <i>in place of</i> the built-in starter template. Built-in templates are drafts — have local counsel review before execution either way.</p><span class="fl-files" data-fl-files="custom-contract"></span><label class="fl-attach">Attach contract PDF<input type="file" accept="application/pdf" data-fl-attach="custom-contract" aria-label="Attach your own attorney-approved contract PDF"></label></div>
    <p class="small fl-zip-out" role="status"></p></div>`);
   const out = box.querySelector('.fl-zip-out');
@@ -394,8 +388,42 @@ window.v7Vetting = {packet(box, index, approach) {
       return;
     }
     if (e.target.closest('[data-fl-zip]')) downloadPacket(box, index, approach, out);
+    if (e.target.closest('[data-fl-notary-packet]')) openNotaryPacket(box, index, out);
   });
 }};
+
+
+// 1-tap printable Claim Worksheet & Cover Sheet for the notary packet. Uses the same
+// clerk-destination pre-fill as the zip export; identical for CSV-imported and manual cases.
+function notaryWorksheetData(row, clerkAddress) {
+  const record = linkedRecord(row);
+  return {
+    county: countyName(row.c), clerkAddress,
+    owner: row.owner || record?.previous_owner || '',
+    mailing: row.mail || record?.mailing_address || '',
+    caseNo: row.caseNo || record?.certificate_number || '',
+    parcel: row.parcel || record?.parcel_number || '',
+    saleDate: row.auction || record?.auction_date || '',
+    surplus: usd(record ? record.surplus_balance : Math.max(0, Number(row.sale || 0) - Number(row.debt || 0)))
+  };
+}
+
+function openNotaryPacket(box, index, out) {
+  const row = surplus[index]; if (!row) return;
+  if (!window.ddNotary?.notaryWorksheetHtml) { out.textContent = 'The notary worksheet module is still loading — try again in a moment.'; return; }
+  const addr = box.querySelector('#flClerkAddr')?.value.trim() || settings.clerkAddresses?.[row.c] || KNOWN_CLERK_ADDRESSES[row.c] || '';
+  const html = window.ddNotary.notaryWorksheetHtml(notaryWorksheetData(row, addr));
+  const url = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+  const win = window.open(url, '_blank');
+  if (!win) {
+    const a = document.createElement('a'); a.href = url; a.download = 'Claim-Worksheet-' + String(row.caseNo || 'case').replace(/[^A-Za-z0-9]+/g, '-') + '.html'; a.click();
+  }
+  surplus[index] = typeof window.v7CaseEvent === 'function' ? window.v7CaseEvent(surplus[index], 'Notary packet worksheet built', 'Printable claim worksheet and cover sheet generated.') : surplus[index];
+  save();
+  out.textContent = 'Claim Worksheet & Cover Sheet generated — review before printing.';
+}
+
+window.v7NotaryPacket = {open: openNotaryPacket, data: notaryWorksheetData};
 
 async function downloadPacket(box, index, approach, out) {
   const row = surplus[index], addr = box.querySelector('#flClerkAddr').value.trim(), problem = clerkAddressProblem(addr);
@@ -428,7 +456,12 @@ async function downloadPacket(box, index, approach, out) {
     ...approach.checklist.map(i => { const mine = files.filter(f => f.item === i.id).map(f => f.name); const gen = i.id === 'agreement' && agreement ? [agreement.name + ' (generated draft — attach the signed copy)'] : [];
       return `[${done[i.id] ? 'x' : ' '}] ${i.label} — ${[...mine, ...gen].join(', ') || 'MISSING'}`; }),
     '', custom ? `Contract: ${custom.name} (subscriber-attached attorney-approved contract — the built-in template was not used)` : agreement ? `Generated agreement: ${agreement.name} (DRAFT starter template — have local counsel review before execution)` : `Generated agreement not included: ${agreementNote}`, `Prepared ${new Date().toISOString()}`].filter(l => l !== '').join('\r\n');
-  const entries = [{name: '00-Clerk-Mailing-Address-and-Checklist.txt', data: cover}, ...(agreement ? [agreement] : [])];
+  let worksheet = null;
+  if (window.ddNotary?.notaryWorksheetHtml) {
+    const data = notaryWorksheetData(row, addr);
+    worksheet = {name: '01-Claim-Worksheet-and-Cover-Sheet.html', data: window.ddNotary.notaryWorksheetHtml(data)};
+  }
+  const entries = [{name: '00-Clerk-Mailing-Address-and-Checklist.txt', data: cover}, ...(worksheet ? [worksheet] : []), ...(agreement ? [agreement] : [])];
   let n = 2;
   try {
     if (custom) entries.push({name: '01-Contract-' + custom.name.replace(/[^A-Za-z0-9.-]+/g, '-'), data: await fileBytes(custom)});

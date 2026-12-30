@@ -1,6 +1,6 @@
 // Find Deals → Florida clerk CSV/Excel importer, statutory triage, deal cards and credit-safe skip tracing.
 import {FL_PINNED, FL_COUNTY_ORDER, FIELDS, FIELD_ALIASES, STATUS, ENTITY_LABELS, entityType, WEBHOOK_MIN, parseDelimited, parseXlsx, normalizeRows, mergeRecords, sortDeals, recordKey, skipTraceRoute, lastFirstName, sameOwner, triage, sheetsPayload, dealFlags, recommendedApproach, parseRecordsIndex, classifyDocket, LIEN_DOCS, DOCKET_KINDS, MILESTONES, sameStreet} from './fl-clerk-core.mjs?v=4';
-import {deadlineAlert} from './vetting-rules.mjs?v=4';
+import {deadlineAlert, clerkCheckEmail, KNOWN_CLERK_ADDRESSES} from './vetting-rules.mjs?v=5';
 
 const STORE = 'rdp_fl_clerk_v1';
 const TRACKER = 'SQPR EquitySurplusPro — Master Deal & Partner Pipeline Tracker';
@@ -15,6 +15,7 @@ let records = [];
 try { records = JSON.parse(localStorage.getItem(STORE) || '[]'); if (!Array.isArray(records)) records = []; } catch { records = []; }
 const WORKER_FILTER = '__worker__';
 let pending = null, countyFilter = '', showEscheated = false, cloudLoadedFor = null;
+const selected = new Set();
 const open = new Set(), auditOpen = new Set();
 const norm = v => String(v ?? '').trim().toUpperCase();
 
@@ -219,11 +220,12 @@ function card(r) {
   ${approachBox(r)}
   <button type="button" class="btn ghost fl-audit-btn" data-fl-act="audit" data-key="${key}" aria-expanded="${auditOpen.has(recordKey(r))}">Run Lien &amp; Docket Audit</button>
   ${auditOpen.has(recordKey(r)) ? auditPanel(r) : ''}
-  <div class="fl-actions">${r.worker_enrichment ? `<button type="button" class="btn fl-worker-review" data-fl-act="worker-review" data-key="${key}">${r.worker_enrichment.captcha ? 'Review CAPTCHA note' : 'Review &amp; Apply worker findings'}</button>` : ''}<button type="button" class="btn" data-fl-act="add" data-key="${key}"${inCases ? ' disabled' : ''}>${inCases ? 'In my cases' : 'Add to my cases'}</button>${revealBlock(r)}<div class="skipResult small" aria-live="polite"></div></div>
+  <div class="fl-actions"><label class="fl-sel small"><input type="checkbox" class="fl-select" data-fl-select="${key}"${selected.has(recordKey(r)) ? ' checked' : ''}> Select for batch</label><button type="button" class="btn ghost" data-fl-act="notary-packet" data-key="${key}">Build Notary Packet</button>${r.worker_enrichment ? `<button type="button" class="btn fl-worker-review" data-fl-act="worker-review" data-key="${key}">${r.worker_enrichment.captcha ? 'Review CAPTCHA note' : 'Review &amp; Apply worker findings'}</button>` : ''}<button type="button" class="btn" data-fl-act="add" data-key="${key}"${inCases ? ' disabled' : ''}>${inCases ? 'In my cases' : 'Add to my cases'}</button>${revealBlock(r)}<div class="skipResult small" aria-live="polite"></div></div>
  </article>`;
 }
 
 function renderDeals() {
+  wirePreset();
   import('./usage-meters.mjs?v=1').then(m => m.renderMeters(document.getElementById('surplusList') || document)).catch(() => {});
   const list = $('flDeals'); if (!list) return;
   const t = today(), all = records.map(r => ({...r, ...triage(r, t)}));
@@ -243,6 +245,125 @@ function renderDeals() {
   const enc = shown.filter(r => r.rank === 2).length, claimed = shown.filter(r => r.rank === 3).length;
   $('flSummary').textContent = all.length ? `${enc || claimed ? enc + ' encumbered and ' + claimed + ' already claimed are sorted below clean deals. ' : ''}${active.length} active · ${urgent.length} urgent (90 days or less) · ${escheated} past the county window${showEscheated ? '' : ' (hidden)'} · ${money(total)} in active county surplus. Sorted: active and urgent first, largest balance first.` : '';
   list.innerHTML = shown.slice(0, 300).map(card).join('') + (shown.length > 300 ? `<p class="small">Showing the top 300 of ${shown.length}. Pick a county to narrow the list.</p>` : '') || (all.length ? '<p class="small">No leads match this filter.</p>' : '');
+  renderBatchBar(shown);
+}
+
+
+// ---- Batch selection: notary-only preset, combined clerk email, queued drafts ----
+function batchRows() {
+  return records.filter(r => selected.has(recordKey(r)));
+}
+
+function renderBatchBar(shown) {
+  let bar = $('flBatchBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'flBatchBar';
+    $('flDeals')?.parentNode?.insertBefore(bar, $('flDeals'));
+  }
+  const rows = batchRows().filter(r => records.some(x => recordKey(x) === recordKey(r)));
+  if (!rows.length) { bar.innerHTML = ''; bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = `<div class="fl-batch" role="group" aria-label="Batch actions"><b>${rows.length} selected</b>
+   <button type="button" class="btn" data-batch="save">Save, record docket checks &amp; queue drafts</button>
+   <button type="button" class="btn ghost" data-batch="email">Copy clerk check email</button>
+   <button type="button" class="btn ghost" data-batch="clear">Clear selection</button>
+   <p class="small" role="status" data-batch-out></p>
+   <p class="small">Safety stops unchanged: no numbers are auto-called, no mismatched third-party addresses are auto-emailed, and no live Lob postage is ever sent automatically — drafts are previews for your review only.</p></div>`;
+}
+
+async function batchSave(out) {
+  if (!requireWorkspace()) return;
+  const rows = batchRows();
+  let added = 0, drafts = 0, checks = 0;
+  const at = new Date().toISOString();
+  for (const r of rows) {
+    if (await queueLetterDraft(r)) drafts++;
+    if (!r.verification_requested_at) { r.verification_requested_at = at; checks++; }
+    if (addRowToCases(r)) added++;
+    persist();
+  }
+  save(); render(); renderDeals();
+  const fresh = document.querySelector('#flBatchBar [data-batch-out]') || out;
+  fresh.textContent = `Done: ${added} added to my cases (${rows.length - added} already there), ${checks} clerk verification checks recorded, ${drafts} draft letter previews queued. Nothing was sent — open each case's Send letter dialog to review its draft.`;
+}
+
+async function batchEmail(out, button) {
+  const rows = batchRows();
+  if (!rows.length) { out.textContent = 'Select rows first.'; return; }
+  const byCounty = new Map();
+  for (const r of rows) {
+    const list = byCounty.get(r.county) || [];
+    list.push(r);
+    byCounty.set(r.county, list);
+  }
+  const at = new Date().toISOString();
+  const parts = [];
+  for (const [county, list] of byCounty) {
+    parts.push(clerkCheckEmail(county, list));
+    for (const r of list) {
+      if (!r.verification_requested_at) r.verification_requested_at = at;
+      persist();
+    }
+  }
+  await copy(parts.join('\n\n---\n\n'), button);
+  out.textContent = `Copied one combined verification email covering ${rows.length} certificate(s) in ${byCounty.size} county(ies). Review and send it yourself — nothing is emailed automatically.`;
+}
+
+function wireBatchBar() {
+  $('flDeals')?.parentNode?.addEventListener('click', async e => {
+    const sel = e.target.closest('[data-fl-select]');
+    if (sel) {
+      if (sel.checked) selected.add(sel.dataset.flSelect); else selected.delete(sel.dataset.flSelect);
+      renderDeals();
+      return;
+    }
+    const action = e.target.closest('[data-batch]');
+    if (!action) return;
+    const out = action.closest('.fl-batch').querySelector('[data-batch-out]');
+    if (action.dataset.batch === 'clear') { selected.clear(); renderDeals(); return; }
+    if (action.dataset.batch === 'save') { action.disabled = true; try { await batchSave(out); } finally { action.disabled = false; } return; }
+    if (action.dataset.batch === 'email') { await batchEmail(out, action); return; }
+  }, true);
+}
+
+function wirePreset() {
+  const controls = $('flControls');
+  if (!controls || $('flNotaryPreset')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn orange';
+  btn.id = 'flNotaryPreset';
+  btn.textContent = 'Queue Notary-Only Batch';
+  btn.title = 'Selects every visible row that is an individual owner with an offsite mailing address, $10,000+ reported surplus, and an active county claim window.';
+  btn.addEventListener('click', () => {
+    const t = today();
+    const scope = records.filter(r => !countyFilter || countyFilter === WORKER_FILTER || r.county === countyFilter);
+    const matches = scope.filter(r => notaryPresetMatch({...r}));
+    selected.clear();
+    for (const r of matches) selected.add(recordKey(r));
+    renderDeals();
+    const out = document.querySelector('[data-batch-out]');
+    if (!matches.length) $('flSummary').textContent = 'No rows match the notary-only batch (individual owner + offsite mailing + $10,000+ + active county window) in the current filter.';
+  });
+  controls.append(btn);
+}
+
+// Printable Claim Worksheet & Cover Sheet straight from a clerk card — same output as the case-drawer button.
+function buildNotaryPacketFromClerkRow(r) {
+  if (!window.ddNotary?.notaryWorksheetHtml) return;
+  const addr = settings.clerkAddresses?.[r.county] || KNOWN_CLERK_ADDRESSES[r.county] || '';
+  const html = window.ddNotary.notaryWorksheetHtml({
+    county: r.county, clerkAddress: addr, owner: r.previous_owner || '',
+    mailing: r.mailing_address || '', caseNo: r.certificate_number || '',
+    parcel: r.parcel_number || '', saleDate: r.auction_date || '',
+    surplus: money(r.surplus_balance)
+  });
+  const url = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+  const win = window.open(url, '_blank');
+  if (!win) {
+    const a = document.createElement('a'); a.href = url; a.download = 'Claim-Worksheet-' + String(r.certificate_number || 'case').replace(/[^A-Za-z0-9]+/g, '-') + '.html'; a.click();
+  }
 }
 
 async function copy(text, button) {
@@ -364,14 +485,50 @@ async function onClick(event) {
     }
     case 'add': {
       if (!requireWorkspace()) return;
-      const route = skipTraceRoute(r, {currentOwner: r.current_owner});
-      surplus = [{a: r.legal_address || r.parcel_number || r.certificate_number, c: r.county, caseNo: r.certificate_number, owner: r.previous_owner || 'Unknown', sale: Number(r.surplus_balance) || 0, debt: 0, source: 'Florida clerk list · ' + (r.source_file || 'import'), claim_status: dealFlags(r).claimed ? 'already_claimed_or_active' : 'unverified', flClaimed: dealFlags(r).claimed, rule: r.escheat_deadline ? 'manual' : 'review', manual: r.escheat_deadline || '', auction: r.auction_date || '', trigger: '', confirmed: false, claimStage: 'Researching', parcel: r.parcel_number, mail: route.locked ? '' : route.target, skip_traced: !!r.skip_traced, contactDetails: r.skip_traced ? r.contacts : undefined, flKey: recordKey(r)}, ...surplus];
-      syncCases(r);
+      addRowToCases(r);
       save(); render(); renderDeals();
       window.v7OpenDeal?.('surplus', 0);
       break;
     }
+    case 'notary-packet': {
+      buildNotaryPacketFromClerkRow(r);
+      break;
+    }
   }
+}
+
+
+// Shared by the single-card button and the notary batch: save one clerk row as a case.
+function addRowToCases(r) {
+  const flags = dealFlags(r), route = skipTraceRoute(r, {currentOwner: r.current_owner});
+  const exists = surplus.some(x => x.c === r.county && norm(x.caseNo) === norm(r.certificate_number));
+  if (exists) return false;
+  const draft = r.letter_draft?.body ? {body: r.letter_draft.body} : undefined;
+  surplus = [{a: r.legal_address || r.parcel_number || r.certificate_number, c: r.county, caseNo: r.certificate_number, owner: r.previous_owner || 'Unknown', sale: Number(r.surplus_balance) || 0, debt: 0, source: 'Florida clerk list · ' + (r.source_file || 'import'), claim_status: flags.claimed ? 'already_claimed_or_active' : 'unverified', flClaimed: flags.claimed, rule: r.escheat_deadline ? 'manual' : 'review', manual: r.escheat_deadline || '', auction: r.auction_date || '', trigger: '', confirmed: false, claimStage: 'Researching', parcel: r.parcel_number, mail: route.locked ? '' : route.target, skip_traced: !!r.skip_traced, contactDetails: r.skip_traced ? r.contacts : undefined, flKey: recordKey(r), letterDraft: draft}, ...surplus];
+  syncCases(r);
+  return true;
+}
+
+// Batch letter drafts are previews only — nothing is ever sent automatically.
+async function queueLetterDraft(r) {
+  const route = skipTraceRoute(r, {currentOwner: r.current_owner});
+  const address = route.locked ? '' : String(route.target || r.mailing_address || '').trim();
+  if (!address || !r.previous_owner) return false;
+  try {
+    const {defaultLetter, formatMailing, titleCaseName} = await import('./letter-rules.mjs?v=2');
+    const name = titleCaseName(r.previous_owner);
+    r.letter_draft = {to: name, address: formatMailing(address), body: defaultLetter({kind: 'surplus', name, brand: typeof ddBrand === 'function' ? ddBrand() : {}, address: r.legal_address || '', caseNo: r.certificate_number, verified: false}), at: new Date().toISOString()};
+    return true;
+  } catch { return false; }
+}
+
+function notaryPresetMatch(r) {
+  const t = triage(r, today());
+  return t.status !== 'ACTIVE_COUNTY' && t.status !== 'URGENT_COUNTY' ? false
+    : entityType(r.previous_owner) !== 'INDIVIDUAL' ? false
+    : !r.has_offsite_mailing ? false
+    : !(Number(r.surplus_balance) >= 10000) ? false
+    : true;
 }
 
 function auditChanged(r, note) {
@@ -413,7 +570,25 @@ const approachForCase = row => { const r = linked(row); return r ? recommendedAp
 function packetSection(index) {
   const row = surplus[index], r = linked(row), host = document.querySelector('#v7Drawer #v7DrawerMessage');
   document.querySelector('#v7Drawer .fl-packet')?.remove();
-  if (!row || !r || !host) return;
+  if (!row || !host) return;
+  if (!r) {
+    // Manually entered cases (no clerk-list link) still get the 1-tap notary packet.
+    if (!window.ddNotary?.notaryWorksheetHtml) return;
+    const county = String(row.c || '').replace(/, [A-Z]{2}$/, '');
+    const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Notary packet');
+    box.innerHTML = `<h3>Notary packet</h3><label for="flClerkAddr">Clerk’s mailing address (${esc(county)} County)</label>
+     <textarea id="flClerkAddr" rows="3">${esc(settings.clerkAddresses?.[row.c] || KNOWN_CLERK_ADDRESSES[county] || '')}</textarea>
+     <button type="button" class="btn ghost" data-fl-manual-notary>Build Notary Packet</button>
+     <p class="small">Pre-filled printable Claim Worksheet &amp; Cover Sheet with the approved independent notary wording.</p><p class="small fl-packet-out" role="status"></p>`;
+    host.before(box);
+    box.addEventListener('change', e => {
+      if (e.target.id === 'flClerkAddr') { settings.clerkAddresses = {...(settings.clerkAddresses || {}), [row.c]: e.target.value.trim()}; save(); }
+    });
+    box.addEventListener('click', e => {
+      if (e.target.closest('[data-fl-manual-notary]')) window.v7NotaryPacket?.open(box, index, box.querySelector('.fl-packet-out'));
+    });
+    return;
+  }
   const a = recommendedApproach(r, today()), done = row.flChecklist || {}, ready = a.checklist.filter(i => done[i.id]).length;
   const stage = row.claimStage || 'Researching', at = stage === 'Not pursuing' ? -1 : CLAIM_STAGES.indexOf(stage);
   const box = document.createElement('section'); box.className = 'fl-packet'; box.setAttribute('aria-label', 'Claim packet checklist');
@@ -490,6 +665,8 @@ function init() {
   $('flShowEscheated').addEventListener('change', e => { showEscheated = e.target.checked; renderDeals(); });
   $('flImport').addEventListener('click', onClick);
   settingsBox();
+  wireBatchBar();
+  wirePreset();
   renderDeals();
   cloudLoad();
   setInterval(() => { if (cloudSession?.user?.id && cloudLoadedFor !== cloudSession.user.id) cloudLoad(); }, 4000);

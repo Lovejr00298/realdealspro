@@ -1,16 +1,20 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_NOTARY, POLK_SIGNING_RULE, RON_SIGNING_RULE, normalizeCounty, signingRule, mergeNotary, notarySectionHtml} from '../notary-rules.mjs';
+import {DEFAULT_NOTARY, POLK_SIGNING_RULE, RON_SIGNING_RULE, normalizeCounty, signingRule, mergeNotary, notarySectionHtml, notarySectionText, approvedNotaryLines} from '../notary-rules.mjs';
 
-test('default independent notary details are pre-populated exactly', () => {
-  assert.equal(DEFAULT_NOTARY.company, 'TIP Notary Specialists');
-  assert.equal(DEFAULT_NOTARY.contact, 'Latasha Murphy');
-  assert.equal(DEFAULT_NOTARY.phone, '863-220-1187');
-  assert.equal(DEFAULT_NOTARY.email, 'info@tipnotaryspecialists.com');
-  assert.match(DEFAULT_NOTARY.notes, /Independent impartial notary \(separate from coordination role\)/);
-  assert.match(DEFAULT_NOTARY.notes, /\$35 per additional witness/);
-  assert.match(DEFAULT_NOTARY.notes, /bulk discounts available for repeat signings/);
-  assert.match(DEFAULT_NOTARY.notes, /remote online notarization \(RON\) available where permitted/);
+test('approved public notary wording is exact, with zero prices and zero street address', () => {
+  const lines = approvedNotaryLines({});
+  assert.deepEqual(lines, [
+    'Independent Notary Option: TIP Notary Specialists',
+    'Contact: Latasha Murphy | 863-220-1187 | info@tipnotaryspecialists.com',
+    'Website: tipnotaryspecialists.com',
+    'Services: Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
+    'Notes: Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
+  ]);
+  const all = lines.join(' ') + ' ' + DEFAULT_NOTARY.notes + ' ' + DEFAULT_NOTARY.services;
+  assert.doesNotMatch(all, /\$\d/, 'no dollar figures anywhere in the public wording');
+  assert.doesNotMatch(all, /\d+\s+\w+\s+(St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Blvd|Drive|Dr)\b/i, 'no street address');
+  assert.doesNotMatch(all, /witnesses available|bulk discounts/i, 'old priced wording is gone');
 });
 
 test('county normalization strips state suffix and the word county', () => {
@@ -21,13 +25,13 @@ test('county normalization strips state suffix and the word county', () => {
   assert.equal(normalizeCounty(''), '');
 });
 
-test('Polk County requires in-person mobile notary, other counties allow RON', () => {
+test('Polk requires wet signatures in person; other counties mobile or RON where accepted', () => {
   assert.equal(signingRule('Polk'), POLK_SIGNING_RULE);
   assert.equal(signingRule('Polk County, FL'), POLK_SIGNING_RULE);
-  assert.equal(POLK_SIGNING_RULE, 'In-person mobile notary required — Polk County does not allow remote online notarization (RON).');
+  assert.equal(POLK_SIGNING_RULE, 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).');
   assert.equal(signingRule('Orange'), RON_SIGNING_RULE);
   assert.equal(signingRule(''), RON_SIGNING_RULE);
-  assert.equal(RON_SIGNING_RULE, 'In-person mobile or remote online notarization (RON) available (verify county clerk acceptance before scheduling).');
+  assert.equal(RON_SIGNING_RULE, 'Mobile or RON where accepted by the county clerk.');
 });
 
 test('mergeNotary keeps defaults when overrides are empty and applies edits', () => {
@@ -39,18 +43,27 @@ test('mergeNotary keeps defaults when overrides are empty and applies edits', ()
   assert.equal(merged.company, 'TIP Notary Specialists');
 });
 
-test('notarySectionHtml prints the rule banner, contact block and editability', () => {
+test('notarySectionHtml prints the approved block, rule banner and editability', () => {
   const polk = notarySectionHtml({}, 'Polk');
   assert.match(polk, /contenteditable="true"/);
-  assert.match(polk, /TIP Notary Specialists/);
-  assert.match(polk, /Latasha Murphy/);
-  assert.match(polk, /863-220-1187/);
-  assert.match(polk, /info@tipnotaryspecialists\.com/);
-  assert.match(polk, /does not allow remote online notarization/);
+  assert.match(polk, /Independent Notary Option: TIP Notary Specialists/);
+  assert.match(polk, /Latasha Murphy \| 863-220-1187 \| info@tipnotaryspecialists\.com/);
+  assert.match(polk, /Website: tipnotaryspecialists\.com/);
+  assert.match(polk, /free to use any notary you choose/);
+  assert.match(polk, /Wet signatures in person required/);
+  assert.doesNotMatch(polk, /\$\d/, 'no prices print');
   const orange = notarySectionHtml({}, 'Orange');
-  assert.match(orange, /verify county clerk acceptance before scheduling/);
-  assert.doesNotMatch(orange, /does not allow remote online notarization/);
+  assert.match(orange, /Mobile or RON where accepted by the county clerk/);
+  assert.doesNotMatch(orange, /Wet signatures/);
   const custom = notarySectionHtml({company: 'Acme <b>Notary</b>'}, 'Orange');
   assert.match(custom, /Acme &lt;b&gt;Notary&lt;\/b&gt;/);
   assert.doesNotMatch(custom, /<b>Notary<\/b>/);
+});
+
+test('notarySectionText is the plain-text bundle version with the same approved lines', () => {
+  const text = notarySectionText({}, 'Leon');
+  assert.match(text, /Independent Notary Option: TIP Notary Specialists/);
+  assert.match(text, /Mobile or RON where accepted by the county clerk/);
+  assert.doesNotMatch(text, /\$\d/);
+  assert.match(notarySectionText({}, 'Polk'), /Wet signatures in person required/);
 });
