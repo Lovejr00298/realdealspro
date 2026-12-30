@@ -36,8 +36,9 @@ test('checklist helper hint and clerk address pre-fill', async () => {
   assert.ok(fl.includes('Checking a box only tracks your progress — nothing is mailed or filed.'));
   const vetting = await page('vetting.js');
   assert.ok(vetting.includes('KNOWN_CLERK_ADDRESSES[row.c]'), 'pre-fill falls back to the verified table');
-  assert.ok(vetting.includes('Orange County Comptroller') && vetting.includes('P. O. Box 38') && vetting.includes('Orlando, FL 32802-0038'));
-  assert.ok(vetting.includes('255 North Broadway') && vetting.includes('301 S. Monroe St'));
+  const {KNOWN_CLERK_ADDRESSES} = await import('../vetting-rules.mjs');
+  assert.ok(KNOWN_CLERK_ADDRESSES.Orange.includes('Orange County Comptroller') && KNOWN_CLERK_ADDRESSES.Orange.includes('P. O. Box 38') && KNOWN_CLERK_ADDRESSES.Orange.includes('Orlando, FL 32802-0038'));
+  assert.ok(KNOWN_CLERK_ADDRESSES.Polk.includes('255 North Broadway') && KNOWN_CLERK_ADDRESSES.Leon.includes('301 S. Monroe St'));
 });
 
 test('fee caps and gates untouched', async () => {

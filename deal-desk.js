@@ -414,29 +414,28 @@ const ddClaimDocKinds = new Set(['surplusAgreement','flTaxDeedClaim','surplusPoa
 
 // Editable independent-notary block for printed packets / signing sheets.
 // Defaults and rules live in notary-rules.mjs (unit-tested); this fallback
-// only fires if the module somehow has not loaded yet.
+// only fires if the module somehow has not loaded yet. Approved public
+// wording only: zero prices, zero street address.
 function ddNotarySection(v) {
   const formValues = {
     company: v.notaryCompany, contact: v.notaryContact, phone: v.notaryPhone,
-    email: v.notaryEmail, notes: v.notaryNotes
+    email: v.notaryEmail, website: v.notaryWebsite, services: v.notaryServices, notes: v.notaryNotes
   };
   if (window.ddNotary?.notarySectionHtml) return window.ddNotary.notarySectionHtml(formValues, v.county);
   const polk = String(v.county || '').trim().toLowerCase().replace(/,\s*[a-z]{2}$/, '').replace(/\s+county$/, '') === 'polk';
-  const rule = polk ? 'In-person mobile notary required — Polk County does not allow remote online notarization (RON).'
-    : 'In-person mobile or remote online notarization (RON) available (verify county clerk acceptance before scheduling).';
+  const rule = polk ? 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).'
+    : 'Mobile or RON where accepted by the county clerk.';
   const n = {
     company: formValues.company || 'TIP Notary Specialists', contact: formValues.contact || 'Latasha Murphy',
     phone: formValues.phone || '863-220-1187', email: formValues.email || 'info@tipnotaryspecialists.com',
-    notes: formValues.notes || 'Independent impartial notary (separate from coordination role). On-site prep & document scanning; additional witnesses available ($35 per additional witness); bulk discounts available for repeat signings; remote online notarization (RON) available where permitted.'
+    website: formValues.website || 'tipnotaryspecialists.com',
+    services: formValues.services || 'Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
+    notes: formValues.notes || 'Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
   };
+  const lines = ['Independent Notary Option: ' + n.company, 'Contact: ' + n.contact + ' | ' + n.phone + ' | ' + n.email, 'Website: ' + n.website, 'Services: ' + n.services, 'Notes: ' + n.notes].map(escapeHtml);
   return `<div class="signing-instructions" contenteditable="true"><h3>Signing instructions &amp; independent notary</h3>
     <p style="border:2px solid #111;padding:8px"><b>${escapeHtml(rule)}</b></p>
-    <table><tr><td>Company</td><td>${escapeHtml(n.company)}</td></tr>
-    <tr><td>Contact</td><td>${escapeHtml(n.contact)}</td></tr>
-    <tr><td>Phone</td><td>${escapeHtml(n.phone)}</td></tr>
-    <tr><td>Email</td><td>${escapeHtml(n.email)}</td></tr>
-    <tr><td>Notes</td><td>${escapeHtml(n.notes)}</td></tr></table>
-    <p class="small">Independent professional — SQPR does not provide, appoint or endorse notaries. You select, hire and pay the notary independently; verify licensing, fees and county clerk acceptance before scheduling.</p></div>`;
+    <p>${lines.join('<br>')}</p></div>`;
 }
 
 function ddResetDocReview(){const check=document.getElementById('ddDocReviewConfirm');if(check)check.checked=false;}

@@ -193,3 +193,43 @@ export function parseAttachmentPath(path) {
   if (!m) return null;
   return {item: m[1], at: new Date(Number(m[2])).toISOString(), name: m[3], path: String(path)};
 }
+
+// Verified clerk tax-deed / surplus office emails for the combined clerk verification
+// email. Only addresses published by the county itself belong here; unknown counties
+// leave the To line blank so the user fills it in — never guessed.
+export const CLERK_EMAILS = {
+  Leon: 'Clerk_TaxDeedAdmin@leoncountyfl.gov',
+};
+
+// Verified clerk mailing addresses from each county's own published claim form or clerk
+// site. Used only as a starting pre-fill; the field always stays editable.
+export const KNOWN_CLERK_ADDRESSES = {
+  Orange: 'Orange County Comptroller\nAttn: Tax Deed Dept.\nP. O. Box 38\nOrlando, FL 32802-0038',
+  Polk: 'Polk County Clerk of the Circuit Court\nTax Deeds Dept.\n255 North Broadway\nBartow, FL 33830',
+  Leon: 'Leon County Clerk of Court\n301 S. Monroe St. Suite #100 Attn: Tax Deed\nTallahassee, FL 32301',
+};
+
+/** One combined plain-text clerk verification email for a set of rows in one county. */
+export function clerkCheckEmail(county, rows) {
+  const name = countyName(county);
+  const lines = rows.map(r => {
+    const cert = r.certificate_number || r.caseNo || '';
+    const parcel = r.parcel_number || r.parcel || '';
+    const sale = r.auction_date || r.saleDate || r.auction || '';
+    return `• Certificate/case no. ${cert}${parcel ? ' · Parcel ID ' + parcel : ''}${sale ? ' · Sale date ' + sale : ''}`;
+  });
+  return [
+    'To: ' + (CLERK_EMAILS[name] || ''),
+    'Subject: Surplus balance verification — ' + name + ' County tax deed certificates',
+    '',
+    'Dear ' + name + ' County Clerk — Tax Deed Division,',
+    '',
+    'Could you please confirm for each of the tax deed certificates below whether a surplus balance is still held by the clerk, the current amount, and whether any claims, disbursement orders or interpleader actions have been filed or are pending?',
+    '',
+    ...lines,
+    '',
+    'Thank you for your time. Please reply with any forms or steps required to verify these balances.',
+    '',
+    '(Review each reply yourself — a reported balance does not establish entitlement.)'
+  ].join('\n');
+}

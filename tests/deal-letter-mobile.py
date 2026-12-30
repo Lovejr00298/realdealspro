@@ -90,10 +90,10 @@ with sync_playwright() as p:
         dlg = page.locator('#v7SendLetter')
         expect(dlg).to_be_visible()
         expect(dlg.locator('#letterMode')).to_contain_text('Lob Test key')
-        expect(dlg.locator('#letterName')).to_have_value('LEONA M PRATT')
+        expect(dlg.locator('#letterName')).to_have_value('Leona M Pratt')
         expect(dlg.locator('#letterAddress')).to_have_value('111-A Young St, Bartow, FL 33830')
         letter = dlg.locator('#letterBody').input_value()
-        assert '204 Young St' not in letter and '2025-0712' not in letter and letter.startswith('Dear LEONA M PRATT,'), letter
+        assert '204 Young St' not in letter and '2025-0712' not in letter and letter.startswith('Dear Leona M Pratt,'), letter
         dlg.locator('#letterVerified').check()
         assert 'Property: 204 Young St · Case 2025-0712' in dlg.locator('#letterBody').input_value()
         dlg.locator('#letterVerified').uncheck()
