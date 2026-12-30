@@ -161,7 +161,14 @@ with sync_playwright() as p:
         assert names[0] == '00-Clerk-Mailing-Address-and-Checklist.txt' and names[-1] == '02-id-Driver-License.jpg' and z.read(names[-1]) == b'\xff\xd8\xff jpeg', names
         cover = z.read(names[0]).decode()
         assert 'P.O. Box 38, Orlando, FL 32802' in cover and 'ATTORNEY-ASSISTED' in cover and 'Driver License.jpg' in cover and 'MISSING' in cover, cover
-        if len(names) == 3: assert names[1].startswith('01-Generated-Agreement') and b'DEWAYNE R MCDONALD' in z.read(names[1])
+        # v94: the pre-filled Claim Worksheet & Cover Sheet rides inside the zip beside the official PDF/agreement
+        assert '01-Claim-Worksheet-and-Cover-Sheet.html' in names, names
+        ws = z.read('01-Claim-Worksheet-and-Cover-Sheet.html')
+        assert b'Claim Worksheet' in ws and b'Independent Notary Option: TIP Notary Specialists' in ws and b'2023-001' in ws, 'worksheet content'
+        notary_part = ws[ws.index(b'Independent Notary Option'):]
+        assert b'$' not in notary_part, 'no prices in the notary block'
+        agreements = [n for n in names if 'Generated-Agreement' in n]
+        if agreements: assert b'DEWAYNE R MCDONALD' in z.read(agreements[0])
         else: assert 'Generated agreement not included' in cover, cover
         expect(packet.locator('.fl-zip-out')).to_contain_text('Downloaded Orange-County-2023-001-Claim-Packet.zip')
         assert page.evaluate("JSON.parse(surplus.find(r=>r.caseNo==='2023-001').eventHistory).at(-1).action") == 'Claim packet downloaded'
