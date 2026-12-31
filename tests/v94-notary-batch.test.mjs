@@ -50,7 +50,7 @@ test('notary worksheet carries case facts plus approved wording, zero prices', (
     mailing: '8412 Monte Ln, Tallahassee, FL 32305', caseNo: '2024-CT-001', parcel: '22-33-44',
     saleDate: '2025-06-01', surplus: '$12,400.00'
   });
-  for (const s of ['Claim Worksheet', 'Polk County Clerk of the Circuit Court', 'Christopher Markeith Coleman', '8412 Monte Ln, Tallahassee, FL 32305', '2024-CT-001', '22-33-44', '2025-06-01', '$12,400.00', 'Wet signatures in person required', 'Independent Notary Option: TIP Notary Specialists']) {
+  for (const s of ['Claim Worksheet', 'Polk County Clerk of the Circuit Court', 'Christopher Markeith Coleman', '8412 Monte Ln, Tallahassee, FL 32305', '2024-CT-001', '22-33-44', '2025-06-01', '$12,400.00', 'Wet signatures are required', 'Independent Notary Option: TIP Notary Specialists']) {
     assert.ok(html.includes(s), s);
   }
   const notaryPart = html.slice(html.indexOf('Independent Notary Option'));

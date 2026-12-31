@@ -14,7 +14,7 @@ export const DEFAULT_NOTARY = {
   notes: 'Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
 };
 
-export const POLK_SIGNING_RULE = 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).';
+export const POLK_SIGNING_RULE = 'The Polk County Clerk of Court does not accept remote online notarization (RON) for the "Claim to Surplus Proceeds of a Tax Deed Sale" form. Wet signatures are required; the document must be signed in person before a notary.';
 export const RON_SIGNING_RULE = 'Mobile or RON where accepted by the county clerk.';
 
 export function normalizeCounty(value) {
