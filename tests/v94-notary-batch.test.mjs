@@ -76,7 +76,7 @@ test('approved notary lines match the required wording verbatim', () => {
   assert.deepEqual(approvedNotaryLines({}), [
     'Independent Notary Option: TIP Notary Specialists',
     'Contact: Latasha Murphy | 863-220-1187 | info@tipnotaryspecialists.com',
-    'Website: tipnotaryspecialists.com',
+    'Website: https://tipnotaryspecialists.com',
     'Services: Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
     'Notes: Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
   ]);

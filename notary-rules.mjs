@@ -9,7 +9,7 @@ export const DEFAULT_NOTARY = {
   contact: 'Latasha Murphy',
   phone: '863-220-1187',
   email: 'info@tipnotaryspecialists.com',
-  website: 'tipnotaryspecialists.com',
+  website: 'https://tipnotaryspecialists.com',
   services: 'Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
   notes: 'Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
 };
@@ -23,6 +23,16 @@ export function normalizeCounty(value) {
 
 export function signingRule(county) {
   return normalizeCounty(county) === 'polk' ? POLK_SIGNING_RULE : RON_SIGNING_RULE;
+}
+
+export const POLK_SERVICES = 'Mobile notary (in person). Please contact TIP Notary Specialists directly for a quote and availability.';
+
+// County-aware Services line: Polk County does not allow RON, so the public
+// wording must not offer it there. A user override of the services text wins.
+export function servicesLine(notary, county) {
+  const override = String((notary && notary.services) ?? '').trim();
+  if (override && override !== DEFAULT_NOTARY.services && override !== POLK_SERVICES) return override;
+  return normalizeCounty(county) === 'polk' ? POLK_SERVICES : DEFAULT_NOTARY.services;
 }
 
 export function mergeNotary(overrides) {
@@ -41,13 +51,13 @@ function escHtml(value) {
 }
 
 // The exact approved public wording, line for line. No prices, no street address.
-export function approvedNotaryLines(notary) {
+export function approvedNotaryLines(notary, county) {
   const n = mergeNotary(notary);
   return [
     'Independent Notary Option: ' + n.company,
     'Contact: ' + n.contact + ' | ' + n.phone + ' | ' + n.email,
     'Website: ' + n.website,
-    'Services: ' + n.services,
+    'Services: ' + servicesLine(notary, county),
     'Notes: ' + n.notes
   ];
 }
@@ -55,7 +65,10 @@ export function approvedNotaryLines(notary) {
 // Printable block for generated packet drafts / signing sheets / worksheets.
 // contenteditable so last-minute corrections can be made before printing.
 export function notarySectionHtml(notary, county) {
-  const lines = approvedNotaryLines(notary).map(escHtml);
+  const n = mergeNotary(notary);
+  const lines = approvedNotaryLines(notary, county).map(escHtml);
+  // the Website line links directly — no redirect wrapper
+  lines[2] = `Website: <a href="${escHtml(n.website)}">${escHtml(n.website)}</a>`;
   return `<div class="signing-instructions" contenteditable="true"><h3>Signing instructions &amp; independent notary</h3>
     <p style="border:2px solid #111;padding:8px"><b>${escHtml(signingRule(county))}</b></p>
     <p>${lines.join('<br>')}</p></div>`;
@@ -63,7 +76,7 @@ export function notarySectionHtml(notary, county) {
 
 // Plain-text version of the same block for worksheets bundled inside the .zip export.
 export function notarySectionText(notary, county) {
-  return ['SIGNING INSTRUCTIONS & INDEPENDENT NOTARY', signingRule(county), '', ...approvedNotaryLines(notary)].join('\r\n');
+  return ['SIGNING INSTRUCTIONS & INDEPENDENT NOTARY', signingRule(county), '', ...approvedNotaryLines(notary, county)].join('\r\n');
 }
 
 
@@ -137,7 +150,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     updateVisibility();
   }
 
-  window.ddNotary = {DEFAULT_NOTARY, signingRule, mergeNotary, notarySectionHtml, notarySectionText, approvedNotaryLines, notaryWorksheetHtml, current};
+  window.ddNotary = {DEFAULT_NOTARY, POLK_SERVICES, signingRule, servicesLine, mergeNotary, notarySectionHtml, notarySectionText, approvedNotaryLines, notaryWorksheetHtml, current};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireNotaryForm);
   else wireNotaryForm();
 }

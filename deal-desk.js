@@ -428,11 +428,12 @@ function ddNotarySection(v) {
   const n = {
     company: formValues.company || 'TIP Notary Specialists', contact: formValues.contact || 'Latasha Murphy',
     phone: formValues.phone || '863-220-1187', email: formValues.email || 'info@tipnotaryspecialists.com',
-    website: formValues.website || 'tipnotaryspecialists.com',
-    services: formValues.services || 'Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
+    website: formValues.website || 'https://tipnotaryspecialists.com',
+    services: formValues.services || (polk ? 'Mobile notary (in person). Please contact TIP Notary Specialists directly for a quote and availability.' : 'Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.'),
     notes: formValues.notes || 'Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
   };
   const lines = ['Independent Notary Option: ' + n.company, 'Contact: ' + n.contact + ' | ' + n.phone + ' | ' + n.email, 'Website: ' + n.website, 'Services: ' + n.services, 'Notes: ' + n.notes].map(escapeHtml);
+  lines[2] = `Website: <a href="${escapeHtml(n.website)}">${escapeHtml(n.website)}</a>`;
   return `<div class="signing-instructions" contenteditable="true"><h3>Signing instructions &amp; independent notary</h3>
     <p style="border:2px solid #111;padding:8px"><b>${escapeHtml(rule)}</b></p>
     <p>${lines.join('<br>')}</p></div>`;
