@@ -28,7 +28,7 @@ test('county normalization strips state suffix and the word county', () => {
 test('Polk requires wet signatures in person; other counties mobile or RON where accepted', () => {
   assert.equal(signingRule('Polk'), POLK_SIGNING_RULE);
   assert.equal(signingRule('Polk County, FL'), POLK_SIGNING_RULE);
-  assert.equal(POLK_SIGNING_RULE, 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).');
+  assert.equal(POLK_SIGNING_RULE, 'The Polk County Clerk of Court does not accept remote online notarization (RON) for the "Claim to Surplus Proceeds of a Tax Deed Sale" form. Wet signatures are required; the document must be signed in person before a notary.');
   assert.equal(signingRule('Orange'), RON_SIGNING_RULE);
   assert.equal(signingRule(''), RON_SIGNING_RULE);
   assert.equal(RON_SIGNING_RULE, 'Mobile or RON where accepted by the county clerk.');
@@ -50,7 +50,7 @@ test('notarySectionHtml prints the approved block, rule banner and editability',
   assert.match(polk, /Latasha Murphy \| 863-220-1187 \| info@tipnotaryspecialists\.com/);
   assert.match(polk, /href="https:\/\/tipnotaryspecialists\.com"/);
   assert.match(polk, /free to use any notary you choose/);
-  assert.match(polk, /Wet signatures in person required/);
+  assert.match(polk, /Wet signatures are required/);
   assert.doesNotMatch(polk, /\$\d/, 'no prices print');
   const orange = notarySectionHtml({}, 'Orange');
   assert.match(orange, /Mobile or RON where accepted by the county clerk/);
@@ -65,7 +65,7 @@ test('notarySectionText is the plain-text bundle version with the same approved 
   assert.match(text, /Independent Notary Option: TIP Notary Specialists/);
   assert.match(text, /Mobile or RON where accepted by the county clerk/);
   assert.doesNotMatch(text, /\$\d/);
-  assert.match(notarySectionText({}, 'Polk'), /Wet signatures in person required/);
+  assert.match(notarySectionText({}, 'Polk'), /Wet signatures are required/);
 });
 
 test('county-aware Services line: Polk drops RON, other counties keep it, overrides win', () => {

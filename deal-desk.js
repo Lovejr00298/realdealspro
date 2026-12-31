@@ -423,7 +423,7 @@ function ddNotarySection(v) {
   };
   if (window.ddNotary?.notarySectionHtml) return window.ddNotary.notarySectionHtml(formValues, v.county);
   const polk = String(v.county || '').trim().toLowerCase().replace(/,\s*[a-z]{2}$/, '').replace(/\s+county$/, '') === 'polk';
-  const rule = polk ? 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).'
+  const rule = polk ? 'The Polk County Clerk of Court does not accept remote online notarization (RON) for the "Claim to Surplus Proceeds of a Tax Deed Sale" form. Wet signatures are required; the document must be signed in person before a notary.'
     : 'Mobile or RON where accepted by the county clerk.';
   const n = {
     company: formValues.company || 'TIP Notary Specialists', contact: formValues.contact || 'Latasha Murphy',

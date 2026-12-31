@@ -98,12 +98,12 @@ jobs:
               nd.locator('summary').click()
               nd.locator('[name=notaryCompany]').fill('Acme Signing Co')
               page.locator('#ddDocFields [name=county]').fill('Polk')
-              expect(page.locator('#ddSignRule')).to_contain_text('Wet signatures in person required')
+              expect(page.locator('#ddSignRule')).to_contain_text('Wet signatures are required')
               with ctx.expect_page() as pop2:
                   page.get_by_role('button', name='Generate document').click()
               doc2 = pop2.value; doc2.wait_for_load_state()
               body2 = doc2.locator('body').text_content()
-              for s in ['Acme Signing Co', 'Wet signatures in person required — Polk County does not allow remote online notarization (RON).']:
+              for s in ['Acme Signing Co', 'Wet signatures are required; the document must be signed in person before a notary.']:
                   assert s in body2, s
               doc2.close()
               page.select_option('#ddDocState', 'GA'); expect(page.locator('#ddRules')).to_contain_text('48-4-5')
