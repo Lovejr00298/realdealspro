@@ -86,7 +86,7 @@ jobs:
               for s in ['DRAFT TEMPLATE', 'do not need an attorney', 'Acme Surplus LLC', '$4,000.00', '12% of the surplus', '60 days after']:
                   assert s in body, s
               # independent notary section pre-populated on the printed packet (Hillsborough -> RON-eligible rule)
-              for s in ['Signing instructions', 'Independent Notary Option: TIP Notary Specialists', 'Latasha Murphy | 863-220-1187 | info@tipnotaryspecialists.com', 'Website: tipnotaryspecialists.com', 'free to use any notary you choose', 'Mobile or RON where accepted by the county clerk']:
+              for s in ['Signing instructions', 'Independent Notary Option: TIP Notary Specialists', 'Latasha Murphy | 863-220-1187 | info@tipnotaryspecialists.com', 'Website: https://tipnotaryspecialists.com', 'free to use any notary you choose', 'Mobile or RON where accepted by the county clerk']:
                   assert s in body, s
               assert 'does not allow remote online notarization' not in body
               notary_part = body[body.index('Independent Notary Option'):]

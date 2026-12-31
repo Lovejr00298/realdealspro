@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_NOTARY, POLK_SIGNING_RULE, RON_SIGNING_RULE, normalizeCounty, signingRule, mergeNotary, notarySectionHtml, notarySectionText, approvedNotaryLines} from '../notary-rules.mjs';
+import {DEFAULT_NOTARY, POLK_SIGNING_RULE, RON_SIGNING_RULE, POLK_SERVICES, normalizeCounty, signingRule, servicesLine, mergeNotary, notarySectionHtml, notarySectionText, approvedNotaryLines} from '../notary-rules.mjs';
 
 test('approved public notary wording is exact, with zero prices and zero street address', () => {
   const lines = approvedNotaryLines({});
   assert.deepEqual(lines, [
     'Independent Notary Option: TIP Notary Specialists',
     'Contact: Latasha Murphy | 863-220-1187 | info@tipnotaryspecialists.com',
-    'Website: tipnotaryspecialists.com',
+    'Website: https://tipnotaryspecialists.com',
     'Services: Mobile notary and Remote Online Notarization (where accepted). Please contact TIP Notary Specialists directly for a quote and availability.',
     'Notes: Independent, impartial notary, separate from SQPR Field Solutions LLC. Cannot give legal advice, prepare documents, or advise on how to complete forms. You are free to use any notary you choose.'
   ]);
@@ -48,7 +48,7 @@ test('notarySectionHtml prints the approved block, rule banner and editability',
   assert.match(polk, /contenteditable="true"/);
   assert.match(polk, /Independent Notary Option: TIP Notary Specialists/);
   assert.match(polk, /Latasha Murphy \| 863-220-1187 \| info@tipnotaryspecialists\.com/);
-  assert.match(polk, /Website: tipnotaryspecialists\.com/);
+  assert.match(polk, /href="https:\/\/tipnotaryspecialists\.com"/);
   assert.match(polk, /free to use any notary you choose/);
   assert.match(polk, /Wet signatures in person required/);
   assert.doesNotMatch(polk, /\$\d/, 'no prices print');
@@ -66,4 +66,26 @@ test('notarySectionText is the plain-text bundle version with the same approved 
   assert.match(text, /Mobile or RON where accepted by the county clerk/);
   assert.doesNotMatch(text, /\$\d/);
   assert.match(notarySectionText({}, 'Polk'), /Wet signatures in person required/);
+});
+
+test('county-aware Services line: Polk drops RON, other counties keep it, overrides win', () => {
+  assert.equal(servicesLine({}, 'Polk'), POLK_SERVICES);
+  assert.equal(POLK_SERVICES, 'Mobile notary (in person). Please contact TIP Notary Specialists directly for a quote and availability.');
+  assert.equal(servicesLine({}, 'Polk County, FL'), POLK_SERVICES);
+  assert.equal(servicesLine({}, 'Leon'), DEFAULT_NOTARY.services);
+  assert.equal(servicesLine({}, ''), DEFAULT_NOTARY.services);
+  assert.equal(servicesLine({services: 'Custom services text'}, 'Polk'), 'Custom services text');
+  assert.equal(servicesLine({services: DEFAULT_NOTARY.services}, 'Polk'), POLK_SERVICES, 'the default text is not treated as an override');
+  const polkLines = approvedNotaryLines({}, 'Polk');
+  assert.equal(polkLines[3], 'Services: ' + POLK_SERVICES);
+  assert.doesNotMatch(polkLines[3], /Remote Online Notarization/);
+  const leonLines = approvedNotaryLines({}, 'Leon');
+  assert.equal(leonLines[3], 'Services: ' + DEFAULT_NOTARY.services);
+});
+
+test('website links directly with no redirect wrapper', () => {
+  assert.equal(DEFAULT_NOTARY.website, 'https://tipnotaryspecialists.com');
+  const html = notarySectionHtml({}, 'Leon');
+  assert.match(html, /href="https:\/\/tipnotaryspecialists\.com"/);
+  assert.doesNotMatch(html, /redirect|url=|target=.*blank.*tipnotary/i && /redir/);
 });

@@ -17,7 +17,7 @@ export function defaultLetter({kind = 'surplus', name = '', brand = {}, address 
   const stop = [brand.phone, brand.email].filter(Boolean).join(' or ') || 'the address above';
   const ref = verified && (address || caseNo) ? '\n\nProperty: ' + [address, caseNo && 'Case ' + caseNo].filter(Boolean).join(' · ') : '';
   const middle = kind === 'surplus'
-    ? `Our review of public records shows that money from a past property sale may be held for a former owner named ${who}. Former owners and their heirs can often claim these funds.${ref}\n\nWe help former owners confirm whether they qualify and prepare the claim paperwork. Talking with us is free and there is no obligation.`
+    ? `Most former owners never get told when a county tax-deed sale leaves money behind—and the county only holds those funds for a limited window before transferring them to the state.${ref}\n\nOur review of public records shows that money from a past property sale may be held for a former owner named ${who}. Former owners and their heirs can often claim these funds.\n\nWe help former owners confirm whether they qualify and prepare the claim paperwork. Talking with us is free and there is no obligation.`
     : `Public court records show a foreclosure case involving a property in your name.${ref}\n\nYou have options before the sale date, including a fast as-is cash sale or listing with a licensed agent. Talking with us is free and there is no obligation.`;
   const sign = [brand.agent, brand.company || brand.name].filter(Boolean).join('\n');
   return `Dear ${who},\n\n${middle}\n\nPlease ${contact} so we can confirm we have reached the right person.\n\nSincerely,\n${sign}\n\nTo stop receiving mail from us, contact us at ${stop}.`;

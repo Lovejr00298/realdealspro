@@ -515,7 +515,7 @@ async function queueLetterDraft(r) {
   const address = route.locked ? '' : String(route.target || r.mailing_address || '').trim();
   if (!address || !r.previous_owner) return false;
   try {
-    const {defaultLetter, formatMailing, titleCaseName} = await import('./letter-rules.mjs?v=2');
+    const {defaultLetter, formatMailing, titleCaseName} = await import('./letter-rules.mjs?v=3');
     const name = titleCaseName(r.previous_owner);
     r.letter_draft = {to: name, address: formatMailing(address), body: defaultLetter({kind: 'surplus', name, brand: typeof ddBrand === 'function' ? ddBrand() : {}, address: r.legal_address || '', caseNo: r.certificate_number, verified: false}), at: new Date().toISOString()};
     return true;

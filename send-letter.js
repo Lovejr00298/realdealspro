@@ -1,5 +1,5 @@
 // Send letter: editable recipient + template, exact cost preview, one Lob request only after the user confirms.
-import {MAIL_CLASSES, defaultLetter, fmtCost, formatMailing, letterCost, letterDetail, letterProblem, titleCaseName} from './letter-rules.mjs?v=2';
+import {MAIL_CLASSES, defaultLetter, fmtCost, formatMailing, letterCost, letterDetail, letterProblem, titleCaseName} from './letter-rules.mjs?v=3';
 
 const listOf = kind => kind === 'surplus' ? surplus : leads;
 const caseKeyOf = (kind, row) => kind === 'surplus' ? ['surplus', row.c, row.caseNo || row.a].join(':') : ['lead', row.a].join(':');
